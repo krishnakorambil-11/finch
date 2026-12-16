@@ -17,7 +17,22 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
 set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-# Set after GoogleTest so our warning rules apply only to our own code.
+FetchContent_Declare(
+  crc32c
+  GIT_REPOSITORY https://github.com/google/crc32c.git
+  GIT_TAG 1.1.2
+  GIT_SHALLOW TRUE
+  GIT_SUBMODULES "")
+set(CRC32C_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(CRC32C_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(CRC32C_USE_GLOG OFF CACHE BOOL "" FORCE)
+set(CRC32C_INSTALL OFF CACHE BOOL "" FORCE)
+# crc32c asks for a CMake version older than CMake 4 accepts.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+FetchContent_MakeAvailable(crc32c)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
+
+# Set after the libraries so our warning rules apply only to our own code.
 add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 if(LSM_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all
@@ -28,7 +43,10 @@ endif()
 enable_testing()
 include(GoogleTest)
 
-add_executable(lsm_tests tests/coding_test.cpp)
-target_include_directories(lsm_tests PRIVATE src)
-target_link_libraries(lsm_tests PRIVATE GTest::gtest_main)
+add_library(lsm src/wal_record.cpp)
+target_include_directories(lsm PUBLIC src)
+target_link_libraries(lsm PRIVATE crc32c)
+
+add_executable(lsm_tests tests/coding_test.cpp tests/wal_record_test.cpp)
+target_link_libraries(lsm_tests PRIVATE lsm GTest::gtest_main)
 gtest_discover_tests(lsm_tests)
