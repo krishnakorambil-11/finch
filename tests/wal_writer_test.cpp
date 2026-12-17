@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "wal_record.h"
-#include "writable_file.h"
+#include "files.h"
 
 namespace lsm {
 namespace {

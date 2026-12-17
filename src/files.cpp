@@ -1,7 +1,8 @@
-#include "writable_file.h"
+#include "files.h"
 
 #include <algorithm>
 #include <cstddef>
+#include <fstream>
 #include <utility>
 
 #ifdef _WIN32
@@ -15,6 +16,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstdio>
 #endif
 
 namespace lsm {
@@ -110,9 +112,11 @@ std::error_code CreateWritableFile(const std::filesystem::path& path,
                                    std::unique_ptr<WritableFile>& file) {
 #ifdef _WIN32
   // Windows has no folder sync. NTFS keeps its own journal of new files.
+  // FILE_SHARE_DELETE is what allows renaming the file while it is open.
   const HANDLE handle =
-      CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-                  CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+      CreateFileW(path.c_str(), GENERIC_WRITE,
+                  FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_NEW,
+                  FILE_ATTRIBUTE_NORMAL, nullptr);
   if (handle == INVALID_HANDLE_VALUE) return LastError();
   file = std::make_unique<WindowsFile>(handle);
 #else
@@ -127,6 +131,44 @@ std::error_code CreateWritableFile(const std::filesystem::path& path,
   file = std::move(created);
 #endif
   return {};
+}
+
+std::error_code ReadFile(const std::filesystem::path& path,
+                         std::string& contents) {
+  std::error_code error;
+  const auto size = std::filesystem::file_size(path, error);
+  if (error) return error;
+  contents.resize(static_cast<std::size_t>(size));
+  std::ifstream in(path, std::ios::binary);
+  // Reading less than the whole file must be an error: it would look like a
+  // log that was cut off by a crash.
+  if (!in.read(contents.data(), static_cast<std::streamsize>(size))) {
+    return std::make_error_code(std::errc::io_error);
+  }
+  return {};
+}
+
+std::error_code RenameFile(const std::filesystem::path& from,
+                           const std::filesystem::path& to) {
+#ifdef _WIN32
+  return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH)
+             ? std::error_code{}
+             : LastError();
+#else
+  if (rename(from.c_str(), to.c_str()) != 0) return LastError();
+  return SyncFolder(to.parent_path());
+#endif
+}
+
+std::error_code CreateFolder(const std::filesystem::path& path) {
+  std::error_code error;
+  const bool created = std::filesystem::create_directory(path, error);
+  if (error || !created) return error;
+#ifndef _WIN32
+  return SyncFolder(path.parent_path());
+#else
+  return {};
+#endif
 }
 
 }  // namespace lsm
