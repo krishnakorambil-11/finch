@@ -5,7 +5,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(LSM_SANITIZE "Build with address and undefined-behaviour sanitizers" OFF)
+set(LSM_SANITIZE "" CACHE STRING
+    "Sanitizers to build with: \"address,undefined\" or \"thread\"")
 
 include(FetchContent)
 FetchContent_Declare(
@@ -35,19 +36,20 @@ unset(CMAKE_POLICY_VERSION_MINIMUM)
 # Set after the libraries so our warning rules apply only to our own code.
 add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 if(LSM_SANITIZE)
-  add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all
+  add_compile_options(-fsanitize=${LSM_SANITIZE} -fno-sanitize-recover=all
                       -fno-omit-frame-pointer)
-  add_link_options(-fsanitize=address,undefined)
+  add_link_options(-fsanitize=${LSM_SANITIZE})
 endif()
 
 enable_testing()
 include(GoogleTest)
 
-add_library(lsm src/wal_record.cpp src/wal_writer.cpp src/writable_file.cpp)
+add_library(lsm src/skip_list.cpp src/wal_record.cpp src/wal_writer.cpp
+            src/writable_file.cpp)
 target_include_directories(lsm PUBLIC src)
 target_link_libraries(lsm PRIVATE crc32c)
 
-add_executable(lsm_tests tests/coding_test.cpp tests/wal_record_test.cpp
-               tests/wal_writer_test.cpp)
+add_executable(lsm_tests tests/coding_test.cpp tests/skip_list_test.cpp
+               tests/wal_record_test.cpp tests/wal_writer_test.cpp)
 target_link_libraries(lsm_tests PRIVATE lsm GTest::gtest_main)
 gtest_discover_tests(lsm_tests)

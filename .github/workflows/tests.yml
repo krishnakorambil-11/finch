@@ -12,10 +12,15 @@ jobs:
   sanitizers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # These can't be combined in one build.
+        sanitize: ["address,undefined", "thread"]
     steps:
       - uses: actions/checkout@v7
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DLSM_SANITIZE=ON
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DLSM_SANITIZE=${{ matrix.sanitize }}
       - name: Build
         run: cmake --build build --parallel
       - name: Test
