@@ -13,6 +13,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -59,6 +60,17 @@ class WindowsFile final : public WritableFile {
   HANDLE handle_;
 };
 
+class WindowsLock final : public FileLock {
+ public:
+  explicit WindowsLock(HANDLE handle) : handle_(handle) {}
+  ~WindowsLock() override { CloseHandle(handle_); }
+  WindowsLock(const WindowsLock&) = delete;
+  WindowsLock& operator=(const WindowsLock&) = delete;
+
+ private:
+  HANDLE handle_;
+};
+
 #else
 
 std::error_code LastError() { return {errno, std::generic_category()}; }
@@ -87,6 +99,17 @@ class PosixFile final : public WritableFile {
   std::error_code Sync() override {
     return fsync(fd_) == 0 ? std::error_code{} : LastError();
   }
+
+ private:
+  int fd_;
+};
+
+class PosixLock final : public FileLock {
+ public:
+  explicit PosixLock(int fd) : fd_(fd) {}
+  ~PosixLock() override { close(fd_); }
+  PosixLock(const PosixLock&) = delete;
+  PosixLock& operator=(const PosixLock&) = delete;
 
  private:
   int fd_;
@@ -169,6 +192,36 @@ std::error_code CreateFolder(const std::filesystem::path& path) {
 #else
   return {};
 #endif
+}
+
+std::error_code AcquireLock(const std::filesystem::path& path,
+                            std::unique_ptr<FileLock>& lock) {
+#ifdef _WIN32
+  // Sharing nothing means nobody else can open the file while we have it.
+  const HANDLE handle =
+      CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                  OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) {
+    if (GetLastError() == ERROR_SHARING_VIOLATION) {
+      return std::make_error_code(std::errc::device_or_resource_busy);
+    }
+    return LastError();
+  }
+  lock = std::make_unique<WindowsLock>(handle);
+#else
+  const int fd = open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  if (fd < 0) return LastError();
+  auto held = std::make_unique<PosixLock>(fd);
+  while (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+    if (errno == EINTR) continue;
+    if (errno == EWOULDBLOCK) {
+      return std::make_error_code(std::errc::device_or_resource_busy);
+    }
+    return LastError();
+  }
+  lock = std::move(held);
+#endif
+  return {};
 }
 
 }  // namespace lsm

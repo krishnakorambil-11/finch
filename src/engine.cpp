@@ -69,10 +69,17 @@ Status Engine::Open(const fs::path& folder, const Options& options,
   if (const std::error_code error = CreateFolder(folder)) {
     return FileError("create", folder, error);
   }
+  std::unique_ptr<Engine> opened(new Engine());
+  const fs::path lock_path = folder / "LOCK";
+  std::error_code error = AcquireLock(lock_path, opened->lock_);
+  if (error == std::errc::device_or_resource_busy) {
+    return Status::Error(folder.string() + " is already open");
+  }
+  if (error) return FileError("lock", lock_path, error);
+
   std::vector<std::uint64_t> logs;
   if (Status status = FindLogs(folder, logs); !status.ok()) return status;
 
-  std::unique_ptr<Engine> opened(new Engine());
   std::string contents;
   std::size_t good_size = 0;
   if (!logs.empty()) {
@@ -93,12 +100,13 @@ Status Engine::Open(const fs::path& folder, const Options& options,
   // only gets its real name once it is complete.
   const fs::path path = LogPath(folder, logs.empty() ? 1 : logs.back() + 1);
   const fs::path unfinished = path.string() + ".tmp";
-  std::error_code error;
   fs::remove(unfinished, error);
   if (error) return FileError("remove", unfinished, error);
   std::unique_ptr<WritableFile> file;
   error = CreateWritableFile(unfinished, file);
-  if (!error) error = file->Append(std::string_view(contents).substr(0, good_size));
+  if (!error) {
+    error = file->Append(std::string_view(contents).substr(0, good_size));
+  }
   if (!error) error = file->Sync();
   if (!error) error = RenameFile(unfinished, path);
   if (error) return FileError("write", path, error);

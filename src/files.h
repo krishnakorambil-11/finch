@@ -41,4 +41,18 @@ class WritableFile {
 // parent must exist.
 [[nodiscard]] std::error_code CreateFolder(const std::filesystem::path& path);
 
+// Holds a lock until destroyed. The system also releases it if the program
+// crashes, so a lock can never be left behind.
+class FileLock {
+ public:
+  virtual ~FileLock() = default;
+};
+
+// Lock `path`, creating the file if needed. Fails with
+// std::errc::device_or_resource_busy if it is already locked, by this program
+// or another. The file stays after the lock is released: deleting it could let
+// two programs each lock a different file with the same name.
+[[nodiscard]] std::error_code AcquireLock(const std::filesystem::path& path,
+                                          std::unique_ptr<FileLock>& lock);
+
 }  // namespace lsm

@@ -60,11 +60,13 @@ class EngineTest : public testing::Test {
     return Engine::Open(folder_, {}, engine_);
   }
 
+  // Every file except the lock, which is always there.
   std::set<std::string> Files() const {
     std::set<std::string> names;
     for (const auto& file : fs::directory_iterator(folder_)) {
       names.insert(file.path().filename().string());
     }
+    names.erase("LOCK");
     return names;
   }
 
@@ -211,6 +213,31 @@ TEST_F(EngineTest, SurvivesAnInterruptedOpening) {
   ASSERT_TRUE(Reopen().ok());
   EXPECT_EQ(engine_->Get("a"), "2");
   EXPECT_EQ(Files(), (std::set<std::string>{"000003.wal"}));
+}
+
+TEST_F(EngineTest, OnlyOneCanBeOpenAtATime) {
+  ASSERT_TRUE(Reopen().ok());
+  const std::set<std::string> files = Files();
+
+  std::unique_ptr<Engine> second;
+  const Status status = Engine::Open(folder_, {}, second);
+  EXPECT_FALSE(status.ok());
+  EXPECT_NE(status.message().find("is already open"), std::string::npos);
+  EXPECT_EQ(second, nullptr);
+  EXPECT_EQ(Files(), files);
+
+  // The first one carries on, and closing it lets another in.
+  ASSERT_TRUE(engine_->Put("a", "1").ok());
+  engine_.reset();
+  ASSERT_TRUE(Engine::Open(folder_, {}, second).ok());
+  EXPECT_EQ(second->Get("a"), "1");
+}
+
+TEST_F(EngineTest, AFailedOpeningReleasesTheLock) {
+  UseLog(Record(5, {{EntryType::kValue, "a", "1"}}));
+  ASSERT_FALSE(Reopen().ok());
+  // Still the same problem, not "already open".
+  EXPECT_NE(Reopen().message().find("is damaged"), std::string::npos);
 }
 
 TEST_F(EngineTest, LeavesOtherFilesAlone) {

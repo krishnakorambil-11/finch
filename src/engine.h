@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 
+#include "files.h"
 #include "skip_list.h"
 #include "status.h"
 #include "wal_writer.h"
@@ -21,8 +22,8 @@ struct Options {
   SyncMode sync_mode = SyncMode::kEveryWrite;
 };
 
-// Safe to use from several threads. Only one Engine may have a folder open at
-// a time; nothing enforces that yet.
+// Safe to use from several threads. Only one Engine can have a folder open at a
+// time, in this program or any other.
 class Engine {
  public:
   // Open the database in `folder`, creating the folder if it doesn't exist,
@@ -30,7 +31,8 @@ class Engine {
   //
   // An unfinished write at the end of the log is normal after a crash, and is
   // dropped. Damage anywhere else means saved data was lost, so opening fails
-  // and the files are left as they were.
+  // and the files are left as they were. It also fails if the folder is already
+  // open.
   static Status Open(const std::filesystem::path& folder,
                      const Options& options, std::unique_ptr<Engine>& engine);
 
@@ -52,6 +54,7 @@ class Engine {
   void Apply(std::uint64_t first_sequence,
              const std::vector<Operation>& operations);
 
+  std::unique_ptr<FileLock> lock_;  // First, so it is released last.
   std::mutex write_mutex_;
   std::unique_ptr<WalWriter> wal_;
   SkipList recent_;
