@@ -54,3 +54,11 @@ add_executable(lsm_tests tests/coding_test.cpp tests/engine_test.cpp
                tests/wal_writer_test.cpp)
 target_link_libraries(lsm_tests PRIVATE lsm GTest::gtest_main)
 gtest_discover_tests(lsm_tests)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(crash_worker tests/crash_worker.cpp)
+target_link_libraries(crash_worker PRIVATE lsm)
+add_test(NAME CrashTest
+         COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tests/crash_test.py
+                 $<TARGET_FILE:crash_worker>)
+set_tests_properties(CrashTest PROPERTIES TIMEOUT 300)
