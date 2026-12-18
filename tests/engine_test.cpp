@@ -296,10 +296,12 @@ class FlushTest : public EngineTest {
  protected:
   Status Reopen() {
     engine_.reset();
-    Options options;
-    options.skip_list_size = kSmallSkipList;
-    return Engine::Open(folder_, options, engine_);
+    return Engine::Open(folder_, options_, engine_);
   }
+
+  // Flushing alone: merging would replace the tables these tests look at.
+  Options options_{.skip_list_size = kSmallSkipList,
+                   .level0_tables = 1000000};
 
   // Every file but the lock, by name. Read through a stream, which works on
   // files the engine has open.
@@ -477,6 +479,125 @@ TEST_F(FlushTest, DamagedTableIsAnErrorNotAMissingKey) {
   std::optional<std::string> value;
   EXPECT_FALSE(engine_->Get(Key(0), value).ok());
   EXPECT_EQ(value, std::nullopt);
+}
+
+class MergeTest : public FlushTest {
+ protected:
+  MergeTest() {
+    options_.level0_tables = 4;
+    options_.table_size = 4096;
+  }
+
+  std::uint64_t Bytes(std::size_t level) const {
+    const std::vector<LevelStats> stats = engine_->Stats();
+    return level < stats.size() ? stats[level].bytes : 0;
+  }
+  std::uint64_t TotalBytes() const {
+    std::uint64_t total = 0;
+    for (const LevelStats& level : engine_->Stats()) total += level.bytes;
+    return total;
+  }
+};
+
+TEST_F(MergeTest, Level0IsMergedIntoLevel1) {
+  ASSERT_TRUE(Reopen().ok());
+  using Value = std::optional<std::string>;
+  std::map<std::string, Value> expected;
+  for (int i = 0; i < 3000; ++i) {
+    const std::string key = Key(i % 700);
+    if (i % 7 == 0) {
+      ASSERT_TRUE(engine_->Delete(key).ok());
+      expected[key] = std::nullopt;
+    } else {
+      ASSERT_TRUE(engine_->Put(key, std::to_string(i)).ok());
+      expected[key] = std::to_string(i);
+    }
+  }
+  const auto expect_all = [&] {
+    for (const auto& [key, value] : expected) {
+      EXPECT_EQ(Get(*engine_, key), value) << key;
+    }
+  };
+  expect_all();
+  const std::vector<LevelStats> stats = engine_->Stats();
+  ASSERT_GE(stats.size(), 2u);
+  // A merge starts at 4, and up to one more flush can finish first.
+  EXPECT_LE(stats[0].tables, 5u);
+  // Cut at about table_size, so several tables, none sharing a key.
+  EXPECT_GT(stats[1].tables, 2u);
+
+  for (int restart = 0; restart < 2; ++restart) {
+    ASSERT_TRUE(Reopen().ok());
+    expect_all();
+  }
+}
+
+TEST_F(MergeTest, OldVersionsAreDropped) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int round = 0; round < 100; ++round) {
+    for (int i = 0; i < 50; ++i) {
+      ASSERT_TRUE(
+          engine_->Put(Key(i), std::to_string(round) + std::string(100, 'v'))
+              .ok());
+    }
+  }
+  for (int i = 0; i < 50; ++i) {
+    EXPECT_EQ(Get(*engine_, Key(i)), "99" + std::string(100, 'v'));
+  }
+  // Over 500 KB was written. Level 1 holds one version of each key, about
+  // 7 KB, and level 0 at most five small tables.
+  EXPECT_LT(TotalBytes(), 50000u);
+}
+
+// Level 1 is the deepest level so far, so a merge into it can drop a
+// tombstone along with every older version of its key.
+TEST_F(MergeTest, TombstonesAreDroppedAtTheBottom) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 1000; ++i) {
+    ASSERT_TRUE(engine_->Put(Key(i), std::string(100, 'v')).ok());
+  }
+  for (int i = 0; i < 1000; ++i) ASSERT_TRUE(engine_->Delete(Key(i)).ok());
+  // Enough other writes to push every tombstone through a merge.
+  for (int i = 0; i < 400; ++i) {
+    ASSERT_TRUE(engine_->Put("z" + Key(i), std::string(100, 'v')).ok());
+  }
+  for (int i = 0; i < 1000; ++i) {
+    EXPECT_EQ(Get(*engine_, Key(i)), std::nullopt) << Key(i);
+  }
+  // The 1000 deleted values (about 120 KB) are gone, and so are their
+  // tombstones. What's left is mostly the 400 others (about 50 KB).
+  EXPECT_LT(Bytes(1), 70000u);
+  ASSERT_TRUE(Reopen().ok());
+  EXPECT_EQ(Get(*engine_, Key(0)), std::nullopt);
+}
+
+// A merge reads every entry of its tables. If one can't be read, the merge
+// must fail rather than write what it got and delete the damaged table.
+TEST_F(MergeTest, ADamagedTableStopsTheMerge) {
+  options_.level0_tables = 1000000;
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 200; ++i) ASSERT_TRUE(engine_->Put(Key(i), "x").ok());
+  engine_.reset();
+  const std::set<std::string> tables = WithExtension(Files(), ".sst");
+  ASSERT_GE(tables.size(), 2u);
+  const fs::path damaged = folder_ / *tables.begin();
+  std::string contents = ReadAll(damaged);
+  contents[20] ^= 1;
+  WriteAll(damaged, contents);
+
+  options_.level0_tables = 2;
+  ASSERT_TRUE(Reopen().ok());
+  // The merge starts with the next flush. Once it fails, writes that need a
+  // new skip list fail too, instead of piling up.
+  Status status = Status::Ok();
+  for (int i = 0; i < 1000 && status.ok(); ++i) {
+    status = engine_->Put("new" + Key(i), "y");
+  }
+  EXPECT_FALSE(status.ok());
+  EXPECT_NE(status.message().find("damaged"), std::string::npos)
+      << status.message();
+  engine_.reset();
+  EXPECT_EQ(ReadAll(damaged), contents);
 }
 
 // Two threads save different keys while others read. Run under the thread

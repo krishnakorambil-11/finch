@@ -55,6 +55,9 @@ class TableBuilder {
   // file is not a usable table.
   Status Finish();
 
+  // Roughly how big the file is so far, without the filter and index.
+  std::uint64_t FileSize() const { return offset_ + block_.size(); }
+
  private:
   Status FinishBlock();
 

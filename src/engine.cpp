@@ -1,6 +1,8 @@
 #include "engine.h"
 
 #include <algorithm>
+#include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -40,6 +42,36 @@ Status OpenTable(const fs::path& path, std::shared_ptr<const Table>& table) {
   table = std::move(opened);
   return Status::Ok();
 }
+
+// Read order: level 0 newest first (its tables can overlap, and newer ones
+// win), then each deeper level by key (its tables never overlap).
+void SortTables(std::vector<Engine::TableRef>& tables) {
+  std::sort(tables.begin(), tables.end(),
+            [](const Engine::TableRef& a, const Engine::TableRef& b) {
+              if (a.info.level != b.info.level) {
+                return a.info.level < b.info.level;
+              }
+              if (a.info.level == 0) return a.info.number > b.info.number;
+              return a.info.smallest_key < b.info.smallest_key;
+            });
+}
+
+bool Covers(const TableInfo& table, std::string_view key) {
+  return table.smallest_key <= key && key <= table.largest_key;
+}
+
+class SkipListSource final : public EntryIterator {
+ public:
+  explicit SkipListSource(const SkipList& list) : it_(list) {}
+  void SeekToFirst() override { it_.SeekToFirst(); }
+  void Next() override { it_.Next(); }
+  bool Valid() const override { return it_.Valid(); }
+  const Entry& entry() const override { return it_.entry(); }
+  Status status() const override { return Status::Ok(); }
+
+ private:
+  SkipList::Iterator it_;
+};
 
 }  // namespace
 
@@ -85,8 +117,9 @@ Status Engine::Open(const fs::path& folder, const Options& options,
   }
   const ManifestState& saved = opened->manifest_->state();
 
-  // A table that isn't listed is left over from a flush that crashed before
-  // it was saved in the manifest. Its writes are still in the logs.
+  // A table that isn't listed is left over from a crash: either a flush or
+  // merge that hadn't saved it in the manifest yet, or a merge that had
+  // replaced it but not deleted it. Either way its contents are elsewhere.
   for (const std::uint64_t number : tables) {
     if (!saved.tables.contains(number)) {
       fs::remove(NumberedFile(folder, number, kTableExtension), error);
@@ -104,6 +137,7 @@ Status Engine::Open(const fs::path& folder, const Options& options,
     }
     state->tables.push_back(std::move(ref));
   }
+  SortTables(state->tables);
   opened->state_ = state;
   opened->last_sequence_ = saved.last_sequence;
 
@@ -270,75 +304,252 @@ Status Engine::SwitchSkipList() {
   return Status::Ok();
 }
 
+// Flushing comes first, since writes may be waiting for it. Merging runs when
+// there is nothing to flush, and closing doesn't wait for it.
 void Engine::FlushInBackground() {
   std::unique_lock lock(flush_mutex_);
   while (true) {
     flush_changed_.wait(lock, [this] {
-      return closing_ || (flushing_ != nullptr && background_error_.ok());
+      return closing_ || (background_error_.ok() &&
+                          (flushing_ != nullptr || NeedsMerge()));
     });
-    // Closing waits for a pending flush, so its log can be deleted.
-    if (flushing_ == nullptr || !background_error_.ok()) return;
-
-    const std::uint64_t table_number = next_file_number_++;
-    const std::shared_ptr<const SkipList> list = flushing_;
-    lock.unlock();
-    TableRef ref;
-    Status status = WriteTable(*list, table_number, ref);
-    lock.lock();
-
-    if (status.ok()) {
-      ManifestEdit edit;
-      edit.added.push_back(ref.info);
-      edit.next_file_number = next_file_number_;
-      edit.log_number = log_number_;
-      // Not last_sequence_: newer writes are only in the active log, and
-      // the next opening must not skip them.
-      edit.last_sequence = flushing_sequence_;
-      status = manifest_->Save(edit);
+    if (!background_error_.ok()) return;
+    Status status = Status::Ok();
+    if (flushing_ != nullptr) {
+      status = Flush(lock);
+    } else if (!closing_ && NeedsMerge()) {
+      status = MergeLevel0(lock);
+    } else {
+      return;
     }
-    if (!status.ok()) {
-      // The skip list still answers reads, and its log still holds it.
-      background_error_ = status;
-      flush_changed_.notify_all();
-      continue;
-    }
-
-    auto state = std::make_shared<ReadState>(*state_);
-    state->flushing = nullptr;
-    state->tables.insert(state->tables.begin(), std::move(ref));
-    Publish(std::move(state));
-    flushing_ = nullptr;
-    // Not being able to delete it is harmless: the next opening skips it.
-    std::error_code ignored;
-    fs::remove(NumberedFile(folder_, flushing_log_, kLogExtension), ignored);
+    // Nothing is lost: what failed to be saved is still where it was. But
+    // retrying would most likely fail the same way.
+    if (!status.ok()) background_error_ = status;
     flush_changed_.notify_all();
   }
 }
 
-Status Engine::WriteTable(const SkipList& list, std::uint64_t number,
-                          TableRef& ref) {
-  const fs::path path = NumberedFile(folder_, number, kTableExtension);
-  TableInfo info{number, 0, 0, "", ""};
-  std::unique_ptr<WritableFile> file;
-  std::error_code error = CreateWritableFile(path, file);
-  if (error) return FileError("create", path, error);
-  TableBuilder builder(*file);
-  SkipList::Iterator it(list);
-  bool first = true;
-  for (it.SeekToFirst(); it.Valid(); it.Next()) {
-    if (first) info.smallest_key = it.entry().key;
-    first = false;
-    info.largest_key = it.entry().key;
-    if (Status status = builder.Add(it.entry()); !status.ok()) return status;
-  }
-  if (Status status = builder.Finish(); !status.ok()) return status;
-  file.reset();
+Status Engine::Flush(std::unique_lock<std::mutex>& lock) {
+  const std::shared_ptr<const SkipList> list = flushing_;
+  lock.unlock();
+  SkipListSource source(*list);
+  std::vector<TableRef> tables;
+  Status status = WriteTables(
+      source, 0, 0, [](const Entry&) { return true; }, tables);
+  lock.lock();
+  if (!status.ok()) return status;
 
-  if (Status status = OpenTable(path, ref.table); !status.ok()) return status;
-  info.size = fs::file_size(path, error);
-  if (error) return FileError("measure", path, error);
-  ref.info = std::move(info);
+  ManifestEdit edit;
+  for (const TableRef& ref : tables) edit.added.push_back(ref.info);
+  edit.next_file_number = next_file_number_;
+  edit.log_number = log_number_;
+  // Not last_sequence_: newer writes are only in the active log, and the next
+  // opening must not skip them.
+  edit.last_sequence = flushing_sequence_;
+  if (status = manifest_->Save(edit); !status.ok()) {
+    RemoveTables(tables);
+    return status;
+  }
+
+  auto state = std::make_shared<ReadState>(*state_);
+  state->flushing = nullptr;
+  state->tables.insert(state->tables.end(), tables.begin(), tables.end());
+  SortTables(state->tables);
+  Publish(std::move(state));
+  flushing_ = nullptr;
+  // Not being able to delete it is harmless: the next opening skips it.
+  std::error_code ignored;
+  fs::remove(NumberedFile(folder_, flushing_log_, kLogExtension), ignored);
   return Status::Ok();
+}
+
+bool Engine::NeedsMerge() const {
+  std::size_t level0 = 0;
+  for (const auto& [number, table] : manifest_->state().tables) {
+    if (table.level == 0) ++level0;
+  }
+  return level0 >= options_.level0_tables;
+}
+
+// Merges every level 0 table, and the level 1 tables their keys overlap, into
+// new level 1 tables. Only the newest version of each key is kept. A
+// tombstone is dropped too when no deeper level could hold an older version
+// of its key: until then it is what hides that version.
+//
+// The order is the same as for a flush: write and sync the new tables, then
+// swap them for the old ones in the manifest in a single change, then delete
+// the old ones. A crash before the swap leaves unlisted new tables; a crash
+// after it leaves unlisted old ones. The next opening deletes either.
+Status Engine::MergeLevel0(std::unique_lock<std::mutex>& lock) {
+  std::vector<TableInfo> inputs;
+  std::vector<TableInfo> deeper;
+  std::string smallest;
+  std::string largest;
+  for (const auto& [number, table] : manifest_->state().tables) {
+    if (table.level != 0) continue;
+    if (inputs.empty() || table.smallest_key < smallest) {
+      smallest = table.smallest_key;
+    }
+    if (inputs.empty() || table.largest_key > largest) {
+      largest = table.largest_key;
+    }
+    inputs.push_back(table);
+  }
+  for (const auto& [number, table] : manifest_->state().tables) {
+    if (table.level == 1 && table.smallest_key <= largest &&
+        smallest <= table.largest_key) {
+      inputs.push_back(table);
+    } else if (table.level > 1) {
+      deeper.push_back(table);
+    }
+  }
+  // The tables stay open while they are read, even if nothing else uses them.
+  std::vector<std::shared_ptr<const Table>> open;
+  std::vector<std::unique_ptr<EntryIterator>> sources;
+  for (const TableInfo& input : inputs) {
+    for (const TableRef& ref : state_->tables) {
+      if (ref.info.number != input.number) continue;
+      open.push_back(ref.table);
+      sources.push_back(ref.table->NewIterator());
+    }
+  }
+  lock.unlock();
+
+  const std::unique_ptr<EntryIterator> merged =
+      NewMergingIterator(std::move(sources));
+  bool has_previous = false;
+  std::string previous;
+  const auto keep = [&](const Entry& entry) {
+    // Entries come newest first, so a repeated key is an older version.
+    if (has_previous && entry.key == previous) return false;
+    has_previous = true;
+    previous = entry.key;
+    if (entry.type != EntryType::kTombstone) return true;
+    return std::any_of(deeper.begin(), deeper.end(), [&](const TableInfo& t) {
+      return Covers(t, entry.key);
+    });
+  };
+  std::vector<TableRef> outputs;
+  Status status = WriteTables(*merged, 1, options_.table_size, keep, outputs);
+  lock.lock();
+  if (!status.ok()) return status;
+
+  ManifestEdit edit;
+  for (const TableInfo& input : inputs) edit.removed.push_back(input.number);
+  for (const TableRef& output : outputs) edit.added.push_back(output.info);
+  edit.next_file_number = next_file_number_;
+  if (status = manifest_->Save(edit); !status.ok()) {
+    RemoveTables(outputs);
+    return status;
+  }
+
+  auto state = std::make_shared<ReadState>(*state_);
+  std::erase_if(state->tables, [&](const TableRef& ref) {
+    return std::any_of(inputs.begin(), inputs.end(), [&](const TableInfo& t) {
+      return t.number == ref.info.number;
+    });
+  });
+  state->tables.insert(state->tables.end(), outputs.begin(), outputs.end());
+  SortTables(state->tables);
+  Publish(std::move(state));
+  // Readers that still hold the old tables keep their files open. Not being
+  // able to delete one is harmless: the next opening deletes it.
+  for (const TableInfo& input : inputs) {
+    std::error_code ignored;
+    fs::remove(NumberedFile(folder_, input.number, kTableExtension), ignored);
+  }
+  return Status::Ok();
+}
+
+Status Engine::WriteTables(EntryIterator& source, std::uint32_t level,
+                           std::uint64_t max_size,
+                           const std::function<bool(const Entry&)>& keep,
+                           std::vector<TableRef>& tables) {
+  tables.clear();
+  std::vector<fs::path> created;
+  std::unique_ptr<WritableFile> file;
+  std::optional<TableBuilder> builder;
+  TableInfo info;
+  fs::path path;
+
+  const auto finish = [&]() -> Status {
+    if (Status status = builder->Finish(); !status.ok()) return status;
+    builder.reset();
+    file.reset();
+    TableRef ref{info, nullptr};
+    if (Status status = OpenTable(path, ref.table); !status.ok()) {
+      return status;
+    }
+    std::error_code error;
+    ref.info.size = fs::file_size(path, error);
+    if (error) return FileError("measure", path, error);
+    tables.push_back(std::move(ref));
+    return Status::Ok();
+  };
+
+  Status status = Status::Ok();
+  for (source.SeekToFirst(); status.ok() && source.Valid(); source.Next()) {
+    const Entry& entry = source.entry();
+    if (!keep(entry)) continue;
+    // Versions of a key stay in one table, so tables never share a key.
+    if (builder && max_size != 0 && builder->FileSize() >= max_size &&
+        entry.key != info.largest_key) {
+      status = finish();
+      if (!status.ok()) break;
+    }
+    if (!builder) {
+      std::uint64_t number = 0;
+      {
+        const std::lock_guard lock(flush_mutex_);
+        number = next_file_number_++;
+      }
+      path = NumberedFile(folder_, number, kTableExtension);
+      if (const std::error_code error = CreateWritableFile(path, file)) {
+        status = FileError("create", path, error);
+        break;
+      }
+      created.push_back(path);
+      builder.emplace(*file);
+      info = TableInfo{number, level, 0, entry.key, entry.key};
+    }
+    info.largest_key = entry.key;
+    status = builder->Add(entry);
+  }
+  if (status.ok()) status = source.status();
+  if (status.ok() && builder) status = finish();
+  if (!status.ok()) {
+    builder.reset();
+    file.reset();
+    tables.clear();
+    for (const fs::path& unused : created) {
+      std::error_code ignored;
+      fs::remove(unused, ignored);
+    }
+  }
+  return status;
+}
+
+void Engine::RemoveTables(const std::vector<TableRef>& tables) {
+  for (const TableRef& ref : tables) {
+    std::error_code ignored;
+    fs::remove(NumberedFile(folder_, ref.info.number, kTableExtension),
+               ignored);
+  }
+}
+
+std::vector<LevelStats> Engine::Stats() const {
+  std::shared_ptr<const ReadState> state;
+  {
+    const std::lock_guard lock(state_mutex_);
+    state = state_;
+  }
+  std::vector<LevelStats> levels;
+  for (const TableRef& ref : state->tables) {
+    if (levels.size() <= ref.info.level) levels.resize(ref.info.level + 1);
+    ++levels[ref.info.level].tables;
+    levels[ref.info.level].bytes += ref.info.size;
+  }
+  return levels;
 }
 
 void Engine::Publish(std::shared_ptr<ReadState> state) {
@@ -378,14 +589,16 @@ Status Engine::Delete(std::string_view key) {
 Status Engine::Get(std::string_view key,
                    std::optional<std::string>& value) const {
   value.reset();
-  // The sequence number first: whatever state is picked up after it holds
-  // every write up to it.
-  const std::uint64_t sequence = last_sequence_.load(std::memory_order_acquire);
+  // The state first, then the sequence number. Merging drops old versions, so
+  // a newer state may have lost the version that was current at an older
+  // sequence number. The other way round is safe: anything newer than this
+  // state is simply not seen, as if the read had happened a moment earlier.
   std::shared_ptr<const ReadState> state;
   {
     const std::lock_guard lock(state_mutex_);
     state = state_;
   }
+  const std::uint64_t sequence = last_sequence_.load(std::memory_order_acquire);
 
   std::optional<Entry> found;
   for (const SkipList* list : {state->recent.get(), state->flushing.get()}) {

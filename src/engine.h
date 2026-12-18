@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "files.h"
+#include "iterator.h"
 #include "manifest.h"
 #include "skip_list.h"
 #include "status.h"
@@ -31,6 +33,16 @@ struct Options {
   // tables, but more memory (up to twice this) and a longer log to replay
   // after a crash.
   std::size_t skip_list_size = 4 * 1024 * 1024;
+  // Level 0 is merged into level 1 once it holds this many tables. Each read
+  // may have to check every level 0 table.
+  std::size_t level0_tables = 4;
+  // Merging cuts what it writes into tables of about this size.
+  std::uint64_t table_size = 2 * 1024 * 1024;
+};
+
+struct LevelStats {
+  std::size_t tables = 0;
+  std::uint64_t bytes = 0;
 };
 
 // Safe to use from several threads. Only one Engine can have a folder open at a
@@ -64,11 +76,15 @@ class Engine {
   // deleted. A damaged table is an error, never "missing".
   Status Get(std::string_view key, std::optional<std::string>& value) const;
 
- private:
+  // The tables at each level, from level 0 down.
+  std::vector<LevelStats> Stats() const;
+
   struct TableRef {
     TableInfo info;
     std::shared_ptr<const Table> table;
   };
+
+ private:
   // Everything a read looks at. Replaced as a whole when it changes, so a
   // reader that holds one is never affected.
   struct ReadState {
@@ -89,7 +105,19 @@ class Engine {
   // its own log.
   Status SwitchSkipList();
   void FlushInBackground();
-  Status WriteTable(const SkipList& list, std::uint64_t number, TableRef& ref);
+  // Called with flush_mutex_ held through `lock`, which they release while
+  // writing.
+  Status Flush(std::unique_lock<std::mutex>& lock);
+  Status MergeLevel0(std::unique_lock<std::mutex>& lock);
+  bool NeedsMerge() const;
+  // Write the entries of `source` that `keep` accepts to new tables at
+  // `level`, starting another once one reaches `max_size` (0 for no limit).
+  // On failure, any tables it made are deleted.
+  Status WriteTables(EntryIterator& source, std::uint32_t level,
+                     std::uint64_t max_size,
+                     const std::function<bool(const Entry&)>& keep,
+                     std::vector<TableRef>& tables);
+  void RemoveTables(const std::vector<TableRef>& tables);
   // Replace the read state. Called only with flush_mutex_ held, which is what
   // keeps the writer and the flushing thread from replacing it at once.
   void Publish(std::shared_ptr<ReadState> state);
