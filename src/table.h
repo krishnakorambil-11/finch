@@ -85,6 +85,10 @@ class Table {
   Status Find(std::string_view key, std::uint64_t max_sequence,
               std::optional<Entry>& result) const;
 
+  // Append every version of `key` to `versions`, newest first. Damage is an
+  // error, as with Find.
+  Status FindVersions(std::string_view key, std::vector<Entry>& versions) const;
+
   // Every entry, in order. The table must outlive the iterator.
   std::unique_ptr<EntryIterator> NewIterator() const;
 

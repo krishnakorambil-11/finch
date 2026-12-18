@@ -132,6 +132,27 @@ bool Same(const std::vector<Entry>& a, const std::vector<Entry>& b) {
   return true;
 }
 
+TEST(Table, FindsEveryVersionOfAKey) {
+  for (const std::size_t block_size : {1, 40, 4096}) {
+    SCOPED_TRACE(block_size);
+    const auto table = OpenOrFail(Build(kEntries, block_size));
+    std::vector<Entry> versions;
+    ASSERT_TRUE(table->FindVersions("bug", versions).ok());
+    ASSERT_EQ(versions.size(), 3u);
+    EXPECT_EQ(versions[0].sequence, 30u);
+    EXPECT_EQ(versions[1].value, "fixed");
+    EXPECT_EQ(versions[2].value, "open");
+    versions.clear();
+    ASSERT_TRUE(table->FindVersions("", versions).ok());
+    EXPECT_EQ(versions.size(), 1u);
+    for (const std::string key : {"bu", "bugs", "zz"}) {
+      versions.clear();
+      ASSERT_TRUE(table->FindVersions(key, versions).ok());
+      EXPECT_TRUE(versions.empty()) << key;
+    }
+  }
+}
+
 TEST(Table, AnEmptyTableFindsNothing) {
   const auto table = OpenOrFail(Build({}));
   std::optional<Entry> found;
@@ -307,6 +328,17 @@ TEST(Table, DamageIsAlwaysReported) {
 
     std::vector<Entry> entries;
     EXPECT_FALSE(ReadAll(*table, entries).ok());
+
+    // Each key's versions come back whole, or as an error.
+    for (const Entry& entry : kEntries) {
+      std::vector<Entry> versions;
+      if (!table->FindVersions(entry.key, versions).ok()) continue;
+      EXPECT_TRUE(std::any_of(versions.begin(), versions.end(),
+                              [&](const Entry& version) {
+                                return version.sequence == entry.sequence &&
+                                       version.value == entry.value;
+                              }));
+    }
   }
 }
 

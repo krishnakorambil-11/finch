@@ -644,9 +644,8 @@ Status Engine::Delete(std::string_view key) {
   return Write(batch);
 }
 
-Status Engine::Get(std::string_view key,
-                   std::optional<std::string>& value) const {
-  value.reset();
+std::shared_ptr<const Engine::ReadState> Engine::Snapshot(
+    std::uint64_t& sequence) const {
   // The state first, then the sequence number. Merging drops old versions, so
   // a newer state may have lost the version that was current at an older
   // sequence number. The other way round is safe: anything newer than this
@@ -656,8 +655,18 @@ Status Engine::Get(std::string_view key,
     const std::lock_guard lock(state_mutex_);
     state = state_;
   }
-  const std::uint64_t sequence = last_sequence_.load(std::memory_order_acquire);
+  sequence = last_sequence_.load(std::memory_order_acquire);
+  return state;
+}
 
+Status Engine::Get(std::string_view key, std::optional<std::string>& value,
+                   std::uint64_t as_of) const {
+  value.reset();
+  std::uint64_t sequence = 0;
+  const std::shared_ptr<const ReadState> state = Snapshot(sequence);
+  sequence = std::min(sequence, as_of);
+
+  // Newest sources first. The first version at or before `sequence` wins.
   std::optional<Entry> found;
   for (const SkipList* list : {state->recent.get(), state->flushing.get()}) {
     if (found || list == nullptr) continue;
@@ -665,7 +674,7 @@ Status Engine::Get(std::string_view key,
   }
   for (const TableRef& ref : state->tables) {
     if (found) break;
-    if (key < ref.info.smallest_key || key > ref.info.largest_key) continue;
+    if (!Covers(ref.info, key)) continue;
     if (Status status = ref.table->Find(key, sequence, found); !status.ok()) {
       return Status::Error("can't read table " +
                            std::to_string(ref.info.number) + ": " +
@@ -674,6 +683,40 @@ Status Engine::Get(std::string_view key,
   }
   if (found && found->type == EntryType::kValue) {
     value = std::move(found->value);
+  }
+  return Status::Ok();
+}
+
+Status Engine::GetVersions(std::string_view key,
+                           std::vector<Version>& versions) const {
+  versions.clear();
+  std::uint64_t sequence = 0;
+  const std::shared_ptr<const ReadState> state = Snapshot(sequence);
+
+  std::vector<Entry> found;
+  for (const SkipList* list : {state->recent.get(), state->flushing.get()}) {
+    if (list == nullptr) continue;
+    SkipList::Iterator it(*list);
+    for (it.Seek(key); it.Valid() && it.entry().key == key; it.Next()) {
+      found.push_back(it.entry());
+    }
+  }
+  for (const TableRef& ref : state->tables) {
+    if (!Covers(ref.info, key)) continue;
+    if (Status status = ref.table->FindVersions(key, found); !status.ok()) {
+      return Status::Error("can't read table " +
+                           std::to_string(ref.info.number) + ": " +
+                           status.message());
+    }
+  }
+  std::sort(found.begin(), found.end(), [](const Entry& a, const Entry& b) {
+    return a.sequence > b.sequence;
+  });
+  for (Entry& entry : found) {
+    // Part of a batch that isn't finished yet.
+    if (entry.sequence > sequence) continue;
+    versions.push_back({entry.sequence, entry.type == EntryType::kTombstone,
+                        std::move(entry.value)});
   }
   return Status::Ok();
 }

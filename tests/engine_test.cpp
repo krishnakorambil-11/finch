@@ -773,6 +773,61 @@ TEST_F(HistoryTest, DeletesAreKeptAtTheBottom) {
   EXPECT_EQ(versions["idx/a"], 0);
 }
 
+// Each write's sequence number names a moment. Reading as of it gives the
+// value then, even after the versions have moved down through merges.
+TEST_F(HistoryTest, ReadsThePast) {
+  ASSERT_TRUE(Reopen().ok());
+  struct Written {
+    std::uint64_t sequence;
+    std::optional<std::string> value;
+  };
+  std::vector<Written> history;
+  for (int round = 0; round < 40; ++round) {
+    if (round % 7 == 6) {
+      ASSERT_TRUE(engine_->Delete("debug/1").ok());
+      history.push_back({engine_->LastSequence(), std::nullopt});
+    } else {
+      const std::string value = "v" + std::to_string(round);
+      ASSERT_TRUE(engine_->Put("debug/1", value).ok());
+      history.push_back({engine_->LastSequence(), value});
+    }
+    for (int i = 0; i < 30; ++i) {
+      ASSERT_TRUE(engine_->Put("f/" + Key(round * 30 + i), "x").ok());
+    }
+  }
+  const auto check = [&] {
+    std::vector<Engine::Version> versions;
+    ASSERT_TRUE(engine_->GetVersions("debug/1", versions).ok());
+    ASSERT_EQ(versions.size(), history.size());
+    for (std::size_t i = 0; i < history.size(); ++i) {
+      const Written& written = history[history.size() - 1 - i];
+      EXPECT_EQ(versions[i].sequence, written.sequence);
+      EXPECT_EQ(versions[i].deleted, !written.value.has_value());
+      EXPECT_EQ(versions[i].value, written.value.value_or(""));
+    }
+    for (std::size_t i = 0; i < history.size(); ++i) {
+      std::optional<std::string> value;
+      // At the moment of each write, and just before the next one.
+      ASSERT_TRUE(engine_->Get("debug/1", value, history[i].sequence).ok());
+      EXPECT_EQ(value, history[i].value);
+      ASSERT_TRUE(engine_->Get("debug/1", value, history[i].sequence + 5).ok());
+      EXPECT_EQ(value, history[i].value);
+    }
+    std::optional<std::string> before;
+    ASSERT_TRUE(engine_->Get("debug/1", before, history[0].sequence - 1).ok());
+    EXPECT_EQ(before, std::nullopt);
+  };
+  check();
+  EXPECT_GE(engine_->Stats().size(), 3u) << "never reached level 2";
+  ASSERT_TRUE(Reopen().ok());
+  check();
+
+  // Without history, merged keys keep just their newest version.
+  std::vector<Engine::Version> versions;
+  ASSERT_TRUE(engine_->GetVersions("f/" + Key(0), versions).ok());
+  EXPECT_EQ(versions.size(), 1u);
+}
+
 // However many versions a key has, they stay in one table, so tables in a
 // level still never share a key.
 TEST_F(HistoryTest, ManyVersionsOfOneKeyStayTogether) {

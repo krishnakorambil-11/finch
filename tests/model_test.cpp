@@ -1,6 +1,5 @@
-// The stage 3 check: under random operations, the engine always gives the
-// same answers as a plain std::map, however its data is spread between skip
-// lists, levels, and restarts.
+// Random operations checked against plain std containers, however the data
+// is spread between skip lists, levels, and restarts.
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -10,6 +9,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <vector>
 
 #include "engine.h"
 #include "write_batch.h"
@@ -42,6 +42,7 @@ class ModelTest : public testing::TestWithParam<std::uint32_t> {
     options.table_size = 1024;
     options.level1_bytes = 4096;
     options.level_size_multiplier = 3;
+    if (keep_history_) options.keep_history_prefixes = {"h/"};
     const Status status = Engine::Open(folder_, options, engine_);
     ASSERT_TRUE(status.ok()) << status.message();
   }
@@ -62,6 +63,7 @@ class ModelTest : public testing::TestWithParam<std::uint32_t> {
 
   fs::path folder_;
   std::unique_ptr<Engine> engine_;
+  bool keep_history_ = false;
 };
 
 TEST_P(ModelTest, MatchesAMap) {
@@ -112,6 +114,67 @@ TEST_P(ModelTest, MatchesAMap) {
   EXPECT_GE(engine_->Stats().size(), 3u);
   ASSERT_NO_FATAL_FAILURE(Reopen());
   ASSERT_NO_FATAL_FAILURE(ExpectSame(model, kKeys));
+}
+
+// The stage 4 check: keys under a history prefix keep every version through
+// merges and restarts, and reading as of any sequence number matches what
+// was written then.
+TEST_P(ModelTest, KeepsTheWholeHistory) {
+  std::mt19937 random(GetParam());
+  keep_history_ = true;
+  ASSERT_NO_FATAL_FAILURE(Reopen());
+  constexpr int kKeys = 100;
+  struct Written {
+    std::uint64_t sequence;
+    std::optional<std::string> value;
+  };
+  // Every write to every history key, oldest first.
+  std::map<std::string, std::vector<Written>> history;
+  const auto check = [&] {
+    for (const auto& [key, written] : history) {
+      std::vector<Engine::Version> versions;
+      ASSERT_TRUE(engine_->GetVersions(key, versions).ok());
+      ASSERT_EQ(versions.size(), written.size()) << key;
+      for (std::size_t i = 0; i < written.size(); ++i) {
+        const Written& expected = written[written.size() - 1 - i];
+        ASSERT_EQ(versions[i].sequence, expected.sequence) << key;
+        ASSERT_EQ(versions[i].deleted, !expected.value) << key;
+        ASSERT_EQ(versions[i].value, expected.value.value_or("")) << key;
+      }
+      // A random moment in this key's life.
+      const Written& then = written[random() % written.size()];
+      std::optional<std::string> value;
+      ASSERT_TRUE(engine_->Get(key, value, then.sequence).ok());
+      ASSERT_EQ(value, then.value) << key << " at " << then.sequence;
+    }
+  };
+  for (int step = 0; step < 3000; ++step) {
+    // Half the writes go to history keys, half to filler that keeps
+    // merges busy.
+    if (random() % 2 == 0) {
+      const std::string key = "h/" + std::to_string(random() % kKeys);
+      std::optional<std::string> value;
+      if (random() % 4 == 0) {
+        ASSERT_TRUE(engine_->Delete(key).ok());
+      } else {
+        value = std::to_string(step) + std::string(random() % 30, 'v');
+        ASSERT_TRUE(engine_->Put(key, *value).ok());
+      }
+      history[key].push_back({engine_->LastSequence(), value});
+    } else {
+      ASSERT_TRUE(engine_->Put("f/" + std::to_string(random() % 500),
+                               std::string(20, 'v'))
+                      .ok());
+    }
+    if (random() % 600 == 0) {
+      ASSERT_NO_FATAL_FAILURE(Reopen());
+      ASSERT_NO_FATAL_FAILURE(check());
+    }
+  }
+  ASSERT_NO_FATAL_FAILURE(check());
+  EXPECT_GE(engine_->Stats().size(), 3u);
+  ASSERT_NO_FATAL_FAILURE(Reopen());
+  ASSERT_NO_FATAL_FAILURE(check());
 }
 
 INSTANTIATE_TEST_SUITE_P(Seeds, ModelTest, testing::Values(1, 2, 3));

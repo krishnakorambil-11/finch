@@ -84,9 +84,32 @@ class Engine {
   Status Put(std::string_view key, std::string_view value);
   Status Delete(std::string_view key);
 
-  // Set `value` to the current value of `key`, or nothing if it is missing or
-  // deleted. A damaged table is an error, never "missing".
-  Status Get(std::string_view key, std::optional<std::string>& value) const;
+  // Every write has a sequence number, one higher than the write before.
+  static constexpr std::uint64_t kLatest = UINT64_MAX;
+
+  // Set `value` to the value of `key` as of sequence number `as_of` (by
+  // default, now), or nothing if it was missing or deleted then. A damaged
+  // table is an error, never "missing".
+  //
+  // Reading the past is exact only for keys that keep history (see
+  // Options). For others, merging may have dropped the version that was
+  // current then, and the key reads as missing.
+  Status Get(std::string_view key, std::optional<std::string>& value,
+             std::uint64_t as_of = kLatest) const;
+
+  struct Version {
+    std::uint64_t sequence;
+    bool deleted;
+    std::string value;  // Empty if deleted.
+  };
+  // Every version of `key` still stored, newest first. Under a history prefix
+  // that is every version ever written; otherwise often just the newest.
+  Status GetVersions(std::string_view key, std::vector<Version>& versions) const;
+
+  // The sequence number of the newest write.
+  std::uint64_t LastSequence() const {
+    return last_sequence_.load(std::memory_order_acquire);
+  }
 
   // The tables at each level, from level 0 down.
   std::vector<LevelStats> Stats() const;
@@ -97,6 +120,10 @@ class Engine {
   };
 
  private:
+  struct ReadState;
+  // The read state, then the sequence number. See Get for why that order.
+  std::shared_ptr<const ReadState> Snapshot(std::uint64_t& sequence) const;
+
   // Everything a read looks at. Replaced as a whole when it changes, so a
   // reader that holds one is never affected.
   struct ReadState {

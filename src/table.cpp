@@ -269,4 +269,37 @@ Status Table::ReadBlock(const Block& block, std::string& data,
   return Status::Ok();
 }
 
+Status Table::FindVersions(std::string_view key,
+                           std::vector<Entry>& versions) const {
+  if (!BloomMayContain(filter_, key)) return Status::Ok();
+  // The newest version is in the first block that doesn't end before it.
+  // Older versions follow it, possibly into the next blocks.
+  auto block = std::partition_point(
+      blocks_.begin(), blocks_.end(), [&](const Block& candidate) {
+        return candidate.last_key < key;
+      });
+  for (; block != blocks_.end(); ++block) {
+    std::string data;
+    std::string_view entries;
+    if (Status status = ReadBlock(*block, data, entries); !status.ok()) {
+      return status;
+    }
+    while (!entries.empty()) {
+      EntryType type = EntryType::kValue;
+      std::uint64_t sequence = 0;
+      std::string_view entry_key;
+      std::string_view value;
+      if (!ParseEntry(entries, type, sequence, entry_key, value)) {
+        return Damaged("unreadable block at byte " +
+                       std::to_string(block->offset));
+      }
+      if (entry_key < key) continue;
+      if (entry_key > key) return Status::Ok();
+      versions.push_back(
+          Entry{std::string(entry_key), sequence, type, std::string(value)});
+    }
+  }
+  return Status::Ok();
+}
+
 }  // namespace lsm
