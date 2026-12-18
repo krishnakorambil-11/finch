@@ -371,6 +371,14 @@ std::uint64_t Engine::LevelLimit(std::uint32_t level) const {
   return limit;
 }
 
+bool Engine::KeepsHistory(std::string_view key) const {
+  return std::any_of(options_.keep_history_prefixes.begin(),
+                     options_.keep_history_prefixes.end(),
+                     [&](const std::string& prefix) {
+                       return key.starts_with(prefix);
+                     });
+}
+
 bool Engine::NeedsMerge() const {
   std::uint32_t level = 0;
   std::vector<TableInfo> inputs;
@@ -437,8 +445,9 @@ bool Engine::PickMerge(std::uint32_t& level, std::vector<TableInfo>& inputs,
 
 // Merges tables from one level, and the tables in the next level their keys
 // overlap, into new tables in the next level. Only the newest version of each
-// key is kept. A tombstone is dropped too when no deeper level could hold an
-// older version of its key: until then it is what hides that version.
+// key is kept, unless its prefix keeps history. A tombstone is dropped too
+// when no deeper level could hold an older version of its key: until then it
+// is what hides that version.
 //
 // The order is the same as for a flush: write and sync the new tables, then
 // swap them for the old ones in the manifest in a single change, then delete
@@ -466,11 +475,12 @@ Status Engine::Merge(std::unique_lock<std::mutex>& lock) {
   bool has_previous = false;
   std::string previous;
   const auto keep = [&](const Entry& entry) {
+    const bool history = KeepsHistory(entry.key);
     // Entries come newest first, so a repeated key is an older version.
-    if (has_previous && entry.key == previous) return false;
+    if (has_previous && entry.key == previous) return history;
     has_previous = true;
     previous = entry.key;
-    if (entry.type != EntryType::kTombstone) return true;
+    if (entry.type != EntryType::kTombstone || history) return true;
     return std::any_of(deeper.begin(), deeper.end(), [&](const TableInfo& t) {
       return Covers(t, entry.key);
     });

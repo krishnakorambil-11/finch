@@ -43,6 +43,10 @@ struct Options {
   // times as much for each level after.
   std::uint64_t level1_bytes = 10 * 1024 * 1024;
   std::uint64_t level_size_multiplier = 10;
+  // Keys starting with one of these keep every version, deletes included:
+  // merging never drops them. Every other key keeps only its newest version.
+  // The engine gives no meaning to the prefixes themselves.
+  std::vector<std::string> keep_history_prefixes = {};
 };
 
 struct LevelStats {
@@ -123,6 +127,7 @@ class Engine {
   bool PickMerge(std::uint32_t& level, std::vector<TableInfo>& inputs,
                  std::vector<TableInfo>& deeper) const;
   std::uint64_t LevelLimit(std::uint32_t level) const;
+  bool KeepsHistory(std::string_view key) const;
   // Write the entries of `source` that `keep` accepts to new tables at
   // `level`, starting another once one reaches `max_size` (0 for no limit).
   // On failure, any tables it made are deleted.

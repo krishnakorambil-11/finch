@@ -18,7 +18,9 @@
 #include <thread>
 #include <vector>
 
+#include "files.h"
 #include "manifest.h"
+#include "table.h"
 #include "wal_record.h"
 #include "write_batch.h"
 
@@ -695,6 +697,100 @@ TEST_F(DeepMergeTest, DeletedKeysStayDeletedAtEveryLevel) {
   for (int i = 0; i < 500; ++i) {
     EXPECT_EQ(Get(*engine_, Key(i)), std::nullopt) << Key(i);
   }
+}
+
+class HistoryTest : public DeepMergeTest {
+ protected:
+  HistoryTest() { options_.keep_history_prefixes = {"debug/", "keep/"}; }
+
+  // How many versions of each key the listed tables hold, read straight from
+  // the files with the engine closed.
+  std::map<std::string, int> VersionsInTables() {
+    std::map<std::string, int> versions;
+    for (const auto& [number, info] : Tables()) {
+      std::unique_ptr<RandomAccessFile> file;
+      EXPECT_FALSE(OpenRandomAccessFile(
+          folder_ / (std::string(6 - std::to_string(number).size(), '0') +
+                     std::to_string(number) + ".sst"),
+          file));
+      std::unique_ptr<Table> table;
+      EXPECT_TRUE(Table::Open(std::move(file), table).ok());
+      const auto it = table->NewIterator();
+      for (it->SeekToFirst(); it->Valid(); it->Next()) {
+        ++versions[it->entry().key];
+      }
+      EXPECT_TRUE(it->status().ok());
+    }
+    return versions;
+  }
+};
+
+TEST_F(HistoryTest, OnlyChosenPrefixesKeepOldVersions) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int round = 0; round < 60; ++round) {
+    const std::string value = std::to_string(round) + std::string(40, 'v');
+    // A delete every tenth round, which history keeps too.
+    if (round % 10 == 9) {
+      ASSERT_TRUE(engine_->Delete("debug/1").ok());
+      ASSERT_TRUE(engine_->Delete("idx/a").ok());
+    } else {
+      ASSERT_TRUE(engine_->Put("debug/1", value).ok());
+      ASSERT_TRUE(engine_->Put("idx/a", value).ok());
+    }
+    // Filler, to push both keys through merges.
+    for (int i = 0; i < 30; ++i) {
+      ASSERT_TRUE(engine_->Put("f/" + Key(round * 30 + i), value).ok());
+    }
+  }
+  EXPECT_EQ(Get(*engine_, "debug/1"), std::nullopt);
+  EXPECT_GE(engine_->Stats().size(), 3u) << "never reached level 2";
+
+  // Writes still in the logs aren't in tables. Reopening keeps them in the
+  // skip list, so push them out with more filler first.
+  for (int i = 0; i < 200; ++i) {
+    ASSERT_TRUE(engine_->Put("g/" + Key(i), std::string(40, 'v')).ok());
+  }
+  std::map<std::string, int> versions = VersionsInTables();
+  EXPECT_EQ(versions["debug/1"], 60);
+  EXPECT_LE(versions["idx/a"], 1);
+}
+
+// At the bottom level a tombstone would normally go, along with every older
+// version. Under a history prefix the delete is part of the history.
+TEST_F(HistoryTest, DeletesAreKeptAtTheBottom) {
+  options_.level1_bytes = 1 << 30;  // Level 1 is the bottom.
+  ASSERT_TRUE(Reopen().ok());
+  ASSERT_TRUE(engine_->Put("debug/1", "open").ok());
+  ASSERT_TRUE(engine_->Delete("debug/1").ok());
+  ASSERT_TRUE(engine_->Put("idx/a", "x").ok());
+  ASSERT_TRUE(engine_->Delete("idx/a").ok());
+  for (int i = 0; i < 300; ++i) {
+    ASSERT_TRUE(engine_->Put("f/" + Key(i), std::string(40, 'v')).ok());
+  }
+  EXPECT_EQ(engine_->Stats().size(), 2u);
+  std::map<std::string, int> versions = VersionsInTables();
+  EXPECT_EQ(versions["debug/1"], 2);
+  EXPECT_EQ(versions["idx/a"], 0);
+}
+
+// However many versions a key has, they stay in one table, so tables in a
+// level still never share a key.
+TEST_F(HistoryTest, ManyVersionsOfOneKeyStayTogether) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int round = 0; round < 400; ++round) {
+    // Each round adds about 60 bytes to keep/big, so its versions alone
+    // fill several tables' worth of table_size.
+    ASSERT_TRUE(engine_->Put("keep/big", std::string(40, 'v')).ok());
+    for (int i = 0; i < 5; ++i) {
+      ASSERT_TRUE(engine_->Put("f/" + Key(round * 5 + i), "x").ok());
+    }
+  }
+  for (int i = 0; i < 200; ++i) {
+    ASSERT_TRUE(engine_->Put("g/" + Key(i), std::string(40, 'v')).ok());
+  }
+  const std::map<std::uint64_t, TableInfo> tables = Tables();
+  ExpectLevelsDontOverlap(tables);
+  EXPECT_EQ(VersionsInTables()["keep/big"], 400);
 }
 
 // Two threads save different keys while others read. Run under the thread
