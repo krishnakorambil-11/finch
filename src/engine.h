@@ -38,6 +38,11 @@ struct Options {
   std::size_t level0_tables = 4;
   // Merging cuts what it writes into tables of about this size.
   std::uint64_t table_size = 2 * 1024 * 1024;
+  // A level below 0 is merged down, a table at a time, once it holds more than
+  // this many bytes: level1_bytes for level 1, and level_size_multiplier
+  // times as much for each level after.
+  std::uint64_t level1_bytes = 10 * 1024 * 1024;
+  std::uint64_t level_size_multiplier = 10;
 };
 
 struct LevelStats {
@@ -49,6 +54,9 @@ struct LevelStats {
 // time, in this program or any other.
 class Engine {
  public:
+  // Levels 0 to 6. The last one is never merged further down.
+  static constexpr std::uint32_t kLevels = 7;
+
   // Waits for a flush in progress to finish.
   ~Engine();
 
@@ -108,8 +116,13 @@ class Engine {
   // Called with flush_mutex_ held through `lock`, which they release while
   // writing.
   Status Flush(std::unique_lock<std::mutex>& lock);
-  Status MergeLevel0(std::unique_lock<std::mutex>& lock);
+  Status Merge(std::unique_lock<std::mutex>& lock);
   bool NeedsMerge() const;
+  // Choose the next merge: tables from `level`, and those they overlap in
+  // the next level. `deeper` is every table below that.
+  bool PickMerge(std::uint32_t& level, std::vector<TableInfo>& inputs,
+                 std::vector<TableInfo>& deeper) const;
+  std::uint64_t LevelLimit(std::uint32_t level) const;
   // Write the entries of `source` that `keep` accepts to new tables at
   // `level`, starting another once one reaches `max_size` (0 for no limit).
   // On failure, any tables it made are deleted.
@@ -145,6 +158,8 @@ class Engine {
   std::uint64_t flushing_sequence_ = 0;
   Status background_error_ = Status::Ok();
   bool closing_ = false;
+  // Where each level's next merge starts: after this key.
+  std::string merge_pointer_[kLevels];
   std::thread flusher_;
 
   // Readers take a copy under state_mutex_. Replaced only with flush_mutex_

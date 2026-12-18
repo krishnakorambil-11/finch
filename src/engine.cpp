@@ -318,7 +318,7 @@ void Engine::FlushInBackground() {
     if (flushing_ != nullptr) {
       status = Flush(lock);
     } else if (!closing_ && NeedsMerge()) {
-      status = MergeLevel0(lock);
+      status = Merge(lock);
     } else {
       return;
     }
@@ -363,46 +363,92 @@ Status Engine::Flush(std::unique_lock<std::mutex>& lock) {
   return Status::Ok();
 }
 
-bool Engine::NeedsMerge() const {
-  std::size_t level0 = 0;
-  for (const auto& [number, table] : manifest_->state().tables) {
-    if (table.level == 0) ++level0;
+std::uint64_t Engine::LevelLimit(std::uint32_t level) const {
+  std::uint64_t limit = options_.level1_bytes;
+  for (std::uint32_t i = 1; i < level; ++i) {
+    limit *= options_.level_size_multiplier;
   }
-  return level0 >= options_.level0_tables;
+  return limit;
 }
 
-// Merges every level 0 table, and the level 1 tables their keys overlap, into
-// new level 1 tables. Only the newest version of each key is kept. A
-// tombstone is dropped too when no deeper level could hold an older version
-// of its key: until then it is what hides that version.
+bool Engine::NeedsMerge() const {
+  std::uint32_t level = 0;
+  std::vector<TableInfo> inputs;
+  std::vector<TableInfo> deeper;
+  return PickMerge(level, inputs, deeper);
+}
+
+// Level 0 first, since every read checks all of it. Then the first level over
+// its size limit, merging one of its tables down. Each level takes its tables
+// in turn, by key, so the whole level gets merged down over time instead of
+// the same part again and again.
+bool Engine::PickMerge(std::uint32_t& level, std::vector<TableInfo>& inputs,
+                       std::vector<TableInfo>& deeper) const {
+  const auto& tables = manifest_->state().tables;
+  std::vector<std::vector<TableInfo>> levels(kLevels);
+  for (const auto& [number, table] : tables) {
+    levels[std::min<std::uint32_t>(table.level, kLevels - 1)].push_back(table);
+  }
+
+  inputs.clear();
+  if (levels[0].size() >= options_.level0_tables) {
+    level = 0;
+    inputs = levels[0];
+  } else {
+    for (level = 1; level + 1 < kLevels; ++level) {
+      std::uint64_t bytes = 0;
+      for (const TableInfo& table : levels[level]) bytes += table.size;
+      if (bytes <= LevelLimit(level)) continue;
+      std::sort(levels[level].begin(), levels[level].end(),
+                [](const TableInfo& a, const TableInfo& b) {
+                  return a.smallest_key < b.smallest_key;
+                });
+      const std::string& after = merge_pointer_[level];
+      auto next = std::find_if(
+          levels[level].begin(), levels[level].end(),
+          [&](const TableInfo& table) { return table.smallest_key > after; });
+      if (next == levels[level].end()) next = levels[level].begin();
+      inputs.push_back(*next);
+      break;
+    }
+    if (inputs.empty()) return false;
+  }
+
+  // The range of keys being merged, and the tables in the next level that
+  // overlap it: they are merged in, so that level never has two tables
+  // sharing a key.
+  std::string smallest = inputs.front().smallest_key;
+  std::string largest = inputs.front().largest_key;
+  for (const TableInfo& input : inputs) {
+    smallest = std::min(smallest, input.smallest_key);
+    largest = std::max(largest, input.largest_key);
+  }
+  for (const TableInfo& table : levels[level + 1]) {
+    if (table.smallest_key <= largest && smallest <= table.largest_key) {
+      inputs.push_back(table);
+    }
+  }
+  deeper.clear();
+  for (std::uint32_t i = level + 2; i < kLevels; ++i) {
+    deeper.insert(deeper.end(), levels[i].begin(), levels[i].end());
+  }
+  return true;
+}
+
+// Merges tables from one level, and the tables in the next level their keys
+// overlap, into new tables in the next level. Only the newest version of each
+// key is kept. A tombstone is dropped too when no deeper level could hold an
+// older version of its key: until then it is what hides that version.
 //
 // The order is the same as for a flush: write and sync the new tables, then
 // swap them for the old ones in the manifest in a single change, then delete
 // the old ones. A crash before the swap leaves unlisted new tables; a crash
 // after it leaves unlisted old ones. The next opening deletes either.
-Status Engine::MergeLevel0(std::unique_lock<std::mutex>& lock) {
+Status Engine::Merge(std::unique_lock<std::mutex>& lock) {
+  std::uint32_t level = 0;
   std::vector<TableInfo> inputs;
   std::vector<TableInfo> deeper;
-  std::string smallest;
-  std::string largest;
-  for (const auto& [number, table] : manifest_->state().tables) {
-    if (table.level != 0) continue;
-    if (inputs.empty() || table.smallest_key < smallest) {
-      smallest = table.smallest_key;
-    }
-    if (inputs.empty() || table.largest_key > largest) {
-      largest = table.largest_key;
-    }
-    inputs.push_back(table);
-  }
-  for (const auto& [number, table] : manifest_->state().tables) {
-    if (table.level == 1 && table.smallest_key <= largest &&
-        smallest <= table.largest_key) {
-      inputs.push_back(table);
-    } else if (table.level > 1) {
-      deeper.push_back(table);
-    }
-  }
+  if (!PickMerge(level, inputs, deeper)) return Status::Ok();
   // The tables stay open while they are read, even if nothing else uses them.
   std::vector<std::shared_ptr<const Table>> open;
   std::vector<std::unique_ptr<EntryIterator>> sources;
@@ -430,10 +476,12 @@ Status Engine::MergeLevel0(std::unique_lock<std::mutex>& lock) {
     });
   };
   std::vector<TableRef> outputs;
-  Status status = WriteTables(*merged, 1, options_.table_size, keep, outputs);
+  Status status =
+      WriteTables(*merged, level + 1, options_.table_size, keep, outputs);
   lock.lock();
   if (!status.ok()) return status;
 
+  if (level > 0) merge_pointer_[level] = inputs.front().largest_key;
   ManifestEdit edit;
   for (const TableInfo& input : inputs) edit.removed.push_back(input.number);
   for (const TableRef& output : outputs) edit.added.push_back(output.info);

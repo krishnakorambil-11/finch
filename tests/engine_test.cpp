@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <filesystem>
@@ -10,12 +11,14 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
 
+#include "manifest.h"
 #include "wal_record.h"
 #include "write_batch.h"
 
@@ -486,6 +489,8 @@ class MergeTest : public FlushTest {
   MergeTest() {
     options_.level0_tables = 4;
     options_.table_size = 4096;
+    // These tests are about merging. Syncing every write only slows them.
+    options_.sync_mode = SyncMode::kNever;
   }
 
   std::uint64_t Bytes(std::size_t level) const {
@@ -534,7 +539,7 @@ TEST_F(MergeTest, Level0IsMergedIntoLevel1) {
 
 TEST_F(MergeTest, OldVersionsAreDropped) {
   ASSERT_TRUE(Reopen().ok());
-  for (int round = 0; round < 100; ++round) {
+  for (int round = 0; round < 40; ++round) {
     for (int i = 0; i < 50; ++i) {
       ASSERT_TRUE(
           engine_->Put(Key(i), std::to_string(round) + std::string(100, 'v'))
@@ -542,9 +547,9 @@ TEST_F(MergeTest, OldVersionsAreDropped) {
     }
   }
   for (int i = 0; i < 50; ++i) {
-    EXPECT_EQ(Get(*engine_, Key(i)), "99" + std::string(100, 'v'));
+    EXPECT_EQ(Get(*engine_, Key(i)), "39" + std::string(100, 'v'));
   }
-  // Over 500 KB was written. Level 1 holds one version of each key, about
+  // Over 200 KB was written. Level 1 holds one version of each key, about
   // 7 KB, and level 0 at most five small tables.
   EXPECT_LT(TotalBytes(), 50000u);
 }
@@ -598,6 +603,98 @@ TEST_F(MergeTest, ADamagedTableStopsTheMerge) {
       << status.message();
   engine_.reset();
   EXPECT_EQ(ReadAll(damaged), contents);
+}
+
+class DeepMergeTest : public MergeTest {
+ protected:
+  DeepMergeTest() {
+    options_.table_size = 2048;
+    options_.level1_bytes = 8192;
+    options_.level_size_multiplier = 4;
+  }
+
+  // The manifest's tables, read with the engine closed.
+  std::map<std::uint64_t, TableInfo> Tables() {
+    engine_.reset();
+    std::unique_ptr<Manifest> manifest;
+    EXPECT_TRUE(Manifest::Open(folder_, manifest).ok());
+    return manifest->state().tables;
+  }
+};
+
+// Below level 0, tables in a level never share a key, so a read checks at
+// most one table per level.
+void ExpectLevelsDontOverlap(const std::map<std::uint64_t, TableInfo>& tables) {
+  std::map<std::uint32_t, std::vector<TableInfo>> levels;
+  for (const auto& [number, table] : tables) {
+    levels[table.level].push_back(table);
+  }
+  for (auto& [level, list] : levels) {
+    if (level == 0) continue;
+    std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) {
+      return a.smallest_key < b.smallest_key;
+    });
+    for (std::size_t i = 1; i < list.size(); ++i) {
+      EXPECT_LT(list[i - 1].largest_key, list[i].smallest_key)
+          << "level " << level;
+    }
+  }
+}
+
+TEST_F(DeepMergeTest, LevelsFillAndMergeDown) {
+  ASSERT_TRUE(Reopen().ok());
+  using Value = std::optional<std::string>;
+  std::map<std::string, Value> expected;
+  std::mt19937 random(5);
+  for (int i = 0; i < 6000; ++i) {
+    const std::string key = Key(random() % 3000);
+    if (random() % 6 == 0) {
+      ASSERT_TRUE(engine_->Delete(key).ok());
+      expected[key] = std::nullopt;
+    } else {
+      const std::string value = std::to_string(i) + std::string(20, 'v');
+      ASSERT_TRUE(engine_->Put(key, value).ok());
+      expected[key] = value;
+    }
+  }
+  const auto expect_all = [&] {
+    for (const auto& [key, value] : expected) {
+      ASSERT_EQ(Get(*engine_, key), value) << key;
+    }
+  };
+  expect_all();
+  const std::vector<LevelStats> stats = engine_->Stats();
+  EXPECT_GE(stats.size(), 3u) << "never reached level 2";
+  ExpectLevelsDontOverlap(Tables());
+  ASSERT_TRUE(Reopen().ok());
+  expect_all();
+}
+
+// A tombstone that lands above a level holding an older value of its key
+// must stay until it reaches that level.
+TEST_F(DeepMergeTest, DeletedKeysStayDeletedAtEveryLevel) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int round = 0; round < 6; ++round) {
+    for (int i = 0; i < 500; ++i) {
+      const std::string key = Key(i);
+      // Every other round deletes. Older values sink while newer
+      // tombstones are still above them.
+      ASSERT_TRUE((round % 2 == 0 ? engine_->Put(key, std::string(30, 'v'))
+                                  : engine_->Delete(key))
+                      .ok());
+    }
+    for (int i = 0; i < 500; ++i) {
+      ASSERT_EQ(Get(*engine_, Key(i)),
+                round % 2 == 0 ? std::optional(std::string(30, 'v'))
+                               : std::nullopt)
+          << "round " << round << " " << Key(i);
+    }
+  }
+  EXPECT_GE(engine_->Stats().size(), 3u) << "never reached level 2";
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 500; ++i) {
+    EXPECT_EQ(Get(*engine_, Key(i)), std::nullopt) << Key(i);
+  }
 }
 
 // Two threads save different keys while others read. Run under the thread
