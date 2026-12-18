@@ -515,6 +515,14 @@ TEST_F(FlushTest, PurgeKeepsNewerVersionsOnTop) {
   EXPECT_EQ(Get(*engine_, "a"), "9");
   EXPECT_EQ(Get(*engine_, "secret/3"), std::nullopt);
   EXPECT_EQ(Get(*engine_, "secret/new"), std::nullopt);
+
+  // Each flushed table's largest key was a secret/ one, and the manifest
+  // records it. Read with the engine closed, so no file is mid-change.
+  engine_.reset();
+  for (const auto& [name, contents] : Snapshot()) {
+    EXPECT_EQ(contents.find("secret/"), std::string::npos) << name;
+  }
+  ASSERT_TRUE(Reopen().ok());
   ASSERT_TRUE(engine_->Put("b", "after").ok());
   ASSERT_TRUE(Reopen().ok());
   EXPECT_EQ(Get(*engine_, "a"), "9");

@@ -71,6 +71,21 @@ class HistoryLayerTest : public testing::Test {
     return fields;
   }
 
+  // Every file's bytes, read with the engine closed so that nothing changes
+  // underneath. Closing waits for a flush or merge that is under way.
+  std::string AllFiles() {
+    history_.reset();
+    engine_.reset();
+    std::string all;
+    for (const fs::directory_entry& file : fs::directory_iterator(folder_)) {
+      std::string contents;
+      EXPECT_FALSE(ReadFile(file.path(), contents)) << file.path();
+      all += contents;
+    }
+    Reopen();
+    return all;
+  }
+
   fs::path folder_;
   bool small_ = false;
   std::unique_ptr<Engine> engine_;
@@ -186,17 +201,6 @@ TEST_F(HistoryLayerTest, ADamagedIdCounterIsAnError) {
   EXPECT_FALSE(history_->Create({{"error", "x"}}, id).ok());
 }
 
-// Whether any file in the folder holds `text`.
-bool AnyFileHolds(const fs::path& folder, std::string_view text) {
-  for (const fs::directory_entry& file : fs::directory_iterator(folder)) {
-    if (!file.is_regular_file() || file.path().filename() == "LOCK") continue;
-    std::string contents;
-    EXPECT_FALSE(ReadFile(file.path(), contents)) << file.path();
-    if (contents.find(text) != std::string::npos) return true;
-  }
-  return false;
-}
-
 // The stage 5 check: once purged, a record's text is in none of the files.
 TEST_F(HistoryLayerTest, PurgeLeavesNoTraceInAnyFile) {
   small_ = true;
@@ -213,18 +217,21 @@ TEST_F(HistoryLayerTest, PurgeLeavesNoTraceInAnyFile) {
                   ->Update(id, {{"error", "rotated Hunter2Token"},
                                 {"fix", "Zebracorn99 vault"}})
                   .ok());
+  const std::string before = AllFiles();
   for (const std::string_view text :
        {"Hunter2Token", "hunter2token", "zebracorn99", "leaked"}) {
-    ASSERT_TRUE(AnyFileHolds(folder_, text)) << text << " was never saved";
+    ASSERT_NE(before.find(text), std::string::npos)
+        << text << " was never saved";
   }
   EXPECT_GE(engine_->Stats().size(), 2u) << "never reached level 1";
 
   ASSERT_TRUE(history_->Purge(id).ok());
   const auto check = [&] {
+    const std::string files = AllFiles();
     for (const std::string_view text :
          {"Hunter2Token", "hunter2token", "Zebracorn99", "zebracorn99",
           "leaked", "rotated"}) {
-      EXPECT_FALSE(AnyFileHolds(folder_, text)) << text;
+      EXPECT_EQ(files.find(text), std::string::npos) << text;
     }
     EXPECT_EQ(Read(id), std::nullopt);
     std::vector<History::Version> versions;
