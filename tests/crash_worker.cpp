@@ -7,6 +7,9 @@
 // shows up as a wrong value somewhere:
 //   last     = n            a/<n> = n
 //   temp/<n> = n            temp/<n-1> is deleted
+//
+// The skip list is tiny, so it is flushed every dozen or so batches, and kills
+// often land part way through a flush.
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -79,6 +82,7 @@ int Check(const lsm::Engine& engine) {
 int main(int argc, char** argv) {
   const std::string_view mode = argc > 2 ? argv[1] : "";
   lsm::Options options;
+  options.skip_list_size = 4096;
   if (argc > 3 && std::string_view(argv[3]) == "nosync") {
     options.sync_mode = lsm::SyncMode::kNever;
   }
