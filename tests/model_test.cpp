@@ -2,6 +2,7 @@
 // is spread between skip lists, levels, and restarts.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -24,8 +25,12 @@ namespace fs = std::filesystem;
 class ModelTest : public testing::TestWithParam<std::uint32_t> {
  protected:
   void SetUp() override {
-    folder_ = fs::path(testing::TempDir()) /
-              ("lsm_model_" + std::to_string(GetParam()));
+    // Each test its own folder: tests may run at the same time.
+    const testing::TestInfo* const test =
+        testing::UnitTest::GetInstance()->current_test_info();
+    std::string name = std::string("lsm_model_") + test->name();
+    std::replace(name.begin(), name.end(), '/', '_');
+    folder_ = fs::path(testing::TempDir()) / name;
     fs::remove_all(folder_);
   }
   void TearDown() override {
