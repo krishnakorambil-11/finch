@@ -1,11 +1,12 @@
 // Sorted tables (SSTables): files of sorted entries that never change once
 // written.
 //
-//   data blocks | index | footer
+//   data blocks | bloom filter | index | footer
 //
 // A data block holds about 4 KB of entries, followed by their checksum. The
-// index holds the last position in each block and where that block is. It is
-// kept in memory, so finding a key reads a single block.
+// index holds the last position in each block and where that block is. The
+// bloom filter (see bloom.h) covers every key. Both are kept in memory, so
+// finding a key reads a single block, or none when the filter rules it out.
 //
 // An entry is stored as:
 //
@@ -19,7 +20,8 @@
 //
 // The footer is a fixed size, so it can be found from the end of the file:
 //
-//   index offset (8) | index size (4) | index checksum (4) | format marker (8)
+//   filter offset (8) | filter size (4) | filter checksum (4)
+//   | index offset (8) | index size (4) | index checksum (4) | format marker (8)
 #pragma once
 
 #include <cstddef>
@@ -61,6 +63,7 @@ class TableBuilder {
   std::uint64_t offset_ = 0;
   std::string block_;
   std::string index_;
+  std::vector<std::uint64_t> key_hashes_;  // For the filter.
   bool has_last_ = false;
   std::string last_key_;
   std::uint64_t last_sequence_ = 0;
@@ -100,6 +103,7 @@ class Table {
                    std::string_view& entries) const;
 
   const std::unique_ptr<RandomAccessFile> file_;
+  std::string filter_;
   std::vector<Block> blocks_;
 };
 

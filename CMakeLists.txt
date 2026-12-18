@@ -44,13 +44,14 @@ endif()
 enable_testing()
 include(GoogleTest)
 
-add_library(lsm src/engine.cpp src/files.cpp src/manifest.cpp
+add_library(lsm src/bloom.cpp src/engine.cpp src/files.cpp src/manifest.cpp
             src/merging_iterator.cpp src/skip_list.cpp src/table.cpp
             src/wal_record.cpp src/wal_writer.cpp src/write_batch.cpp)
 target_include_directories(lsm PUBLIC src)
 target_link_libraries(lsm PRIVATE crc32c)
 
-add_executable(lsm_tests tests/coding_test.cpp tests/engine_test.cpp
+add_executable(lsm_tests tests/bloom_test.cpp tests/coding_test.cpp
+               tests/engine_test.cpp
                tests/manifest_test.cpp tests/merging_iterator_test.cpp
                tests/skip_list_test.cpp tests/table_test.cpp
                tests/wal_record_test.cpp tests/wal_writer_test.cpp)

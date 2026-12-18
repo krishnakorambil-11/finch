@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -199,6 +200,51 @@ TEST(Table, MatchesTheSkipListItCameFrom) {
   // A lookup reads one block, not the whole file.
   EXPECT_GT(contents.size(), 1000000u);
   EXPECT_LT(bytes_read / kLookups, 5000u);
+}
+
+// Keys that aren't in the table are ruled out by its filter, without reading
+// any block.
+TEST(Table, MissingKeysAreSkippedWithoutReading) {
+  std::vector<Entry> entries;
+  for (int i = 0; i < 10000; ++i) {
+    entries.push_back({"key" + std::to_string(i + 100000), 1, EntryType::kValue,
+                       std::string(50, 'v')});
+  }
+  std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+    return IsBefore(a.key, a.sequence, b.key, b.sequence);
+  });
+  std::size_t bytes_read = 0;
+  std::unique_ptr<Table> table;
+  ASSERT_TRUE(Table::Open(std::make_unique<MemoryReader>(Build(entries),
+                                                         &bytes_read),
+                          table)
+                  .ok());
+  bytes_read = 0;
+  int blocks_read = 0;
+  constexpr int kLookups = 10000;
+  for (int i = 0; i < kLookups; ++i) {
+    const std::size_t before = bytes_read;
+    std::optional<Entry> found;
+    // Inside the table's key range, so only the filter can rule them out.
+    ASSERT_TRUE(table->Find("key" + std::to_string(i + 100000) + "x", kNewest,
+                            found)
+                    .ok());
+    EXPECT_FALSE(found);
+    if (bytes_read > before) ++blocks_read;
+  }
+  EXPECT_LT(blocks_read, kLookups * 2 / 100) << blocks_read;
+}
+
+// The marker in the footer names the format, so a table from an older build
+// is refused rather than misread.
+TEST(Table, RefusesAnOlderFormat) {
+  std::string contents = Build(kEntries);
+  contents.replace(contents.size() - 8, 8, "LSMTBL01");
+  std::unique_ptr<Table> table;
+  const Status status =
+      Table::Open(std::make_unique<MemoryReader>(contents), table);
+  EXPECT_FALSE(status.ok());
+  EXPECT_NE(status.message().find("unknown format"), std::string::npos);
 }
 
 TEST(Table, RejectsEntriesOutOfOrder) {

@@ -5,16 +5,17 @@
 #include <algorithm>
 #include <utility>
 
+#include "bloom.h"
 #include "coding.h"
 
 namespace lsm {
 namespace {
 
-constexpr std::size_t kFooterSize = 24;
+constexpr std::size_t kFooterSize = 40;
 constexpr std::size_t kChecksumSize = 4;
 // Change the last digits whenever the format changes, so that old and new
 // versions of the engine don't misread each other's files.
-constexpr std::string_view kFormatMarker = "LSMTBL01";
+constexpr std::string_view kFormatMarker = "LSMTBL02";
 
 std::uint32_t Checksum(std::string_view data) {
   return crc32c::Crc32c(data.data(), data.size());
@@ -100,6 +101,10 @@ Status TableBuilder::Add(const Entry& entry) {
       !IsBefore(last_key_, last_sequence_, entry.key, entry.sequence)) {
     return Status::Error("table entries are out of order");
   }
+  // Versions of a key are next to each other, so this adds each key once.
+  if (!has_last_ || entry.key != last_key_) {
+    key_hashes_.push_back(BloomHash(entry.key));
+  }
   has_last_ = true;
   last_key_ = entry.key;
   last_sequence_ = entry.sequence;
@@ -131,13 +136,17 @@ Status TableBuilder::Finish() {
   if (!block_.empty()) {
     if (Status status = FinishBlock(); !status.ok()) return status;
   }
+  const std::string filter = BuildBloomFilter(key_hashes_);
   std::string footer;
   PutFixed64(footer, offset_);
+  PutFixed32(footer, static_cast<std::uint32_t>(filter.size()));
+  PutFixed32(footer, Checksum(filter));
+  PutFixed64(footer, offset_ + filter.size());
   PutFixed32(footer, static_cast<std::uint32_t>(index_.size()));
   PutFixed32(footer, Checksum(index_));
   footer += kFormatMarker;
 
-  std::error_code error = file_.Append(index_ + footer);
+  std::error_code error = file_.Append(filter + index_ + footer);
   if (!error) error = file_.Sync();
   if (error) return Status::Error("can't write table: " + error.message());
   return Status::Ok();
@@ -154,18 +163,34 @@ Status Table::Open(std::unique_ptr<RandomAccessFile> file,
       opened->file_->Read(file_size - kFooterSize, kFooterSize, data);
   if (error) return Status::Error("can't read table: " + error.message());
   std::string_view footer = data;
+  std::uint64_t filter_offset = 0;
+  std::uint32_t filter_size = 0;
+  std::uint32_t filter_checksum = 0;
   std::uint64_t index_offset = 0;
   std::uint32_t index_size = 0;
   std::uint32_t index_checksum = 0;
-  if (!GetFixed64(footer, index_offset) || !GetFixed32(footer, index_size) ||
-      !GetFixed32(footer, index_checksum) || footer != kFormatMarker) {
+  if (!GetFixed64(footer, filter_offset) || !GetFixed32(footer, filter_size) ||
+      !GetFixed32(footer, filter_checksum) ||
+      !GetFixed64(footer, index_offset) || !GetFixed32(footer, index_size) ||
+      !GetFixed32(footer, index_checksum)) {
     return Damaged("no valid ending");
   }
+  if (footer != kFormatMarker) {
+    // An older format, or not a table at all.
+    return Damaged("unknown format");
+  }
+  // The filter, index and footer follow each other to the end of the file.
   const std::uint64_t before_footer = file_size - kFooterSize;
   if (index_offset > before_footer ||
-      index_size != before_footer - index_offset) {
+      index_size != before_footer - index_offset ||
+      filter_offset > index_offset ||
+      filter_size != index_offset - filter_offset) {
     return Damaged("wrong size");
   }
+
+  error = opened->file_->Read(filter_offset, filter_size, opened->filter_);
+  if (error) return Status::Error("can't read table: " + error.message());
+  if (Checksum(opened->filter_) != filter_checksum) return Damaged("bad filter");
 
   std::string index_data;
   error = opened->file_->Read(index_offset, index_size, index_data);
@@ -179,8 +204,8 @@ Status Table::Open(std::unique_ptr<RandomAccessFile> file,
     if (!GetString(index, last_key) ||
         !GetFixed64(index, block.last_sequence) ||
         !GetFixed64(index, block.offset) || !GetFixed32(index, block.size) ||
-        block.size < kChecksumSize || block.offset > index_offset ||
-        block.size > index_offset - block.offset) {
+        block.size < kChecksumSize || block.offset > filter_offset ||
+        block.size > filter_offset - block.offset) {
       return Damaged("unreadable index");
     }
     block.last_key = last_key;
@@ -193,6 +218,7 @@ Status Table::Open(std::unique_ptr<RandomAccessFile> file,
 Status Table::Find(std::string_view key, std::uint64_t max_sequence,
                    std::optional<Entry>& result) const {
   result.reset();
+  if (!BloomMayContain(filter_, key)) return Status::Ok();
   // The first block that doesn't end before the position we want is the only
   // one that can contain it.
   const auto block = std::partition_point(
