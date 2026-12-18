@@ -5,8 +5,11 @@
 //
 // A data block holds about 4 KB of entries, followed by their checksum. The
 // index holds the last position in each block and where that block is. The
-// bloom filter (see bloom.h) covers every key. Both are kept in memory, so
-// finding a key reads a single block, or none when the filter rules it out.
+// bloom filter (see bloom.h) covers every key, and every start of a key that
+// ends in '/': for "idx/debug/race/7", also "idx/", "idx/debug/" and
+// "idx/debug/race/". Both are kept in memory, so finding a key reads a single
+// block, or none when the filter rules it out, and a scan of a prefix ending
+// in '/' can skip the table the same way.
 //
 // An entry is stored as:
 //
@@ -84,6 +87,10 @@ class Table {
   // Damage is an error, never "not found": the key may well have been there.
   Status Find(std::string_view key, std::uint64_t max_sequence,
               std::optional<Entry>& result) const;
+
+  // False if no key starts with `prefix`, which must end in '/'. True means
+  // one probably does.
+  bool MayHavePrefix(std::string_view prefix) const;
 
   // Append every version of `key` to `versions`, newest first. Damage is an
   // error, as with Find.

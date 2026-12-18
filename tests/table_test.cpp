@@ -282,14 +282,46 @@ TEST(Table, MissingKeysAreSkippedWithoutReading) {
 
 // The marker in the footer names the format, so a table from an older build
 // is refused rather than misread.
+// Version 2 had no prefixes in its filter, so scans would skip it wrongly.
 TEST(Table, RefusesAnOlderFormat) {
-  std::string contents = Build(kEntries);
-  contents.replace(contents.size() - 8, 8, "LSMTBL01");
-  std::unique_ptr<Table> table;
-  const Status status =
-      Table::Open(std::make_unique<MemoryReader>(contents), table);
-  EXPECT_FALSE(status.ok());
-  EXPECT_NE(status.message().find("unknown format"), std::string::npos);
+  for (const std::string marker : {"LSMTBL01", "LSMTBL02"}) {
+    std::string contents = Build(kEntries);
+    contents.replace(contents.size() - 8, 8, marker);
+    std::unique_ptr<Table> table;
+    const Status status =
+        Table::Open(std::make_unique<MemoryReader>(contents), table);
+    EXPECT_FALSE(status.ok()) << marker;
+    EXPECT_NE(status.message().find("unknown format"), std::string::npos);
+  }
+}
+
+TEST(Table, FilterCoversEveryPrefixEndingInSlash) {
+  std::vector<Entry> entries;
+  std::uint64_t sequence = 1;
+  for (int word = 0; word < 300; ++word) {
+    for (int id = 0; id < 3; ++id) {
+      entries.push_back({"idx/debug/w" + std::to_string(word) + "/" +
+                             std::to_string(id),
+                         sequence++, EntryType::kValue, ""});
+    }
+  }
+  entries.push_back({"x", sequence++, EntryType::kValue, ""});
+  std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+    return IsBefore(a.key, a.sequence, b.key, b.sequence);
+  });
+  const auto table = OpenOrFail(Build(entries));
+  // Never a wrong "no".
+  EXPECT_TRUE(table->MayHavePrefix("idx/"));
+  EXPECT_TRUE(table->MayHavePrefix("idx/debug/"));
+  for (int word = 0; word < 300; ++word) {
+    EXPECT_TRUE(table->MayHavePrefix("idx/debug/w" + std::to_string(word) + "/"));
+  }
+  // Rarely a wrong "yes": the filter aims for about 1%.
+  int wrong = 0;
+  for (int word = 300; word < 2300; ++word) {
+    wrong += table->MayHavePrefix("idx/debug/w" + std::to_string(word) + "/");
+  }
+  EXPECT_LT(wrong, 60);
 }
 
 TEST(Table, RejectsEntriesOutOfOrder) {

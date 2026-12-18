@@ -874,6 +874,8 @@ Status Engine::Scan(
         !std::string_view(ref.info.smallest_key).starts_with(prefix)) {
       continue;
     }
+    // Or whose bloom filter rules the prefix out.
+    if (prefix.ends_with('/') && !ref.table->MayHavePrefix(prefix)) continue;
     sources.push_back(ref.table->NewIterator());
   }
   const std::unique_ptr<EntryIterator> merged =

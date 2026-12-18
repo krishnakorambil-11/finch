@@ -15,7 +15,7 @@ constexpr std::size_t kFooterSize = 40;
 constexpr std::size_t kChecksumSize = 4;
 // Change the last digits whenever the format changes, so that old and new
 // versions of the engine don't misread each other's files.
-constexpr std::string_view kFormatMarker = "LSMTBL02";
+constexpr std::string_view kFormatMarker = "LSMTBL03";
 
 std::uint32_t Checksum(std::string_view data) {
   return crc32c::Crc32c(data.data(), data.size());
@@ -112,6 +112,16 @@ Status TableBuilder::Add(const Entry& entry) {
   // Versions of a key are next to each other, so this adds each key once.
   if (!has_last_ || entry.key != last_key_) {
     key_hashes_.push_back(BloomHash(entry.key));
+    // Keys sharing a prefix are next to each other too, so a prefix is new
+    // unless the key before had it.
+    const std::string_view key = entry.key;
+    for (std::size_t slash = key.find('/'); slash != std::string_view::npos;
+         slash = key.find('/', slash + 1)) {
+      const std::string_view prefix = key.substr(0, slash + 1);
+      if (!has_last_ || !std::string_view(last_key_).starts_with(prefix)) {
+        key_hashes_.push_back(BloomHash(prefix));
+      }
+    }
   }
   has_last_ = true;
   last_key_ = entry.key;
@@ -275,6 +285,10 @@ Status Table::ReadBlock(const Block& block, std::string& data,
     return Damaged("bad block at byte " + std::to_string(block.offset));
   }
   return Status::Ok();
+}
+
+bool Table::MayHavePrefix(std::string_view prefix) const {
+  return BloomMayContain(filter_, prefix);
 }
 
 Status Table::FindVersions(std::string_view key,
