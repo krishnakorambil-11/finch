@@ -93,7 +93,8 @@ Status Engine::Open(const fs::path& folder, const Options& options,
     }
   }
   auto state = std::make_shared<ReadState>();
-  state->recent = std::make_shared<SkipList>();
+  opened->active_ = std::make_shared<SkipList>();
+  state->recent = opened->active_;
   for (auto it = saved.tables.rbegin(); it != saved.tables.rend(); ++it) {
     const TableInfo& info = it->second;
     TableRef ref{info, nullptr};
@@ -152,8 +153,20 @@ Status Engine::Open(const fs::path& folder, const Options& options,
       std::make_unique<WalWriter>(std::move(file), options.sync_mode);
   opened->log_number_ = log_number;
   opened->next_file_number_ = next;
+  Engine* const raw = opened.get();
+  opened->flusher_ = std::thread([raw] { raw->FlushInBackground(); });
   engine = std::move(opened);
   return Status::Ok();
+}
+
+Engine::~Engine() {
+  if (!flusher_.joinable()) return;
+  {
+    const std::lock_guard lock(flush_mutex_);
+    closing_ = true;
+  }
+  flush_changed_.notify_all();
+  flusher_.join();
 }
 
 Status Engine::Replay(std::string_view log, std::string& kept) {
@@ -199,36 +212,118 @@ void Engine::Apply(std::uint64_t first_sequence,
   for (const Operation& operation : operations) {
     skip_list_bytes_ +=
         operation.key.size() + operation.value.size() + kEntryOverhead;
-    state_->recent->Insert(
+    active_->Insert(
         {operation.key, sequence++, operation.type, operation.value});
   }
   last_sequence_.store(sequence - 1, std::memory_order_release);
 }
 
-// The steps are ordered so that a crash between any two of them loses
-// nothing:
+// A flush is split between the writer and the flushing thread. The steps are
+// ordered so that a crash between any two loses nothing:
 //
-//   1. Write the table and sync it.     A crash leaves an unlisted table,
+//   Writer, in SwitchSkipList:
+//   1. Create the next log.              Not in the manifest yet, but the
+//                                        next opening replays every log
+//                                        from the manifest's log number on.
+//   2. Switch writes to the new log and an empty skip list. The full one
+//      still answers reads.
+//
+//   Flushing thread, in Flush:
+//   3. Write the table and sync it.     A crash leaves an unlisted table,
 //                                        which the next opening deletes.
-//   2. Create the next log.              Still unlisted, and empty.
-//   3. Save the change to the manifest.  The table now counts, and the old
+//   4. Save the change to the manifest.  The table now counts, and the old
 //                                        log is no longer needed.
-//   4. Switch to the new log and skip list.
-//   5. Delete the old log.               A crash before this leaves a log
+//   5. Reads move from the full skip list to the table.
+//   6. Delete the old log.               A crash before this leaves a log
 //                                        the next opening skips and deletes.
-Status Engine::Flush() {
-  const std::uint64_t table_number = next_file_number_++;
-  const std::uint64_t log_number = next_file_number_++;
-  const fs::path table_path =
-      NumberedFile(folder_, table_number, kTableExtension);
-  const fs::path log_path = NumberedFile(folder_, log_number, kLogExtension);
+Status Engine::SwitchSkipList() {
+  std::unique_lock lock(flush_mutex_);
+  // Both skip lists are full: wait for the older one to be saved.
+  flush_changed_.wait(lock, [this] {
+    return flushing_ == nullptr || !background_error_.ok();
+  });
+  if (!background_error_.ok()) {
+    return Status::Error("an earlier flush failed: " +
+                         background_error_.message());
+  }
 
-  TableInfo info{table_number, 0, 0, "", ""};
-  std::unique_ptr<WritableFile> table_file;
-  std::error_code error = CreateWritableFile(table_path, table_file);
-  if (error) return FileError("create", table_path, error);
-  TableBuilder builder(*table_file);
-  SkipList::Iterator it(*state_->recent);
+  const std::uint64_t log_number = next_file_number_++;
+  const fs::path log_path = NumberedFile(folder_, log_number, kLogExtension);
+  std::unique_ptr<WritableFile> log_file;
+  if (const std::error_code error = CreateWritableFile(log_path, log_file)) {
+    return FileError("create", log_path, error);
+  }
+
+  flushing_ = active_;
+  flushing_log_ = log_number_;
+  flushing_sequence_ = last_sequence_;
+  log_number_ = log_number;
+  wal_ = std::make_unique<WalWriter>(std::move(log_file), options_.sync_mode);
+  active_ = std::make_shared<SkipList>();
+  skip_list_bytes_ = 0;
+
+  auto state = std::make_shared<ReadState>(*state_);
+  state->recent = active_;
+  state->flushing = flushing_;
+  Publish(std::move(state));
+  flush_changed_.notify_all();
+  return Status::Ok();
+}
+
+void Engine::FlushInBackground() {
+  std::unique_lock lock(flush_mutex_);
+  while (true) {
+    flush_changed_.wait(lock, [this] {
+      return closing_ || (flushing_ != nullptr && background_error_.ok());
+    });
+    // Closing waits for a pending flush, so its log can be deleted.
+    if (flushing_ == nullptr || !background_error_.ok()) return;
+
+    const std::uint64_t table_number = next_file_number_++;
+    const std::shared_ptr<const SkipList> list = flushing_;
+    lock.unlock();
+    TableRef ref;
+    Status status = WriteTable(*list, table_number, ref);
+    lock.lock();
+
+    if (status.ok()) {
+      ManifestEdit edit;
+      edit.added.push_back(ref.info);
+      edit.next_file_number = next_file_number_;
+      edit.log_number = log_number_;
+      // Not last_sequence_: newer writes are only in the active log, and
+      // the next opening must not skip them.
+      edit.last_sequence = flushing_sequence_;
+      status = manifest_->Save(edit);
+    }
+    if (!status.ok()) {
+      // The skip list still answers reads, and its log still holds it.
+      background_error_ = status;
+      flush_changed_.notify_all();
+      continue;
+    }
+
+    auto state = std::make_shared<ReadState>(*state_);
+    state->flushing = nullptr;
+    state->tables.insert(state->tables.begin(), std::move(ref));
+    Publish(std::move(state));
+    flushing_ = nullptr;
+    // Not being able to delete it is harmless: the next opening skips it.
+    std::error_code ignored;
+    fs::remove(NumberedFile(folder_, flushing_log_, kLogExtension), ignored);
+    flush_changed_.notify_all();
+  }
+}
+
+Status Engine::WriteTable(const SkipList& list, std::uint64_t number,
+                          TableRef& ref) {
+  const fs::path path = NumberedFile(folder_, number, kTableExtension);
+  TableInfo info{number, 0, 0, "", ""};
+  std::unique_ptr<WritableFile> file;
+  std::error_code error = CreateWritableFile(path, file);
+  if (error) return FileError("create", path, error);
+  TableBuilder builder(*file);
+  SkipList::Iterator it(list);
   bool first = true;
   for (it.SeekToFirst(); it.Valid(); it.Next()) {
     if (first) info.smallest_key = it.entry().key;
@@ -237,45 +332,18 @@ Status Engine::Flush() {
     if (Status status = builder.Add(it.entry()); !status.ok()) return status;
   }
   if (Status status = builder.Finish(); !status.ok()) return status;
-  table_file.reset();
+  file.reset();
 
-  // Opened before the manifest is changed, so nothing can fail after it.
-  TableRef ref{info, nullptr};
-  if (Status status = OpenTable(table_path, ref.table); !status.ok()) {
-    return status;
-  }
-  info.size = fs::file_size(table_path, error);
-  if (error) return FileError("measure", table_path, error);
-  ref.info = info;
-
-  std::unique_ptr<WritableFile> log_file;
-  if ((error = CreateWritableFile(log_path, log_file))) {
-    return FileError("create", log_path, error);
-  }
-
-  ManifestEdit edit;
-  edit.added.push_back(info);
-  edit.next_file_number = next_file_number_;
-  edit.log_number = log_number;
-  edit.last_sequence = last_sequence_;
-  if (Status status = manifest_->Save(edit); !status.ok()) return status;
-
-  wal_ = std::make_unique<WalWriter>(std::move(log_file), options_.sync_mode);
-  auto state = std::make_shared<ReadState>();
-  state->recent = std::make_shared<SkipList>();
-  state->tables.push_back(std::move(ref));
-  state->tables.insert(state->tables.end(), state_->tables.begin(),
-                       state_->tables.end());
-  {
-    const std::lock_guard lock(state_mutex_);
-    state_ = std::move(state);
-  }
-  skip_list_bytes_ = 0;
-
-  // Not being able to delete it is harmless: the next opening skips it.
-  fs::remove(NumberedFile(folder_, log_number_, kLogExtension), error);
-  log_number_ = log_number;
+  if (Status status = OpenTable(path, ref.table); !status.ok()) return status;
+  info.size = fs::file_size(path, error);
+  if (error) return FileError("measure", path, error);
+  ref.info = std::move(info);
   return Status::Ok();
+}
+
+void Engine::Publish(std::shared_ptr<ReadState> state) {
+  const std::lock_guard lock(state_mutex_);
+  state_ = std::move(state);
 }
 
 Status Engine::Write(const WriteBatch& batch) {
@@ -283,7 +351,7 @@ Status Engine::Write(const WriteBatch& batch) {
 
   const std::lock_guard lock(write_mutex_);
   if (skip_list_bytes_ >= options_.skip_list_size) {
-    if (Status status = Flush(); !status.ok()) {
+    if (Status status = SwitchSkipList(); !status.ok()) {
       return Status::Error("can't save: " + status.message());
     }
   }
@@ -320,8 +388,9 @@ Status Engine::Get(std::string_view key,
   }
 
   std::optional<Entry> found;
-  if (const Entry* const entry = state->recent->Find(key, sequence)) {
-    found = *entry;
+  for (const SkipList* list : {state->recent.get(), state->flushing.get()}) {
+    if (found || list == nullptr) continue;
+    if (const Entry* const entry = list->Find(key, sequence)) found = *entry;
   }
   for (const TableRef& ref : state->tables) {
     if (found) break;

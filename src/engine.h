@@ -2,6 +2,7 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "files.h"
@@ -24,9 +26,10 @@ namespace lsm {
 
 struct Options {
   SyncMode sync_mode = SyncMode::kEveryWrite;
-  // Once the skip list holds about this many bytes, the next write first saves
-  // it to a sorted table. Larger means fewer tables, but more memory and a
-  // longer log to replay after a crash.
+  // Once the skip list holds about this many bytes, it is saved to a sorted
+  // table in the background while a new one takes writes. Larger means fewer
+  // tables, but more memory (up to twice this) and a longer log to replay
+  // after a crash.
   std::size_t skip_list_size = 4 * 1024 * 1024;
 };
 
@@ -34,6 +37,9 @@ struct Options {
 // time, in this program or any other.
 class Engine {
  public:
+  // Waits for a flush in progress to finish.
+  ~Engine();
+
   // Open the database in `folder`, creating the folder if it doesn't exist,
   // and restore everything that was saved.
   //
@@ -46,6 +52,10 @@ class Engine {
 
   // Save every write in `batch`, or none of them. Readers never see part of
   // a batch.
+  //
+  // Usually doesn't wait for flushing. It does when the skip list is full and
+  // the previous one is still being saved. If saving it failed, every write
+  // that needs a new skip list fails too.
   Status Write(const WriteBatch& batch);
   Status Put(std::string_view key, std::string_view value);
   Status Delete(std::string_view key);
@@ -59,11 +69,12 @@ class Engine {
     TableInfo info;
     std::shared_ptr<const Table> table;
   };
-  // Everything a read looks at. Replaced as a whole when a flush finishes,
-  // so a reader that holds one is never affected by the change.
+  // Everything a read looks at. Replaced as a whole when it changes, so a
+  // reader that holds one is never affected.
   struct ReadState {
-    std::shared_ptr<SkipList> recent;
-    std::vector<TableRef> tables;  // Newest first.
+    std::shared_ptr<const SkipList> recent;
+    std::shared_ptr<const SkipList> flushing;  // Null when not flushing.
+    std::vector<TableRef> tables;              // Newest first.
   };
 
   Engine(const std::filesystem::path& folder, const Options& options)
@@ -74,9 +85,14 @@ class Engine {
   Status Replay(std::string_view log, std::string& kept);
   void Apply(std::uint64_t first_sequence,
              const std::vector<Operation>& operations);
-  // Save the skip list to a new table, and start a new, empty one with its
-  // own log.
-  Status Flush();
+  // Hand the full skip list to the flushing thread, and start a new one with
+  // its own log.
+  Status SwitchSkipList();
+  void FlushInBackground();
+  Status WriteTable(const SkipList& list, std::uint64_t number, TableRef& ref);
+  // Replace the read state. Called only with flush_mutex_ held, which is what
+  // keeps the writer and the flushing thread from replacing it at once.
+  void Publish(std::shared_ptr<ReadState> state);
 
   std::unique_ptr<FileLock> lock_;  // First, so it is released last.
   const std::filesystem::path folder_;
@@ -84,15 +100,29 @@ class Engine {
 
   // Used only by the writer, which holds write_mutex_.
   std::mutex write_mutex_;
-  std::unique_ptr<Manifest> manifest_;
   std::unique_ptr<WalWriter> wal_;
-  std::uint64_t log_number_ = 0;
-  std::uint64_t next_file_number_ = 1;
+  std::shared_ptr<SkipList> active_;
   std::size_t skip_list_bytes_ = 0;
 
-  // Changed only by the writer, and read by readers under state_mutex_.
+  // Shared by the writer and the flushing thread.
+  std::mutex flush_mutex_;
+  std::condition_variable flush_changed_;
+  std::unique_ptr<Manifest> manifest_;
+  std::uint64_t next_file_number_ = 1;
+  std::uint64_t log_number_ = 0;  // The log of the active skip list.
+  // The skip list being flushed, the log that holds it, and the newest
+  // sequence number in it. Set until the flush is finished.
+  std::shared_ptr<const SkipList> flushing_;
+  std::uint64_t flushing_log_ = 0;
+  std::uint64_t flushing_sequence_ = 0;
+  Status background_error_ = Status::Ok();
+  bool closing_ = false;
+  std::thread flusher_;
+
+  // Readers take a copy under state_mutex_. Replaced only with flush_mutex_
+  // held too, so holding that is enough to read it.
   mutable std::mutex state_mutex_;
-  std::shared_ptr<ReadState> state_;
+  std::shared_ptr<const ReadState> state_;
 
   // Readers ignore anything newer than this, which is what hides a batch
   // until all of it is in the skip list.

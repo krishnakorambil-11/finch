@@ -341,11 +341,7 @@ TEST_F(FlushTest, FullSkipListIsSavedToATable) {
   for (int i = 0; i < 300; i += 3) {
     ASSERT_TRUE(engine_->Delete(Key(i)).ok());
   }
-  EXPECT_GT(WithExtension(Files(), ".sst").size(), 10u);
-  // Each flush deletes the log it replaced.
-  EXPECT_EQ(WithExtension(Files(), ".wal").size(), 1u);
-
-  for (int restart = 0; restart < 2; ++restart) {
+  auto expect_values = [&] {
     for (int i = 0; i < 300; ++i) {
       using Value = std::optional<std::string>;
       EXPECT_EQ(Get(*engine_, Key(i)), i % 3 == 0   ? std::nullopt
@@ -353,26 +349,42 @@ TEST_F(FlushTest, FullSkipListIsSavedToATable) {
                                                     : Value("old"))
           << Key(i);
     }
+  };
+  // Possibly while the last flush is still going.
+  expect_values();
+
+  engine_.reset();  // Waits for the last flush to finish.
+  EXPECT_GT(WithExtension(Files(), ".sst").size(), 10u);
+  // Each flush deletes the log it replaced.
+  EXPECT_EQ(WithExtension(Files(), ".wal").size(), 1u);
+  for (int restart = 0; restart < 2; ++restart) {
     ASSERT_TRUE(Reopen().ok());
+    expect_values();
   }
 }
 
 // Finds the write that starts a flush, and keeps the files from just before
-// it and just after it. Mixing the two gives each state a crash part way
-// through the flush could leave.
+// it and from once the flush is finished. Mixing the two gives each state a
+// crash part way through the flush could leave.
 TEST_F(FlushTest, CrashDuringAFlushLosesNothing) {
   ASSERT_TRUE(Reopen().ok());
   std::map<std::string, std::string> before;
-  std::map<std::string, std::string> after;
   int count = 0;
-  while (true) {
+  // A flush starts by switching writes to a new log.
+  auto switched = [&] {
+    for (const std::string& name : WithExtension(Files(), ".wal")) {
+      if (!before.contains(name)) return true;
+    }
+    return false;
+  };
+  do {
+    ASSERT_LT(count, 1000) << "never flushed";
     before = Snapshot();
     ASSERT_TRUE(engine_->Put(Key(count), std::to_string(count)).ok());
     ++count;
-    if (!WithExtension(Files(), ".sst").empty()) break;
-    ASSERT_LT(count, 1000) << "never flushed";
-  }
-  after = Snapshot();
+  } while (!switched());
+  engine_.reset();  // Waits for the flush to finish.
+  std::map<std::string, std::string> after = Snapshot();
 
   std::string table;
   std::string new_log;
@@ -395,15 +407,17 @@ TEST_F(FlushTest, CrashDuringAFlushLosesNothing) {
     bool listed;  // Whether the manifest lists the table.
   };
   std::vector<Case> cases = {
-      {"table written, not yet listed", before, count - 1, false},
-      {"new log made, not yet listed", before, count, false},
+      {"new log made, nothing written to it", before, count - 1, false},
+      {"writes switched to the new log", before, count, false},
+      {"table written, not yet listed", before, count, false},
       {"listed, old log not deleted", after, count, true},
       {"finished", after, count, true},
   };
-  cases[0].files[table] = after[table];
-  cases[1].files[table] = after[table];
+  cases[0].files[new_log] = "";
   cases[1].files[new_log] = after[new_log];
-  cases[2].files[old_log] = before[old_log];
+  cases[2].files[new_log] = after[new_log];
+  cases[2].files[table] = after[table];
+  cases[3].files[old_log] = before[old_log];
 
   for (const Case& test : cases) {
     SCOPED_TRACE(test.name);
