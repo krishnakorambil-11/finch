@@ -1,0 +1,96 @@
+// Sorted tables (SSTables): files of sorted entries that never change once
+// written.
+//
+//   data blocks | index | footer
+//
+// A data block holds about 4 KB of entries, followed by their checksum. The
+// index holds the last position in each block and where that block is. It is
+// kept in memory, so finding a key reads a single block.
+//
+// An entry is stored as:
+//
+//   type (1 byte) | sequence number (8) | key length (4) | key
+//                 | value length (4) | value
+//
+// and an index entry as:
+//
+//   last key length (4) | last key | last sequence number (8)
+//                       | block offset (8) | block size (4)
+//
+// The footer is a fixed size, so it can be found from the end of the file:
+//
+//   index offset (8) | index size (4) | index checksum (4) | format marker (8)
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "entry.h"
+#include "files.h"
+#include "status.h"
+
+namespace lsm {
+
+class TableBuilder {
+ public:
+  static constexpr std::size_t kDefaultBlockSize = 4096;
+
+  // Write a table to `file`, which must be empty and outlive the builder.
+  explicit TableBuilder(WritableFile& file,
+                        std::size_t block_size = kDefaultBlockSize)
+      : file_(file), block_size_(block_size) {}
+
+  // Entries must be added in sorted order.
+  Status Add(const Entry& entry);
+
+  // Complete the table. Success means all of it is on disk. Until then, the
+  // file is not a usable table.
+  Status Finish();
+
+ private:
+  Status FinishBlock();
+
+  WritableFile& file_;
+  const std::size_t block_size_;
+  std::uint64_t offset_ = 0;
+  std::string block_;
+  std::string index_;
+  bool has_last_ = false;
+  std::string last_key_;
+  std::uint64_t last_sequence_ = 0;
+};
+
+// Safe to use from several threads.
+class Table {
+ public:
+  static Status Open(std::unique_ptr<RandomAccessFile> file,
+                     std::unique_ptr<Table>& table);
+
+  // Find the newest version of `key` whose sequence number is at most
+  // `max_sequence`. Like SkipList::Find, this can be a tombstone.
+  //
+  // Damage is an error, never "not found": the key may well have been there.
+  Status Find(std::string_view key, std::uint64_t max_sequence,
+              std::optional<Entry>& result) const;
+
+ private:
+  struct Block {
+    std::string last_key;
+    std::uint64_t last_sequence;
+    std::uint64_t offset;
+    std::uint32_t size;
+  };
+
+  explicit Table(std::unique_ptr<RandomAccessFile> file)
+      : file_(std::move(file)) {}
+
+  const std::unique_ptr<RandomAccessFile> file_;
+  std::vector<Block> blocks_;
+};
+
+}  // namespace lsm

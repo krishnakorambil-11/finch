@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "skip_list.h"
+#include "entry.h"
 
 namespace lsm {
 

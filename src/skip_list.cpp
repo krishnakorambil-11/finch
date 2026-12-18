@@ -31,16 +31,6 @@ struct SkipList::Node {
   const std::unique_ptr<std::atomic<Node*>[]> next;
 };
 
-namespace {
-
-bool IsBefore(const Entry& entry, std::string_view key,
-              std::uint64_t sequence) {
-  const int order = std::string_view(entry.key).compare(key);
-  return order < 0 || (order == 0 && entry.sequence > sequence);
-}
-
-}  // namespace
-
 SkipList::SkipList()
     : head_(new Node({"", 0, EntryType::kValue, ""}, kMaxHeight)) {}
 
@@ -67,7 +57,8 @@ SkipList::Node* SkipList::FindAtOrAfter(std::string_view key,
   int level = height_.load(std::memory_order_relaxed) - 1;
   while (true) {
     Node* const next = node->Next(level);
-    if (next != nullptr && IsBefore(next->entry, key, sequence)) {
+    if (next != nullptr && IsBefore(next->entry.key, next->entry.sequence, key,
+                                    sequence)) {
       node = next;
       continue;
     }

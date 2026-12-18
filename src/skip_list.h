@@ -1,7 +1,6 @@
 // The sorted, in-memory home of recent writes.
 //
-// Entries are sorted by key, and versions of the same key from newest to
-// oldest. Nothing is ever changed or removed: an update or a delete is a new
+// Nothing is ever changed or removed: an update or a delete is a new
 // entry with a higher sequence number.
 //
 // Threads: one thread may insert while any number read, without locks.
@@ -11,22 +10,11 @@
 #include <atomic>
 #include <cstdint>
 #include <random>
-#include <string>
 #include <string_view>
 
+#include "entry.h"
+
 namespace lsm {
-
-enum class EntryType : std::uint8_t {
-  kValue,
-  kTombstone,  // Marks the key as deleted.
-};
-
-struct Entry {
-  std::string key;
-  std::uint64_t sequence;
-  EntryType type;
-  std::string value;
-};
 
 class SkipList {
   struct Node;

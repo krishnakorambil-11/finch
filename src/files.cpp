@@ -23,8 +23,8 @@
 namespace lsm {
 namespace {
 
-// Larger writes are split, because each system limits the size of one write.
-constexpr std::size_t kMaxWriteSize = std::size_t{1} << 30;
+// Larger reads and writes are split, because each system limits their size.
+constexpr std::size_t kMaxIoSize = std::size_t{1} << 30;
 
 #ifdef _WIN32
 
@@ -41,7 +41,7 @@ class WindowsFile final : public WritableFile {
 
   std::error_code Append(std::string_view data) override {
     while (!data.empty()) {
-      const auto size = static_cast<DWORD>(std::min(data.size(), kMaxWriteSize));
+      const auto size = static_cast<DWORD>(std::min(data.size(), kMaxIoSize));
       DWORD written = 0;
       if (!WriteFile(handle_, data.data(), size, &written, nullptr)) {
         return LastError();
@@ -58,6 +58,42 @@ class WindowsFile final : public WritableFile {
 
  private:
   HANDLE handle_;
+};
+
+class WindowsReader final : public RandomAccessFile {
+ public:
+  WindowsReader(HANDLE handle, std::uint64_t size)
+      : handle_(handle), size_(size) {}
+  ~WindowsReader() override { CloseHandle(handle_); }
+  WindowsReader(const WindowsReader&) = delete;
+  WindowsReader& operator=(const WindowsReader&) = delete;
+
+  std::uint64_t Size() const override { return size_; }
+
+  std::error_code Read(std::uint64_t offset, std::size_t size,
+                       std::string& data) const override {
+    data.resize(size);
+    std::size_t done = 0;
+    while (done < size) {
+      OVERLAPPED position{};
+      position.Offset = static_cast<DWORD>(offset + done);
+      position.OffsetHigh = static_cast<DWORD>((offset + done) >> 32);
+      const auto wanted =
+          static_cast<DWORD>(std::min(size - done, kMaxIoSize));
+      DWORD count = 0;
+      if (!::ReadFile(handle_, data.data() + done, wanted, &count,
+                      &position)) {
+        return LastError();
+      }
+      if (count == 0) return std::make_error_code(std::errc::io_error);
+      done += count;
+    }
+    return {};
+  }
+
+ private:
+  HANDLE handle_;
+  std::uint64_t size_;
 };
 
 class WindowsLock final : public FileLock {
@@ -85,7 +121,7 @@ class PosixFile final : public WritableFile {
   std::error_code Append(std::string_view data) override {
     while (!data.empty()) {
       const ssize_t written =
-          write(fd_, data.data(), std::min(data.size(), kMaxWriteSize));
+          write(fd_, data.data(), std::min(data.size(), kMaxIoSize));
       if (written < 0) {
         if (errno == EINTR) continue;
         return LastError();
@@ -102,6 +138,38 @@ class PosixFile final : public WritableFile {
 
  private:
   int fd_;
+};
+
+class PosixReader final : public RandomAccessFile {
+ public:
+  PosixReader(int fd, std::uint64_t size) : fd_(fd), size_(size) {}
+  ~PosixReader() override { close(fd_); }
+  PosixReader(const PosixReader&) = delete;
+  PosixReader& operator=(const PosixReader&) = delete;
+
+  std::uint64_t Size() const override { return size_; }
+
+  std::error_code Read(std::uint64_t offset, std::size_t size,
+                       std::string& data) const override {
+    data.resize(size);
+    std::size_t done = 0;
+    while (done < size) {
+      const ssize_t count =
+          pread(fd_, data.data() + done, std::min(size - done, kMaxIoSize),
+                static_cast<off_t>(offset + done));
+      if (count < 0) {
+        if (errno == EINTR) continue;
+        return LastError();
+      }
+      if (count == 0) return std::make_error_code(std::errc::io_error);
+      done += static_cast<std::size_t>(count);
+    }
+    return {};
+  }
+
+ private:
+  int fd_;
+  std::uint64_t size_;
 };
 
 class PosixLock final : public FileLock {
@@ -152,6 +220,26 @@ std::error_code CreateWritableFile(const std::filesystem::path& path,
     return error;
   }
   file = std::move(created);
+#endif
+  return {};
+}
+
+std::error_code OpenRandomAccessFile(const std::filesystem::path& path,
+                                     std::unique_ptr<RandomAccessFile>& file) {
+  std::error_code error;
+  const std::uint64_t size = std::filesystem::file_size(path, error);
+  if (error) return error;
+#ifdef _WIN32
+  const HANDLE handle =
+      CreateFileW(path.c_str(), GENERIC_READ,
+                  FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                  FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) return LastError();
+  file = std::make_unique<WindowsReader>(handle, size);
+#else
+  const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return LastError();
+  file = std::make_unique<PosixReader>(fd, size);
 #endif
   return {};
 }

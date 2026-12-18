@@ -1,6 +1,6 @@
-// Fixed-size integers as bytes, for everything the engine writes to disk.
+// Numbers and strings as bytes, for everything the engine writes to disk.
 //
-// Bytes are always stored lowest first (little-endian), so a file written on
+// Numbers have a fixed size, and their bytes are always stored lowest first (little-endian), so a file written on
 // one machine can be read on any other.
 #pragma once
 
@@ -53,6 +53,23 @@ inline void PutFixed64(std::string& dst, std::uint64_t value) {
 [[nodiscard]] inline bool GetFixed64(std::string_view& input,
                                      std::uint64_t& value) {
   return detail::GetFixed(input, value);
+}
+
+// The same for a string, stored as its length (4 bytes) and then its bytes.
+// A length too big for 32 bits can't reach the disk: the WAL comes first, and
+// rejects any record that large. The string read points into `input`'s bytes.
+inline void PutString(std::string& dst, std::string_view text) {
+  PutFixed32(dst, static_cast<std::uint32_t>(text.size()));
+  dst.append(text);
+}
+[[nodiscard]] inline bool GetString(std::string_view& input,
+                                    std::string_view& text) {
+  std::string_view rest = input;
+  std::uint32_t size = 0;
+  if (!GetFixed32(rest, size) || rest.size() < size) return false;
+  text = rest.substr(0, size);
+  input = rest.substr(size);
+  return true;
 }
 
 }  // namespace lsm

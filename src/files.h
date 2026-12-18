@@ -2,6 +2,8 @@
 // between Windows and Linux.
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -27,6 +29,23 @@ class WritableFile {
 // file itself, not just its contents, will survive a power cut.
 [[nodiscard]] std::error_code CreateWritableFile(
     const std::filesystem::path& path, std::unique_ptr<WritableFile>& file);
+
+// A file that is read in pieces. Safe to use from several threads.
+class RandomAccessFile {
+ public:
+  virtual ~RandomAccessFile() = default;
+
+  virtual std::uint64_t Size() const = 0;
+
+  // Replace `data` with exactly `size` bytes starting at `offset`. Reaching
+  // past the end of the file is an error.
+  [[nodiscard]] virtual std::error_code Read(std::uint64_t offset,
+                                             std::size_t size,
+                                             std::string& data) const = 0;
+};
+
+[[nodiscard]] std::error_code OpenRandomAccessFile(
+    const std::filesystem::path& path, std::unique_ptr<RandomAccessFile>& file);
 
 // Replace `contents` with the whole file.
 [[nodiscard]] std::error_code ReadFile(const std::filesystem::path& path,
