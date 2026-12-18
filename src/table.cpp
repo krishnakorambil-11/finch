@@ -24,7 +24,76 @@ Status Damaged(const std::string& what) {
   return Status::Error("damaged table: " + what);
 }
 
+// Read one entry from the front of `entries`, pointing into its bytes.
+bool ParseEntry(std::string_view& entries, EntryType& type,
+                std::uint64_t& sequence, std::string_view& key,
+                std::string_view& value) {
+  if (entries.empty()) return false;
+  type = static_cast<EntryType>(entries.front());
+  entries.remove_prefix(1);
+  return (type == EntryType::kValue || type == EntryType::kTombstone) &&
+         GetFixed64(entries, sequence) && GetString(entries, key) &&
+         GetString(entries, value);
+}
+
 }  // namespace
+
+// Reads the blocks one after another, holding one block's entries at a time.
+class Table::Iterator final : public EntryIterator {
+ public:
+  explicit Iterator(const Table& table) : table_(table) {}
+
+  void SeekToFirst() override { Load(0); }
+  void Next() override {
+    if (++position_ == entries_.size()) Load(block_ + 1);
+  }
+  bool Valid() const override { return position_ < entries_.size(); }
+  const Entry& entry() const override { return entries_[position_]; }
+  Status status() const override { return status_; }
+
+ private:
+  void Load(std::size_t block) {
+    block_ = block;
+    position_ = 0;
+    entries_.clear();
+    if (block_ >= table_.blocks_.size()) return;
+    const Block& info = table_.blocks_[block_];
+    std::string data;
+    std::string_view entries;
+    status_ = table_.ReadBlock(info, data, entries);
+    while (status_.ok() && !entries.empty()) {
+      Entry entry;
+      std::string_view key;
+      std::string_view value;
+      if (!ParseEntry(entries, entry.type, entry.sequence, key, value)) {
+        status_ = Damaged("unreadable block at byte " +
+                          std::to_string(info.offset));
+        break;
+      }
+      entry.key = key;
+      entry.value = value;
+      entries_.push_back(std::move(entry));
+    }
+    // Every block ends where the index says it does.
+    if (status_.ok() &&
+        (entries_.empty() || entries_.back().key != info.last_key ||
+         entries_.back().sequence != info.last_sequence)) {
+      status_ = Damaged("index doesn't match block at byte " +
+                        std::to_string(info.offset));
+    }
+    if (!status_.ok()) entries_.clear();
+  }
+
+  const Table& table_;
+  std::size_t block_ = 0;
+  std::vector<Entry> entries_;
+  std::size_t position_ = 0;
+  Status status_ = Status::Ok();
+};
+
+std::unique_ptr<EntryIterator> Table::NewIterator() const {
+  return std::make_unique<Iterator>(*this);
+}
 
 Status TableBuilder::Add(const Entry& entry) {
   if (has_last_ &&
@@ -135,27 +204,16 @@ Status Table::Find(std::string_view key, std::uint64_t max_sequence,
 
   const std::string where = "block at byte " + std::to_string(block->offset);
   std::string data;
-  if (const std::error_code error =
-          file_->Read(block->offset, block->size, data)) {
-    return Status::Error("can't read table: " + error.message());
+  std::string_view entries;
+  if (Status status = ReadBlock(*block, data, entries); !status.ok()) {
+    return status;
   }
-  std::string_view entries = data;
-  std::string_view stored = entries.substr(entries.size() - kChecksumSize);
-  entries.remove_suffix(kChecksumSize);
-  std::uint32_t checksum = 0;
-  if (!GetFixed32(stored, checksum) || Checksum(entries) != checksum) {
-    return Damaged("bad " + where);
-  }
-
   while (!entries.empty()) {
-    const auto type = static_cast<EntryType>(entries.front());
-    entries.remove_prefix(1);
+    EntryType type = EntryType::kValue;
     std::uint64_t sequence = 0;
     std::string_view entry_key;
     std::string_view value;
-    if ((type != EntryType::kValue && type != EntryType::kTombstone) ||
-        !GetFixed64(entries, sequence) || !GetString(entries, entry_key) ||
-        !GetString(entries, value)) {
+    if (!ParseEntry(entries, type, sequence, entry_key, value)) {
       return Damaged("unreadable " + where);
     }
     if (IsBefore(entry_key, sequence, key, max_sequence)) continue;
@@ -167,6 +225,22 @@ Status Table::Find(std::string_view key, std::uint64_t max_sequence,
   }
   // The index said this block reaches the position we want.
   return Damaged("index doesn't match " + where);
+}
+
+Status Table::ReadBlock(const Block& block, std::string& data,
+                        std::string_view& entries) const {
+  if (const std::error_code error =
+          file_->Read(block.offset, block.size, data)) {
+    return Status::Error("can't read table: " + error.message());
+  }
+  entries = data;
+  std::string_view stored = entries.substr(entries.size() - kChecksumSize);
+  entries.remove_suffix(kChecksumSize);
+  std::uint32_t checksum = 0;
+  if (!GetFixed32(stored, checksum) || Checksum(entries) != checksum) {
+    return Damaged("bad block at byte " + std::to_string(block.offset));
+  }
+  return Status::Ok();
 }
 
 }  // namespace lsm

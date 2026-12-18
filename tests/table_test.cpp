@@ -110,11 +110,48 @@ TEST(Table, FindsEachVersionAsOfItsTime) {
   }
 }
 
+// Every entry in order, or an error. Never fewer entries without one.
+Status ReadAll(const Table& table, std::vector<Entry>& entries) {
+  entries.clear();
+  const auto it = table.NewIterator();
+  for (it->SeekToFirst(); it->Valid(); it->Next()) {
+    entries.push_back(it->entry());
+  }
+  return it->status();
+}
+
+bool Same(const std::vector<Entry>& a, const std::vector<Entry>& b) {
+  if (a.size() != b.size()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (a[i].key != b[i].key || a[i].sequence != b[i].sequence ||
+        a[i].type != b[i].type || a[i].value != b[i].value) {
+      return false;
+    }
+  }
+  return true;
+}
+
 TEST(Table, AnEmptyTableFindsNothing) {
   const auto table = OpenOrFail(Build({}));
   std::optional<Entry> found;
   EXPECT_TRUE(table->Find("a", kNewest, found).ok());
   EXPECT_FALSE(found);
+  std::vector<Entry> entries;
+  EXPECT_TRUE(ReadAll(*table, entries).ok());
+  EXPECT_TRUE(entries.empty());
+}
+
+TEST(Table, ReadsEveryEntryInOrder) {
+  for (const std::size_t block_size : {1, 40, 4096}) {
+    SCOPED_TRACE(block_size);
+    const auto table = OpenOrFail(Build(kEntries, block_size));
+    std::vector<Entry> entries;
+    ASSERT_TRUE(ReadAll(*table, entries).ok());
+    EXPECT_TRUE(Same(entries, kEntries));
+    // Starting again gives the same.
+    ASSERT_TRUE(ReadAll(*table, entries).ok());
+    EXPECT_TRUE(Same(entries, kEntries));
+  }
 }
 
 // Write a skip list out as a table, as a flush will, and check that both give
@@ -135,6 +172,9 @@ TEST(Table, MatchesTheSkipListItCameFrom) {
   SkipList::Iterator it(list);
   for (it.SeekToFirst(); it.Valid(); it.Next()) entries.push_back(it.entry());
   const std::string contents = Build(entries);
+  std::vector<Entry> read;
+  ASSERT_TRUE(ReadAll(*OpenOrFail(contents), read).ok());
+  EXPECT_TRUE(Same(read, entries));
 
   std::size_t bytes_read = 0;
   std::unique_ptr<Table> table;
@@ -194,7 +234,7 @@ TEST(Table, ACutOffTableNeverOpens) {
 }
 
 // Flip every bit in turn. Each one must be noticed, either when opening or by
-// the lookups that read that block. No lookup may give a wrong answer.
+// the lookups and reads that touch that block. None may give a wrong answer.
 TEST(Table, DamageIsAlwaysReported) {
   const std::string contents = Build(kEntries, 40);
   for (std::size_t bit = 0; bit < contents.size() * 8; ++bit) {
@@ -218,6 +258,9 @@ TEST(Table, DamageIsAlwaysReported) {
       EXPECT_EQ(found->type, entry.type);
     }
     EXPECT_GT(errors, 0);
+
+    std::vector<Entry> entries;
+    EXPECT_FALSE(ReadAll(*table, entries).ok());
   }
 }
 

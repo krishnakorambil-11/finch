@@ -32,6 +32,7 @@
 
 #include "entry.h"
 #include "files.h"
+#include "iterator.h"
 #include "status.h"
 
 namespace lsm {
@@ -78,7 +79,12 @@ class Table {
   Status Find(std::string_view key, std::uint64_t max_sequence,
               std::optional<Entry>& result) const;
 
+  // Every entry, in order. The table must outlive the iterator.
+  std::unique_ptr<EntryIterator> NewIterator() const;
+
  private:
+  class Iterator;
+
   struct Block {
     std::string last_key;
     std::uint64_t last_sequence;
@@ -88,6 +94,10 @@ class Table {
 
   explicit Table(std::unique_ptr<RandomAccessFile> file)
       : file_(std::move(file)) {}
+
+  // Read a block and check it. `entries` points into `data`.
+  Status ReadBlock(const Block& block, std::string& data,
+                   std::string_view& entries) const;
 
   const std::unique_ptr<RandomAccessFile> file_;
   std::vector<Block> blocks_;
