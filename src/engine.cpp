@@ -1,5 +1,6 @@
 #include "engine.h"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -14,26 +15,49 @@ namespace {
 
 namespace fs = std::filesystem;
 
+constexpr std::string_view kLogExtension = ".wal";
+constexpr std::string_view kTableExtension = ".sst";
+constexpr std::string_view kManifestExtension = ".manifest";
+
+// Roughly what the skip list uses for each entry beyond its key and value.
+constexpr std::size_t kEntryOverhead = 64;
+
 Status FileError(std::string_view action, const fs::path& path,
                  const std::error_code& error) {
   return Status::Error("can't " + std::string(action) + " " + path.string() +
                        ": " + error.message());
 }
 
-constexpr std::string_view kLogExtension = ".wal";
-
-fs::path LogPath(const fs::path& folder, std::uint64_t number) {
-  return NumberedFile(folder, number, kLogExtension);
+Status OpenTable(const fs::path& path, std::shared_ptr<const Table>& table) {
+  std::unique_ptr<RandomAccessFile> file;
+  if (const std::error_code error = OpenRandomAccessFile(path, file)) {
+    return FileError("open", path, error);
+  }
+  std::unique_ptr<Table> opened;
+  if (Status status = Table::Open(std::move(file), opened); !status.ok()) {
+    return Status::Error(path.string() + " is damaged: " + status.message());
+  }
+  table = std::move(opened);
+  return Status::Ok();
 }
 
 }  // namespace
 
+// Files in the folder:
+//
+//   LOCK            held while the database is open
+//   NNNNNN.manifest which tables are in use, and which logs are still needed
+//   NNNNNN.sst      sorted tables
+//   NNNNNN.wal      logs of writes not yet in a table
+//
+// Tables and logs share one sequence of numbers, so a higher number is always
+// newer.
 Status Engine::Open(const fs::path& folder, const Options& options,
                     std::unique_ptr<Engine>& engine) {
   if (const std::error_code error = CreateFolder(folder)) {
     return FileError("create", folder, error);
   }
-  std::unique_ptr<Engine> opened(new Engine());
+  std::unique_ptr<Engine> opened(new Engine(folder, options));
   const fs::path lock_path = folder / "LOCK";
   std::error_code error = AcquireLock(lock_path, opened->lock_);
   if (error == std::errc::device_or_resource_busy) {
@@ -41,52 +65,104 @@ Status Engine::Open(const fs::path& folder, const Options& options,
   }
   if (error) return FileError("lock", lock_path, error);
 
+  std::vector<std::uint64_t> manifests;
+  std::vector<std::uint64_t> tables;
   std::vector<std::uint64_t> logs;
-  error = FindNumberedFiles(folder, kLogExtension, logs);
+  error = FindNumberedFiles(folder, kManifestExtension, manifests);
+  if (!error) error = FindNumberedFiles(folder, kTableExtension, tables);
+  if (!error) error = FindNumberedFiles(folder, kLogExtension, logs);
   if (error) return FileError("list", folder, error);
 
-  std::string contents;
-  std::size_t good_size = 0;
-  if (!logs.empty()) {
-    // The newest log always holds everything. Any older one is left over from
-    // an opening that was interrupted just before deleting it.
-    const fs::path path = LogPath(folder, logs.back());
+  // A manifest is made the first time a database opens, before any table
+  // exists. Without it there is no telling which tables are in use, and
+  // starting a new one would throw them all away.
+  if (manifests.empty() && !tables.empty()) {
+    return Status::Error(folder.string() +
+                         " has tables but no manifest listing them");
+  }
+  if (Status status = Manifest::Open(folder, opened->manifest_); !status.ok()) {
+    return status;
+  }
+  const ManifestState& saved = opened->manifest_->state();
+
+  // A table that isn't listed is left over from a flush that crashed before
+  // it was saved in the manifest. Its writes are still in the logs.
+  for (const std::uint64_t number : tables) {
+    if (!saved.tables.contains(number)) {
+      fs::remove(NumberedFile(folder, number, kTableExtension), error);
+    }
+  }
+  auto state = std::make_shared<ReadState>();
+  state->recent = std::make_shared<SkipList>();
+  for (auto it = saved.tables.rbegin(); it != saved.tables.rend(); ++it) {
+    const TableInfo& info = it->second;
+    TableRef ref{info, nullptr};
+    const fs::path path = NumberedFile(folder, info.number, kTableExtension);
+    if (Status status = OpenTable(path, ref.table); !status.ok()) {
+      return status;
+    }
+    state->tables.push_back(std::move(ref));
+  }
+  opened->state_ = state;
+  opened->last_sequence_ = saved.last_sequence;
+
+  // Logs below the manifest's log number are already in tables, and are left
+  // over from a flush that crashed before deleting them. The rest are replayed
+  // oldest first. Copies of a batch can be in more than one log after a crash,
+  // so a batch that is already saved is skipped.
+  std::string kept;
+  for (const std::uint64_t number : logs) {
+    if (number < saved.log_number) continue;
+    const fs::path path = NumberedFile(folder, number, kLogExtension);
+    std::string contents;
     if (const std::error_code error = ReadFile(path, contents)) {
       return FileError("read", path, error);
     }
-    if (Status status = opened->Replay(contents, good_size); !status.ok()) {
+    if (Status status = opened->Replay(contents, kept); !status.ok()) {
       return Status::Error(path.string() + " is damaged: " + status.message());
     }
   }
 
-  // Copy the good part into a new log instead of adding to the old one. That
+  // Copy what was kept into a new log instead of adding to an old one. That
   // leaves any unfinished record behind, and guarantees that what was just
-  // restored is on disk before anything is built on top of it. The new log
-  // only gets its real name once it is complete.
-  const fs::path path = LogPath(folder, logs.empty() ? 1 : logs.back() + 1);
+  // restored is on disk before anything is built on top of it. The new number
+  // is above every file in the folder, so it can't clash with a leftover.
+  std::uint64_t next = saved.next_file_number;
+  if (!tables.empty()) next = std::max(next, tables.back() + 1);
+  if (!logs.empty()) next = std::max(next, logs.back() + 1);
+  const std::uint64_t log_number = next++;
+  const fs::path path = NumberedFile(folder, log_number, kLogExtension);
   std::unique_ptr<WritableFile> file;
-  error = CreateCompleteFile(
-      path, std::string_view(contents).substr(0, good_size), file);
-  if (error) return FileError("write", path, error);
+  if ((error = CreateCompleteFile(path, kept, file))) {
+    return FileError("write", path, error);
+  }
+  ManifestEdit edit;
+  edit.log_number = log_number;
+  edit.next_file_number = next;
+  if (Status status = opened->manifest_->Save(edit); !status.ok()) {
+    return status;
+  }
 
-  // Not being able to delete an old log is harmless: the newest one wins.
+  // Not being able to delete an old log is harmless: it is skipped next time.
   for (const std::uint64_t number : logs) {
-    fs::remove(LogPath(folder, number), error);
+    fs::remove(NumberedFile(folder, number, kLogExtension), error);
   }
 
   opened->wal_ =
       std::make_unique<WalWriter>(std::move(file), options.sync_mode);
+  opened->log_number_ = log_number;
+  opened->next_file_number_ = next;
   engine = std::move(opened);
   return Status::Ok();
 }
 
-Status Engine::Replay(std::string_view log, std::size_t& good_size) {
+Status Engine::Replay(std::string_view log, std::string& kept) {
   const std::size_t size = log.size();
   std::string_view payload;
   std::vector<Operation> operations;
   while (true) {
-    good_size = size - log.size();
-    const std::string where = "at byte " + std::to_string(good_size);
+    const std::string_view record = log;
+    const std::string where = "at byte " + std::to_string(size - log.size());
     switch (ReadWalRecord(log, payload)) {
       case WalReadResult::kEnd:
       case WalReadResult::kCutOff:
@@ -100,9 +176,12 @@ Status Engine::Replay(std::string_view log, std::size_t& good_size) {
     }
 
     std::uint64_t first_sequence = 0;
-    if (!DecodeBatch(payload, first_sequence, operations)) {
+    if (!DecodeBatch(payload, first_sequence, operations) ||
+        operations.empty()) {
       return Status::Error("unreadable batch " + where);
     }
+    const std::uint64_t last = first_sequence + operations.size() - 1;
+    if (last <= last_sequence_) continue;  // Already saved.
     const std::uint64_t expected = last_sequence_ + 1;
     if (first_sequence != expected) {
       return Status::Error("expected write " + std::to_string(expected) +
@@ -110,6 +189,7 @@ Status Engine::Replay(std::string_view log, std::size_t& good_size) {
                            " " + where);
     }
     Apply(first_sequence, operations);
+    kept.append(record.substr(0, record.size() - log.size()));
   }
 }
 
@@ -117,16 +197,96 @@ void Engine::Apply(std::uint64_t first_sequence,
                    const std::vector<Operation>& operations) {
   std::uint64_t sequence = first_sequence;
   for (const Operation& operation : operations) {
-    recent_.Insert(
+    skip_list_bytes_ +=
+        operation.key.size() + operation.value.size() + kEntryOverhead;
+    state_->recent->Insert(
         {operation.key, sequence++, operation.type, operation.value});
   }
   last_sequence_.store(sequence - 1, std::memory_order_release);
+}
+
+// The steps are ordered so that a crash between any two of them loses
+// nothing:
+//
+//   1. Write the table and sync it.     A crash leaves an unlisted table,
+//                                        which the next opening deletes.
+//   2. Create the next log.              Still unlisted, and empty.
+//   3. Save the change to the manifest.  The table now counts, and the old
+//                                        log is no longer needed.
+//   4. Switch to the new log and skip list.
+//   5. Delete the old log.               A crash before this leaves a log
+//                                        the next opening skips and deletes.
+Status Engine::Flush() {
+  const std::uint64_t table_number = next_file_number_++;
+  const std::uint64_t log_number = next_file_number_++;
+  const fs::path table_path =
+      NumberedFile(folder_, table_number, kTableExtension);
+  const fs::path log_path = NumberedFile(folder_, log_number, kLogExtension);
+
+  TableInfo info{table_number, 0, 0, "", ""};
+  std::unique_ptr<WritableFile> table_file;
+  std::error_code error = CreateWritableFile(table_path, table_file);
+  if (error) return FileError("create", table_path, error);
+  TableBuilder builder(*table_file);
+  SkipList::Iterator it(*state_->recent);
+  bool first = true;
+  for (it.SeekToFirst(); it.Valid(); it.Next()) {
+    if (first) info.smallest_key = it.entry().key;
+    first = false;
+    info.largest_key = it.entry().key;
+    if (Status status = builder.Add(it.entry()); !status.ok()) return status;
+  }
+  if (Status status = builder.Finish(); !status.ok()) return status;
+  table_file.reset();
+
+  // Opened before the manifest is changed, so nothing can fail after it.
+  TableRef ref{info, nullptr};
+  if (Status status = OpenTable(table_path, ref.table); !status.ok()) {
+    return status;
+  }
+  info.size = fs::file_size(table_path, error);
+  if (error) return FileError("measure", table_path, error);
+  ref.info = info;
+
+  std::unique_ptr<WritableFile> log_file;
+  if ((error = CreateWritableFile(log_path, log_file))) {
+    return FileError("create", log_path, error);
+  }
+
+  ManifestEdit edit;
+  edit.added.push_back(info);
+  edit.next_file_number = next_file_number_;
+  edit.log_number = log_number;
+  edit.last_sequence = last_sequence_;
+  if (Status status = manifest_->Save(edit); !status.ok()) return status;
+
+  wal_ = std::make_unique<WalWriter>(std::move(log_file), options_.sync_mode);
+  auto state = std::make_shared<ReadState>();
+  state->recent = std::make_shared<SkipList>();
+  state->tables.push_back(std::move(ref));
+  state->tables.insert(state->tables.end(), state_->tables.begin(),
+                       state_->tables.end());
+  {
+    const std::lock_guard lock(state_mutex_);
+    state_ = std::move(state);
+  }
+  skip_list_bytes_ = 0;
+
+  // Not being able to delete it is harmless: the next opening skips it.
+  fs::remove(NumberedFile(folder_, log_number_, kLogExtension), error);
+  log_number_ = log_number;
+  return Status::Ok();
 }
 
 Status Engine::Write(const WriteBatch& batch) {
   if (batch.operations().empty()) return Status::Ok();
 
   const std::lock_guard lock(write_mutex_);
+  if (skip_list_bytes_ >= options_.skip_list_size) {
+    if (Status status = Flush(); !status.ok()) {
+      return Status::Error("can't save: " + status.message());
+    }
+  }
   const std::uint64_t first_sequence = last_sequence_ + 1;
   const std::error_code error =
       wal_->Append(EncodeBatch(first_sequence, batch.operations()));
@@ -147,13 +307,35 @@ Status Engine::Delete(std::string_view key) {
   return Write(batch);
 }
 
-std::optional<std::string> Engine::Get(std::string_view key) const {
-  const Entry* const entry =
-      recent_.Find(key, last_sequence_.load(std::memory_order_acquire));
-  if (entry == nullptr || entry->type == EntryType::kTombstone) {
-    return std::nullopt;
+Status Engine::Get(std::string_view key,
+                   std::optional<std::string>& value) const {
+  value.reset();
+  // The sequence number first: whatever state is picked up after it holds
+  // every write up to it.
+  const std::uint64_t sequence = last_sequence_.load(std::memory_order_acquire);
+  std::shared_ptr<const ReadState> state;
+  {
+    const std::lock_guard lock(state_mutex_);
+    state = state_;
   }
-  return entry->value;
+
+  std::optional<Entry> found;
+  if (const Entry* const entry = state->recent->Find(key, sequence)) {
+    found = *entry;
+  }
+  for (const TableRef& ref : state->tables) {
+    if (found) break;
+    if (key < ref.info.smallest_key || key > ref.info.largest_key) continue;
+    if (Status status = ref.table->Find(key, sequence, found); !status.ok()) {
+      return Status::Error("can't read table " +
+                           std::to_string(ref.info.number) + ": " +
+                           status.message());
+    }
+  }
+  if (found && found->type == EntryType::kValue) {
+    value = std::move(found->value);
+  }
+  return Status::Ok();
 }
 
 }  // namespace lsm

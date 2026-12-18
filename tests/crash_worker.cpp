@@ -8,6 +8,7 @@
 //   last     = n            a/<n> = n
 //   temp/<n> = n            temp/<n-1> is deleted
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
@@ -24,8 +25,18 @@ int Fail(const std::string& message) {
   return 1;
 }
 
+// Exits on a read error, which would otherwise look like a missing value.
+Value Get(const lsm::Engine& engine, const std::string& key) {
+  Value value;
+  if (const lsm::Status status = engine.Get(key, value); !status.ok()) {
+    std::printf("error: %s\n", status.message().c_str());
+    std::exit(1);
+  }
+  return value;
+}
+
 int LastBatch(const lsm::Engine& engine) {
-  return std::stoi(engine.Get("last").value_or("0"));
+  return std::stoi(Get(engine, "last").value_or("0"));
 }
 
 int WriteUntilKilled(lsm::Engine& engine) {
@@ -52,10 +63,10 @@ int Check(const lsm::Engine& engine) {
   // One past the end, to catch pieces of a batch that should not be there.
   for (int n = 1; n <= last + 1; ++n) {
     const std::string number = std::to_string(n);
-    if (engine.Get("a/" + number) != (n <= last ? Value(number) : Value())) {
+    if (Get(engine, "a/" + number) != (n <= last ? Value(number) : Value())) {
       return Fail("wrong value for a/" + number);
     }
-    if (engine.Get("temp/" + number) != (n == last ? Value(number) : Value())) {
+    if (Get(engine, "temp/" + number) != (n == last ? Value(number) : Value())) {
       return Fail("wrong value for temp/" + number);
     }
   }

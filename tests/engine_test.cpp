@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -30,6 +31,13 @@ std::string ReadAll(const fs::path& path) {
 
 void WriteAll(const fs::path& path, std::string_view contents) {
   std::ofstream(path, std::ios::binary) << contents;
+}
+
+std::optional<std::string> Get(const Engine& engine, std::string_view key) {
+  std::optional<std::string> value;
+  const Status status = engine.Get(key, value);
+  EXPECT_TRUE(status.ok()) << status.message();
+  return value;
 }
 
 std::string Record(std::uint64_t sequence,
@@ -84,13 +92,13 @@ class EngineTest : public testing::Test {
 
 TEST_F(EngineTest, SavesUpdatesAndDeletes) {
   ASSERT_TRUE(Reopen().ok());
-  EXPECT_EQ(engine_->Get("bug"), std::nullopt);
+  EXPECT_EQ(Get(*engine_, "bug"), std::nullopt);
   ASSERT_TRUE(engine_->Put("bug", "open").ok());
-  EXPECT_EQ(engine_->Get("bug"), "open");
+  EXPECT_EQ(Get(*engine_, "bug"), "open");
   ASSERT_TRUE(engine_->Put("bug", "fixed").ok());
-  EXPECT_EQ(engine_->Get("bug"), "fixed");
+  EXPECT_EQ(Get(*engine_, "bug"), "fixed");
   ASSERT_TRUE(engine_->Delete("bug").ok());
-  EXPECT_EQ(engine_->Get("bug"), std::nullopt);
+  EXPECT_EQ(Get(*engine_, "bug"), std::nullopt);
 }
 
 TEST_F(EngineTest, EverythingComesBackAcrossManyRestarts) {
@@ -102,12 +110,13 @@ TEST_F(EngineTest, EverythingComesBackAcrossManyRestarts) {
     ASSERT_TRUE(engine_->Put("key" + std::to_string(round), "kept").ok());
     const Status status = Reopen();
     ASSERT_TRUE(status.ok()) << status.message();
-    EXPECT_EQ(engine_->Get("deleted"), std::nullopt);
-    EXPECT_EQ(engine_->Get("updated"), std::to_string(round));
+    EXPECT_EQ(Get(*engine_, "deleted"), std::nullopt);
+    EXPECT_EQ(Get(*engine_, "updated"), std::to_string(round));
     for (int i = 0; i <= round; ++i) {
-      EXPECT_EQ(engine_->Get("key" + std::to_string(i)), "kept");
+      EXPECT_EQ(Get(*engine_, "key" + std::to_string(i)), "kept");
     }
-    EXPECT_EQ(Files().size(), 1u);
+    // One log and one manifest: opening replaces both and deletes the old.
+    EXPECT_EQ(Files().size(), 2u);
   }
 }
 
@@ -128,16 +137,16 @@ TEST_F(EngineTest, CrashAtAnyPointKeepsWholeBatchesOnly) {
       using Value = std::optional<std::string>;
       const bool has_first = size >= first.size();
       const bool has_second = size == log.size();
-      EXPECT_EQ(engine_->Get("a"), has_second  ? Value("2")
+      EXPECT_EQ(Get(*engine_, "a"), has_second  ? Value("2")
                                    : has_first ? Value("1")
                                                : std::nullopt);
-      EXPECT_EQ(engine_->Get("b"),
+      EXPECT_EQ(Get(*engine_, "b"),
                 has_first && !has_second ? Value("1") : std::nullopt);
-      EXPECT_EQ(engine_->Get("c"), has_second ? Value("2") : std::nullopt);
+      EXPECT_EQ(Get(*engine_, "c"), has_second ? Value("2") : std::nullopt);
       if (restart == 0) {
         ASSERT_TRUE(engine_->Put("after", "crash").ok());
       } else {
-        EXPECT_EQ(engine_->Get("after"), "crash");
+        EXPECT_EQ(Get(*engine_, "after"), "crash");
       }
     }
   }
@@ -151,8 +160,8 @@ TEST_F(EngineTest, DropsAGarbledLastWrite) {
     UseLog(first + tail);
     const Status status = Reopen();
     ASSERT_TRUE(status.ok()) << status.message();
-    EXPECT_EQ(engine_->Get("a"), "1");
-    EXPECT_EQ(engine_->Get("b"), std::nullopt);
+    EXPECT_EQ(Get(*engine_, "a"), "1");
+    EXPECT_EQ(Get(*engine_, "b"), std::nullopt);
   }
 }
 
@@ -169,7 +178,8 @@ TEST_F(EngineTest, RefusesToOpenWhenSavedDataIsDamaged) {
     EXPECT_NE(status.message().find("000001.wal is damaged"),
               std::string::npos);
     EXPECT_EQ(engine_, nullptr);
-    EXPECT_EQ(Files(), (std::set<std::string>{"000001.wal"}));
+    EXPECT_EQ(Files(),
+              (std::set<std::string>{"000001.manifest", "000001.wal"}));
     EXPECT_EQ(ReadAll(folder_ / "000001.wal"), log);
   }
 }
@@ -204,15 +214,17 @@ TEST_F(EngineTest, SurvivesAnInterruptedOpening) {
   UseLog(saved);
   WriteAll(folder_ / "000002.wal.tmp", saved.substr(0, 5));
   ASSERT_TRUE(Reopen().ok());
-  EXPECT_EQ(engine_->Get("a"), "1");
-  EXPECT_EQ(Files(), (std::set<std::string>{"000002.wal"}));
+  EXPECT_EQ(Get(*engine_, "a"), "1");
+  EXPECT_EQ(Files(),
+            (std::set<std::string>{"000001.manifest", "000002.wal"}));
 
   UseLog(saved);
   WriteAll(folder_ / "000002.wal",
            saved + Record(2, {{EntryType::kValue, "a", "2"}}));
   ASSERT_TRUE(Reopen().ok());
-  EXPECT_EQ(engine_->Get("a"), "2");
-  EXPECT_EQ(Files(), (std::set<std::string>{"000003.wal"}));
+  EXPECT_EQ(Get(*engine_, "a"), "2");
+  EXPECT_EQ(Files(),
+            (std::set<std::string>{"000001.manifest", "000003.wal"}));
 }
 
 TEST_F(EngineTest, OnlyOneCanBeOpenAtATime) {
@@ -230,7 +242,7 @@ TEST_F(EngineTest, OnlyOneCanBeOpenAtATime) {
   ASSERT_TRUE(engine_->Put("a", "1").ok());
   engine_.reset();
   ASSERT_TRUE(Engine::Open(folder_, {}, second).ok());
-  EXPECT_EQ(second->Get("a"), "1");
+  EXPECT_EQ(Get(*second, "a"), "1");
 }
 
 TEST_F(EngineTest, AFailedOpeningReleasesTheLock) {
@@ -246,7 +258,8 @@ TEST_F(EngineTest, LeavesOtherFilesAlone) {
   WriteAll(folder_ / "1x.wal", "mine");
   ASSERT_TRUE(Reopen().ok());
   EXPECT_EQ(Files(),
-            (std::set<std::string>{"000002.wal", "1x.wal", "notes.wal"}));
+            (std::set<std::string>{"000001.manifest", "000002.wal", "1x.wal",
+                                   "notes.wal"}));
 }
 
 TEST_F(EngineTest, AFailedWriteChangesNothing) {
@@ -255,17 +268,209 @@ TEST_F(EngineTest, AFailedWriteChangesNothing) {
   batch.Put("small", "x");
   batch.Put("big", std::string(kMaxWalPayloadSize, 'x'));
   EXPECT_FALSE(engine_->Write(batch).ok());
-  EXPECT_EQ(engine_->Get("small"), std::nullopt);
+  EXPECT_EQ(Get(*engine_, "small"), std::nullopt);
   ASSERT_TRUE(engine_->Put("next", "y").ok());
   ASSERT_TRUE(Reopen().ok());
-  EXPECT_EQ(engine_->Get("small"), std::nullopt);
-  EXPECT_EQ(engine_->Get("next"), "y");
+  EXPECT_EQ(Get(*engine_, "small"), std::nullopt);
+  EXPECT_EQ(Get(*engine_, "next"), "y");
+}
+
+// Small enough to flush every few writes.
+constexpr std::size_t kSmallSkipList = 1024;
+
+std::string Key(int i) {
+  std::string key = std::to_string(i);
+  return "key" + std::string(4 - key.size(), '0') + key;
+}
+
+std::set<std::string> WithExtension(const std::set<std::string>& names,
+                                    std::string_view extension) {
+  std::set<std::string> found;
+  for (const std::string& name : names) {
+    if (fs::path(name).extension() == extension) found.insert(name);
+  }
+  return found;
+}
+
+class FlushTest : public EngineTest {
+ protected:
+  Status Reopen() {
+    engine_.reset();
+    Options options;
+    options.skip_list_size = kSmallSkipList;
+    return Engine::Open(folder_, options, engine_);
+  }
+
+  // Every file but the lock, by name. Read through a stream, which works on
+  // files the engine has open.
+  std::map<std::string, std::string> Snapshot() const {
+    std::map<std::string, std::string> files;
+    for (const std::string& name : Files()) {
+      files[name] = ReadAll(folder_ / name);
+    }
+    return files;
+  }
+
+  void UseFiles(const std::map<std::string, std::string>& files) {
+    engine_.reset();
+    fs::remove_all(folder_);
+    fs::create_directories(folder_);
+    for (const auto& [name, contents] : files) WriteAll(folder_ / name, contents);
+  }
+
+  // Keys 0 to count - 1 hold their own number.
+  void ExpectKeys(int count) {
+    for (int i = 0; i <= count; ++i) {
+      using Value = std::optional<std::string>;
+      EXPECT_EQ(Get(*engine_, Key(i)),
+                i < count ? Value(std::to_string(i)) : std::nullopt)
+          << Key(i);
+    }
+  }
+};
+
+TEST_F(FlushTest, FullSkipListIsSavedToATable) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 300; ++i) {
+    ASSERT_TRUE(engine_->Put(Key(i), "old").ok());
+  }
+  // Updates and deletes land in newer tables than the values they replace.
+  for (int i = 0; i < 300; i += 2) {
+    ASSERT_TRUE(engine_->Put(Key(i), "new").ok());
+  }
+  for (int i = 0; i < 300; i += 3) {
+    ASSERT_TRUE(engine_->Delete(Key(i)).ok());
+  }
+  EXPECT_GT(WithExtension(Files(), ".sst").size(), 10u);
+  // Each flush deletes the log it replaced.
+  EXPECT_EQ(WithExtension(Files(), ".wal").size(), 1u);
+
+  for (int restart = 0; restart < 2; ++restart) {
+    for (int i = 0; i < 300; ++i) {
+      using Value = std::optional<std::string>;
+      EXPECT_EQ(Get(*engine_, Key(i)), i % 3 == 0   ? std::nullopt
+                                       : i % 2 == 0 ? Value("new")
+                                                    : Value("old"))
+          << Key(i);
+    }
+    ASSERT_TRUE(Reopen().ok());
+  }
+}
+
+// Finds the write that starts a flush, and keeps the files from just before
+// it and just after it. Mixing the two gives each state a crash part way
+// through the flush could leave.
+TEST_F(FlushTest, CrashDuringAFlushLosesNothing) {
+  ASSERT_TRUE(Reopen().ok());
+  std::map<std::string, std::string> before;
+  std::map<std::string, std::string> after;
+  int count = 0;
+  while (true) {
+    before = Snapshot();
+    ASSERT_TRUE(engine_->Put(Key(count), std::to_string(count)).ok());
+    ++count;
+    if (!WithExtension(Files(), ".sst").empty()) break;
+    ASSERT_LT(count, 1000) << "never flushed";
+  }
+  after = Snapshot();
+
+  std::string table;
+  std::string new_log;
+  std::string old_log;
+  for (const auto& [name, contents] : after) {
+    if (before.contains(name)) continue;
+    (fs::path(name).extension() == ".sst" ? table : new_log) = name;
+  }
+  for (const auto& [name, contents] : before) {
+    if (!after.contains(name)) old_log = name;
+  }
+  ASSERT_FALSE(table.empty());
+  ASSERT_FALSE(new_log.empty());
+  ASSERT_FALSE(old_log.empty());
+
+  struct Case {
+    const char* name;
+    std::map<std::string, std::string> files;
+    int count;  // The write that started the flush went to the new log.
+    bool listed;  // Whether the manifest lists the table.
+  };
+  std::vector<Case> cases = {
+      {"table written, not yet listed", before, count - 1, false},
+      {"new log made, not yet listed", before, count, false},
+      {"listed, old log not deleted", after, count, true},
+      {"finished", after, count, true},
+  };
+  cases[0].files[table] = after[table];
+  cases[1].files[table] = after[table];
+  cases[1].files[new_log] = after[new_log];
+  cases[2].files[old_log] = before[old_log];
+
+  for (const Case& test : cases) {
+    SCOPED_TRACE(test.name);
+    UseFiles(test.files);
+    // Once from the crash, then again after saving something on top of it.
+    for (int restart = 0; restart < 2; ++restart) {
+      const Status status = Reopen();
+      ASSERT_TRUE(status.ok()) << status.message();
+      ExpectKeys(test.count + restart);
+      if (restart == 0) {
+        ASSERT_TRUE(
+            engine_->Put(Key(test.count), std::to_string(test.count)).ok());
+      }
+    }
+    // Leftovers are gone: an unlisted table, and all but one log and manifest.
+    // The write after the crash may have started a flush of its own.
+    EXPECT_EQ(Files().contains(table), test.listed);
+    EXPECT_EQ(WithExtension(Files(), ".wal").size(), 1u);
+    EXPECT_EQ(WithExtension(Files(), ".manifest").size(), 1u);
+  }
+}
+
+TEST_F(FlushTest, RefusesTablesWithoutAManifest) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 100; ++i) ASSERT_TRUE(engine_->Put(Key(i), "x").ok());
+  engine_.reset();
+  for (const std::string& name : WithExtension(Files(), ".manifest")) {
+    fs::remove(folder_ / name);
+  }
+  const std::set<std::string> files = Files();
+  const Status status = Reopen();
+  EXPECT_FALSE(status.ok());
+  EXPECT_NE(status.message().find("no manifest"), std::string::npos)
+      << status.message();
+  EXPECT_EQ(Files(), files);
+}
+
+TEST_F(FlushTest, MissingTableFails) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 100; ++i) ASSERT_TRUE(engine_->Put(Key(i), "x").ok());
+  engine_.reset();
+  fs::remove(folder_ / *WithExtension(Files(), ".sst").begin());
+  EXPECT_FALSE(Reopen().ok());
+}
+
+TEST_F(FlushTest, DamagedTableIsAnErrorNotAMissingKey) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 100; ++i) ASSERT_TRUE(engine_->Put(Key(i), "x").ok());
+  engine_.reset();
+  // The first table starts with the smallest key's entry.
+  const fs::path table = folder_ / *WithExtension(Files(), ".sst").begin();
+  std::string contents = ReadAll(table);
+  contents[20] ^= 1;
+  WriteAll(table, contents);
+
+  ASSERT_TRUE(Reopen().ok());
+  std::optional<std::string> value;
+  EXPECT_FALSE(engine_->Get(Key(0), value).ok());
+  EXPECT_EQ(value, std::nullopt);
 }
 
 // Two threads save different keys while others read. Run under the thread
 // sanitizer in CI.
 TEST_F(EngineTest, WorksFromSeveralThreads) {
-  ASSERT_TRUE(Engine::Open(folder_, {SyncMode::kNever}, engine_).ok());
+  // Small, so that reads run alongside flushes.
+  ASSERT_TRUE(
+      Engine::Open(folder_, {SyncMode::kNever, kSmallSkipList}, engine_).ok());
   constexpr int kWrites = 2000;
   std::atomic<int> writers_left{2};
   std::atomic<int> failures{0};
@@ -280,7 +485,7 @@ TEST_F(EngineTest, WorksFromSeveralThreads) {
     threads.emplace_back([&, name] {
       int last = 0;
       while (writers_left > 0) {
-        const int now = std::stoi(engine_->Get(name).value_or("0"));
+        const int now = std::stoi(Get(*engine_, name).value_or("0"));
         if (now < last) ++failures;
         last = now;
       }
@@ -290,20 +495,22 @@ TEST_F(EngineTest, WorksFromSeveralThreads) {
   EXPECT_EQ(failures, 0);
 
   ASSERT_TRUE(Reopen().ok());
-  EXPECT_EQ(engine_->Get("x"), std::to_string(kWrites));
-  EXPECT_EQ(engine_->Get("y"), std::to_string(kWrites));
+  EXPECT_EQ(Get(*engine_, "x"), std::to_string(kWrites));
+  EXPECT_EQ(Get(*engine_, "y"), std::to_string(kWrites));
 }
 
 // Every batch sets both keys to the same number, "first" before "second". A
 // reader that sees a number in "first" must then find it in "second" too.
 TEST_F(EngineTest, ReadersNeverSeePartOfABatch) {
-  ASSERT_TRUE(Engine::Open(folder_, {SyncMode::kNever}, engine_).ok());
+  // Flushes every few dozen batches. Each batch is larger than kSmallSkipList.
+  ASSERT_TRUE(
+      Engine::Open(folder_, {SyncMode::kNever, 64 * 1024}, engine_).ok());
   std::atomic<bool> done{false};
   std::atomic<int> failures{0};
   std::thread reader([&] {
     while (!done) {
-      const int first = std::stoi(engine_->Get("first").value_or("0"));
-      const int second = std::stoi(engine_->Get("second").value_or("0"));
+      const int first = std::stoi(Get(*engine_, "first").value_or("0"));
+      const int second = std::stoi(Get(*engine_, "second").value_or("0"));
       if (second < first) ++failures;
     }
   });
