@@ -311,15 +311,18 @@ void Engine::FlushInBackground() {
   std::unique_lock lock(flush_mutex_);
   while (true) {
     flush_changed_.wait(lock, [this] {
-      return closing_ || (background_error_.ok() &&
-                          (flushing_ != nullptr || NeedsMerge()));
+      return closing_ ||
+             (background_error_.ok() &&
+              (flushing_ != nullptr || (!purging_ && NeedsMerge())));
     });
     if (!background_error_.ok()) return;
     Status status = Status::Ok();
     if (flushing_ != nullptr) {
       status = Flush(lock);
-    } else if (!closing_ && NeedsMerge()) {
+    } else if (!closing_ && !purging_ && NeedsMerge()) {
+      merging_ = true;
       status = Merge(lock);
+      merging_ = false;
     } else {
       return;
     }
@@ -594,6 +597,170 @@ void Engine::RemoveTables(const std::vector<TableRef>& tables) {
     fs::remove(NumberedFile(folder_, ref.info.number, kTableExtension),
                ignored);
   }
+}
+
+// Purging rewrites every file that could hold a removed key, in the same
+// safe order as a merge:
+//
+//   1. Level 0 and the skip list are merged into one new table, and each
+//      deeper table holding a removed key is rewritten without it. Level 0
+//      can't be rewritten table by table: its tables overlap, and a new
+//      number would make an old table look newer than the rest.
+//   2. A new, empty log takes over from the one holding the skip list.
+//   3. One manifest edit swaps the tables and the log, and then the manifest
+//      is rewritten from scratch, since its old edits name keys too.
+//   4. The old tables and logs are deleted.
+//
+// A crash before step 3 leaves the old files in use and the new ones
+// unlisted, so the next opening deletes the new ones. After it, the old ones
+// are unlisted and go instead.
+Status Engine::Purge(const std::function<bool(std::string_view key)>& remove,
+                     std::uint64_t& removed) {
+  removed = 0;
+  const std::lock_guard write_lock(write_mutex_);
+  std::unique_lock lock(flush_mutex_);
+  purging_ = true;
+  const auto finish = [&](Status status) {
+    if (!lock.owns_lock()) lock.lock();
+    purging_ = false;
+    flush_changed_.notify_all();
+    return status;
+  };
+  flush_changed_.wait(lock, [this] {
+    return (flushing_ == nullptr && !merging_) || !background_error_.ok();
+  });
+  if (!background_error_.ok()) {
+    return finish(Status::Error("an earlier flush failed: " +
+                                background_error_.message()));
+  }
+  // Nothing else changes the state now: writes wait for write_mutex_, and
+  // the flushing thread has nothing to flush and may not merge.
+  std::shared_ptr<const ReadState> state = state_;
+  lock.unlock();
+
+  const auto keep = [&](const Entry& entry) {
+    if (!remove(entry.key)) return true;
+    ++removed;
+    return false;
+  };
+  std::vector<TableRef> replaced;
+  std::vector<std::unique_ptr<EntryIterator>> level0;
+  level0.push_back(std::make_unique<SkipListSource>(*state->recent));
+  std::vector<TableRef> deeper;
+  for (const TableRef& ref : state->tables) {
+    if (ref.info.level == 0) {
+      level0.push_back(ref.table->NewIterator());
+      replaced.push_back(ref);
+      continue;
+    }
+    const std::unique_ptr<EntryIterator> it = ref.table->NewIterator();
+    for (it->SeekToFirst(); it->Valid(); it->Next()) {
+      if (remove(it->entry().key)) break;
+    }
+    if (!it->status().ok()) {
+      return finish(Status::Error("can't read table " +
+                                  std::to_string(ref.info.number) + ": " +
+                                  it->status().message()));
+    }
+    if (it->Valid()) deeper.push_back(ref);
+  }
+
+  std::vector<TableRef> added;
+  const std::unique_ptr<EntryIterator> merged =
+      NewMergingIterator(std::move(level0));
+  Status status = WriteTables(*merged, 0, 0, keep, added);
+  for (const TableRef& ref : deeper) {
+    if (!status.ok()) break;
+    const std::unique_ptr<EntryIterator> it = ref.table->NewIterator();
+    std::vector<TableRef> made;
+    status = WriteTables(*it, ref.info.level, 0, keep, made);
+    added.insert(added.end(), made.begin(), made.end());
+    replaced.push_back(ref);
+  }
+  if (!status.ok()) {
+    RemoveTables(added);
+    return finish(status);
+  }
+
+  lock.lock();
+  const std::uint64_t log_number = next_file_number_++;
+  const fs::path log_path = NumberedFile(folder_, log_number, kLogExtension);
+  std::unique_ptr<WritableFile> log_file;
+  if (const std::error_code error = CreateCompleteFile(log_path, "", log_file)) {
+    RemoveTables(added);
+    return finish(FileError("create", log_path, error));
+  }
+  ManifestEdit edit;
+  for (const TableRef& ref : replaced) edit.removed.push_back(ref.info.number);
+  for (const TableRef& ref : added) edit.added.push_back(ref.info);
+  edit.log_number = log_number;
+  edit.next_file_number = next_file_number_;
+  edit.last_sequence = last_sequence_.load();
+  if (status = manifest_->Save(edit); !status.ok()) {
+    RemoveTables(added);
+    log_file.reset();
+    std::error_code ignored;
+    fs::remove(log_path, ignored);
+    return finish(status);
+  }
+
+  // The new files are in use from here on.
+  auto next = std::make_shared<ReadState>();
+  active_ = std::make_shared<SkipList>();
+  skip_list_bytes_ = 0;
+  next->recent = active_;
+  for (const TableRef& ref : state->tables) {
+    if (std::none_of(replaced.begin(), replaced.end(),
+                     [&](const TableRef& old) {
+                       return old.info.number == ref.info.number;
+                     })) {
+      next->tables.push_back(ref);
+    }
+  }
+  next->tables.insert(next->tables.end(), added.begin(), added.end());
+  SortTables(next->tables);
+  Publish(std::move(next));
+  wal_ = std::make_unique<WalWriter>(std::move(log_file), options_.sync_mode);
+  log_number_ = log_number;
+
+  // Close the old tables, so deleting them takes their names at once.
+  state.reset();
+  for (TableRef& ref : replaced) ref.table.reset();
+  manifest_.reset();
+  if (status = Manifest::Open(folder_, manifest_); !status.ok()) {
+    background_error_ = status;
+    return finish(Status::Error("purged, but the old manifest remains: " +
+                                status.message()));
+  }
+
+  // Every other log, every unlisted table, and any unfinished file. Not
+  // being able to delete one is an error here: it may hold a removed key.
+  std::vector<std::uint64_t> logs;
+  std::vector<std::uint64_t> tables;
+  std::error_code error = FindNumberedFiles(folder_, kLogExtension, logs);
+  if (!error) error = FindNumberedFiles(folder_, kTableExtension, tables);
+  if (error) return finish(FileError("list", folder_, error));
+  std::vector<fs::path> leftovers;
+  for (const std::uint64_t number : logs) {
+    if (number != log_number_) {
+      leftovers.push_back(NumberedFile(folder_, number, kLogExtension));
+    }
+  }
+  for (const std::uint64_t number : tables) {
+    if (!manifest_->state().tables.contains(number)) {
+      leftovers.push_back(NumberedFile(folder_, number, kTableExtension));
+    }
+  }
+  for (const fs::directory_entry& file : fs::directory_iterator(folder_, error)) {
+    if (file.path().extension() == ".tmp") leftovers.push_back(file.path());
+  }
+  if (error) return finish(FileError("list", folder_, error));
+  for (const fs::path& path : leftovers) {
+    if (fs::remove(path, error); error) {
+      return finish(FileError("delete", path, error));
+    }
+  }
+  return finish(Status::Ok());
 }
 
 std::vector<LevelStats> Engine::Stats() const {

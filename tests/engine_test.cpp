@@ -486,6 +486,42 @@ TEST_F(FlushTest, DamagedTableIsAnErrorNotAMissingKey) {
   EXPECT_EQ(value, std::nullopt);
 }
 
+// Level 0 tables overlap, and newer ones win. Purging merges them into one,
+// so that still holds.
+TEST_F(FlushTest, PurgeKeepsNewerVersionsOnTop) {
+  ASSERT_TRUE(Reopen().ok());
+  for (int round = 0; round < 10; ++round) {
+    ASSERT_TRUE(engine_->Put("a", std::to_string(round)).ok());
+    ASSERT_TRUE(engine_->Put("secret/" + std::to_string(round), "x").ok());
+    // About 2 KB, so each round fills the skip list at least once.
+    for (int i = 0; i < 30; ++i) {
+      ASSERT_TRUE(engine_
+                      ->Put("f/" + std::to_string(round) + "/" + Key(i),
+                            std::string(40, 'v'))
+                      .ok());
+    }
+  }
+  ASSERT_TRUE(engine_->Put("secret/new", "only in the skip list").ok());
+  ASSERT_GE(engine_->Stats().at(0).tables, 10u);
+
+  std::uint64_t removed = 0;
+  ASSERT_TRUE(engine_
+                  ->Purge([](std::string_view key) {
+                    return key.starts_with("secret/");
+                  }, removed)
+                  .ok());
+  EXPECT_EQ(removed, 11u);
+  EXPECT_EQ(engine_->Stats().at(0).tables, 1u);
+  EXPECT_EQ(Get(*engine_, "a"), "9");
+  EXPECT_EQ(Get(*engine_, "secret/3"), std::nullopt);
+  EXPECT_EQ(Get(*engine_, "secret/new"), std::nullopt);
+  ASSERT_TRUE(engine_->Put("b", "after").ok());
+  ASSERT_TRUE(Reopen().ok());
+  EXPECT_EQ(Get(*engine_, "a"), "9");
+  EXPECT_EQ(Get(*engine_, "b"), "after");
+  EXPECT_EQ(Get(*engine_, "secret/new"), std::nullopt);
+}
+
 class MergeTest : public FlushTest {
  protected:
   MergeTest() {

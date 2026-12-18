@@ -61,6 +61,15 @@ target_link_libraries(lsm_tests PRIVATE lsm GTest::gtest_main)
 gtest_discover_tests(lsm_tests)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(lsm_tool tools/lsm.cpp)
+set_target_properties(lsm_tool PROPERTIES OUTPUT_NAME lsm)
+target_link_libraries(lsm_tool PRIVATE lsm)
+# Purging nothing still opens the database, and says there is no record.
+add_test(NAME lsm_purge_missing_record
+         COMMAND lsm_tool purge ${CMAKE_BINARY_DIR}/lsm_tool_test 00000001)
+set_tests_properties(lsm_purge_missing_record PROPERTIES
+                     PASS_REGULAR_EXPRESSION "no record 00000001")
+
 add_executable(crash_worker tests/crash_worker.cpp)
 target_link_libraries(crash_worker PRIVATE lsm)
 add_test(NAME CrashTest

@@ -204,6 +204,23 @@ Status History::Delete(std::string_view id) {
   return engine_.Write(batch);
 }
 
+Status History::Purge(std::string_view id) {
+  if (Status status = CheckId(id); !status.ok()) return status;
+  const std::lock_guard lock(mutex_);
+  const std::string record = RecordKey(id);
+  const std::string index_end = "/" + std::string(id);
+  std::uint64_t removed = 0;
+  Status status = engine_.Purge(
+      [&](std::string_view key) {
+        return key == record ||
+               (key.starts_with(kIndexPrefix) && key.ends_with(index_end));
+      },
+      removed);
+  if (!status.ok()) return status;
+  if (removed == 0) return Status::Error("no record " + std::string(id));
+  return Status::Ok();
+}
+
 Status History::Restore(std::string_view id, std::uint64_t sequence) {
   if (Status status = CheckId(id); !status.ok()) return status;
   const std::lock_guard lock(mutex_);

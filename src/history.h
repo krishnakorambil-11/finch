@@ -69,6 +69,11 @@ class History {
   // Hide a record from reads and searches. Its history stays, so it can be
   // restored.
   Status Delete(std::string_view id);
+  // Remove a record from every file for good: every version, and every
+  // index entry it ever had. Unlike Delete, it can't be restored. Meant for
+  // the user alone, with nothing else using the engine.
+  Status Purge(std::string_view id);
+
   // Make the version that was current as of `sequence` current again.
   Status Restore(std::string_view id, std::uint64_t sequence);
 

@@ -114,6 +114,14 @@ class Engine {
       const std::function<bool(std::string_view key, std::string_view value)>&
           visit) const;
 
+  // Remove every version of every key that `remove` accepts, deletes
+  // included, from every file: tables, logs, and the manifest. Unlike Delete,
+  // nothing is left to read or restore. `removed` is set to how many entries
+  // went. Writes wait while it runs, and it is meant to run with nothing else
+  // using the engine.
+  Status Purge(const std::function<bool(std::string_view key)>& remove,
+               std::uint64_t& removed);
+
   // The sequence number of the newest write.
   std::uint64_t LastSequence() const {
     return last_sequence_.load(std::memory_order_acquire);
@@ -198,6 +206,8 @@ class Engine {
   std::uint64_t flushing_sequence_ = 0;
   Status background_error_ = Status::Ok();
   bool closing_ = false;
+  bool merging_ = false;
+  bool purging_ = false;  // No merge starts while set.
   // Where each level's next merge starts: after this key.
   std::string merge_pointer_[kLevels];
   std::thread flusher_;

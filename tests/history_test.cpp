@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include "files.h"
+
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace lsm {
@@ -181,6 +184,73 @@ TEST_F(HistoryLayerTest, ADamagedIdCounterIsAnError) {
   ASSERT_TRUE(engine_->Put("meta/next_debug_id", "12x").ok());
   std::string id;
   EXPECT_FALSE(history_->Create({{"error", "x"}}, id).ok());
+}
+
+// Whether any file in the folder holds `text`.
+bool AnyFileHolds(const fs::path& folder, std::string_view text) {
+  for (const fs::directory_entry& file : fs::directory_iterator(folder)) {
+    if (!file.is_regular_file() || file.path().filename() == "LOCK") continue;
+    std::string contents;
+    EXPECT_FALSE(ReadFile(file.path(), contents)) << file.path();
+    if (contents.find(text) != std::string::npos) return true;
+  }
+  return false;
+}
+
+// The stage 5 check: once purged, a record's text is in none of the files.
+TEST_F(HistoryLayerTest, PurgeLeavesNoTraceInAnyFile) {
+  small_ = true;
+  Reopen();
+  // Its first version gets merged deep down, and its newest stays in the
+  // skip list and log. Each holds words only it has.
+  const std::string id =
+      Create({{"error", "leaked Hunter2Token in logs"}, {"repo", "api"}});
+  Ids others;
+  for (int i = 0; i < 200; ++i) {
+    others.push_back(Create({{"error", "bug" + std::to_string(i) + " common"}}));
+  }
+  ASSERT_TRUE(history_
+                  ->Update(id, {{"error", "rotated Hunter2Token"},
+                                {"fix", "Zebracorn99 vault"}})
+                  .ok());
+  for (const std::string_view text :
+       {"Hunter2Token", "hunter2token", "zebracorn99", "leaked"}) {
+    ASSERT_TRUE(AnyFileHolds(folder_, text)) << text << " was never saved";
+  }
+  EXPECT_GE(engine_->Stats().size(), 2u) << "never reached level 1";
+
+  ASSERT_TRUE(history_->Purge(id).ok());
+  const auto check = [&] {
+    for (const std::string_view text :
+         {"Hunter2Token", "hunter2token", "Zebracorn99", "zebracorn99",
+          "leaked", "rotated"}) {
+      EXPECT_FALSE(AnyFileHolds(folder_, text)) << text;
+    }
+    EXPECT_EQ(Read(id), std::nullopt);
+    std::vector<History::Version> versions;
+    ASSERT_TRUE(history_->Versions(id, versions).ok());
+    EXPECT_TRUE(versions.empty());
+    EXPECT_EQ(Search("hunter2token"), Ids{});
+    // Everything else is untouched.
+    EXPECT_EQ(Search("common", 1000).size(), 200u);
+    EXPECT_EQ(Search("bug57"), Ids{others[57]});
+  };
+  check();
+  // Writing goes on as before, and it all survives a restart.
+  const std::string later = Create({{"error", "after purge"}});
+  Reopen();
+  check();
+  EXPECT_EQ(Read(later), (Fields{{"error", "after purge"}}));
+  EXPECT_FALSE(history_->Purge(id).ok()) << "nothing left to purge";
+}
+
+TEST_F(HistoryLayerTest, PurgeOnlyTakesItsOwnRecord) {
+  const std::string one = Create({{"error", "shared word"}});
+  const std::string two = Create({{"error", "shared word"}});
+  ASSERT_TRUE(history_->Purge(one).ok());
+  EXPECT_EQ(Search("shared"), Ids{two});
+  EXPECT_FALSE(history_->Purge("00000099").ok());
+  EXPECT_FALSE(history_->Purge("../1").ok());
 }
 
 // Through flushes, merges into deeper levels, and restarts, every record and
