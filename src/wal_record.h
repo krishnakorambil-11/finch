@@ -32,4 +32,12 @@ enum class WalReadResult {
 [[nodiscard]] WalReadResult ReadWalRecord(std::string_view& log,
                                           std::string_view& payload);
 
+// Whether an undamaged record starts anywhere after the front of `log`. Used
+// when the front record is damaged: its length can't be trusted, so this tries
+// every position.
+//
+// A power cut can garble the last record, which was never reported as saved.
+// If a good record follows, the damaged one had been saved, and is lost.
+[[nodiscard]] bool HasLaterWalRecord(std::string_view log);
+
 }  // namespace lsm

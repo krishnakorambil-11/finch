@@ -1,8 +1,11 @@
 #include "files.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
+#include <cstdio>
 #include <fstream>
+#include <string>
 #include <utility>
 
 #ifdef _WIN32
@@ -269,6 +272,55 @@ std::error_code RenameFile(const std::filesystem::path& from,
   if (rename(from.c_str(), to.c_str()) != 0) return LastError();
   return SyncFolder(to.parent_path());
 #endif
+}
+
+std::error_code CreateCompleteFile(const std::filesystem::path& path,
+                                   std::string_view contents,
+                                   std::unique_ptr<WritableFile>& file) {
+  const std::filesystem::path unfinished = path.string() + ".tmp";
+  std::error_code error;
+  std::filesystem::remove(unfinished, error);
+  if (error) return error;
+  std::unique_ptr<WritableFile> created;
+  error = CreateWritableFile(unfinished, created);
+  if (!error) error = created->Append(contents);
+  if (!error) error = created->Sync();
+  if (!error) error = RenameFile(unfinished, path);
+  if (error) return error;
+  file = std::move(created);
+  return {};
+}
+
+std::filesystem::path NumberedFile(const std::filesystem::path& folder,
+                                   std::uint64_t number,
+                                   std::string_view extension) {
+  char name[32];
+  std::snprintf(name, sizeof(name), "%06llu",
+                static_cast<unsigned long long>(number));
+  return folder / (name + std::string(extension));
+}
+
+std::error_code FindNumberedFiles(const std::filesystem::path& folder,
+                                  std::string_view extension,
+                                  std::vector<std::uint64_t>& numbers) {
+  numbers.clear();
+  std::error_code error;
+  std::filesystem::directory_iterator it(folder, error);
+  for (; !error && it != std::filesystem::directory_iterator();
+       it.increment(error)) {
+    const std::filesystem::path& path = it->path();
+    if (path.extension() != extension) continue;
+    const std::string stem = path.stem().string();
+    std::uint64_t number = 0;
+    const char* const end = stem.data() + stem.size();
+    const auto [stopped, parse_error] = std::from_chars(stem.data(), end, number);
+    if (parse_error == std::errc{} && stopped == end && !stem.empty()) {
+      numbers.push_back(number);
+    }
+  }
+  if (error) return error;
+  std::sort(numbers.begin(), numbers.end());
+  return {};
 }
 
 std::error_code CreateFolder(const std::filesystem::path& path) {

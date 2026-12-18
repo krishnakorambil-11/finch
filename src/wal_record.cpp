@@ -51,4 +51,14 @@ WalReadResult ReadWalRecord(std::string_view& log, std::string_view& payload) {
   return WalReadResult::kRecord;
 }
 
+bool HasLaterWalRecord(std::string_view log) {
+  std::string_view payload;
+  while (!log.empty()) {
+    log.remove_prefix(1);
+    std::string_view rest = log;
+    if (ReadWalRecord(rest, payload) == WalReadResult::kRecord) return true;
+  }
+  return false;
+}
+
 }  // namespace lsm

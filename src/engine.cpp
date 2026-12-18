@@ -1,14 +1,13 @@
 #include "engine.h"
 
-#include <algorithm>
-#include <charconv>
-#include <cstdio>
+#include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
 
-#include "wal_record.h"
 #include "files.h"
+#include "wal_record.h"
 
 namespace lsm {
 namespace {
@@ -21,45 +20,10 @@ Status FileError(std::string_view action, const fs::path& path,
                        ": " + error.message());
 }
 
+constexpr std::string_view kLogExtension = ".wal";
+
 fs::path LogPath(const fs::path& folder, std::uint64_t number) {
-  char name[32];
-  std::snprintf(name, sizeof(name), "%06llu.wal",
-                static_cast<unsigned long long>(number));
-  return folder / name;
-}
-
-// The number of a log file such as 000012.wal, or nothing for other files.
-std::optional<std::uint64_t> LogNumber(const fs::path& path) {
-  if (path.extension() != ".wal") return std::nullopt;
-  const std::string stem = path.stem().string();
-  std::uint64_t number = 0;
-  const char* const end = stem.data() + stem.size();
-  const auto [stopped, error] = std::from_chars(stem.data(), end, number);
-  if (error != std::errc{} || stopped != end) return std::nullopt;
-  return number;
-}
-
-Status FindLogs(const fs::path& folder, std::vector<std::uint64_t>& numbers) {
-  std::error_code error;
-  fs::directory_iterator it(folder, error);
-  for (; !error && it != fs::directory_iterator(); it.increment(error)) {
-    if (const auto number = LogNumber(it->path())) numbers.push_back(*number);
-  }
-  if (error) return FileError("list", folder, error);
-  std::sort(numbers.begin(), numbers.end());
-  return Status::Ok();
-}
-
-// Whether an undamaged record starts anywhere after the front of `log`. The
-// damaged record's length can't be trusted, so this tries every position.
-bool HasLaterRecord(std::string_view log) {
-  std::string_view payload;
-  while (!log.empty()) {
-    log.remove_prefix(1);
-    std::string_view rest = log;
-    if (ReadWalRecord(rest, payload) == WalReadResult::kRecord) return true;
-  }
-  return false;
+  return NumberedFile(folder, number, kLogExtension);
 }
 
 }  // namespace
@@ -78,7 +42,8 @@ Status Engine::Open(const fs::path& folder, const Options& options,
   if (error) return FileError("lock", lock_path, error);
 
   std::vector<std::uint64_t> logs;
-  if (Status status = FindLogs(folder, logs); !status.ok()) return status;
+  error = FindNumberedFiles(folder, kLogExtension, logs);
+  if (error) return FileError("list", folder, error);
 
   std::string contents;
   std::size_t good_size = 0;
@@ -99,16 +64,9 @@ Status Engine::Open(const fs::path& folder, const Options& options,
   // restored is on disk before anything is built on top of it. The new log
   // only gets its real name once it is complete.
   const fs::path path = LogPath(folder, logs.empty() ? 1 : logs.back() + 1);
-  const fs::path unfinished = path.string() + ".tmp";
-  fs::remove(unfinished, error);
-  if (error) return FileError("remove", unfinished, error);
   std::unique_ptr<WritableFile> file;
-  error = CreateWritableFile(unfinished, file);
-  if (!error) {
-    error = file->Append(std::string_view(contents).substr(0, good_size));
-  }
-  if (!error) error = file->Sync();
-  if (!error) error = RenameFile(unfinished, path);
+  error = CreateCompleteFile(
+      path, std::string_view(contents).substr(0, good_size), file);
   if (error) return FileError("write", path, error);
 
   // Not being able to delete an old log is harmless: the newest one wins.
@@ -134,9 +92,7 @@ Status Engine::Replay(std::string_view log, std::size_t& good_size) {
       case WalReadResult::kCutOff:
         return Status::Ok();
       case WalReadResult::kDamaged:
-        // A power cut can garble the last write, which was never reported as
-        // saved. If a good record follows, this one had been saved.
-        if (!HasLaterRecord(log)) return Status::Ok();
+        if (!HasLaterWalRecord(log)) return Status::Ok();
         return Status::Error("bad record " + where +
                              ", with good records after it");
       case WalReadResult::kRecord:

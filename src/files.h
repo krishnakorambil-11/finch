@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace lsm {
 
@@ -55,6 +56,24 @@ class RandomAccessFile {
 // The file may be open. `to` must not exist.
 [[nodiscard]] std::error_code RenameFile(const std::filesystem::path& from,
                                          const std::filesystem::path& to);
+
+// Write `contents` to a new file that only appears under `path` once all of it
+// is on disk, so a crash never leaves a partial file there. A leftover from an
+// earlier attempt is replaced. `file` is left open for adding more.
+[[nodiscard]] std::error_code CreateCompleteFile(
+    const std::filesystem::path& path, std::string_view contents,
+    std::unique_ptr<WritableFile>& file);
+
+// The path of a numbered file such as 000012.wal.
+std::filesystem::path NumberedFile(const std::filesystem::path& folder,
+                                   std::uint64_t number,
+                                   std::string_view extension);
+
+// Replace `numbers` with those of the numbered files in `folder` that have
+// `extension` (such as ".wal"), smallest first.
+[[nodiscard]] std::error_code FindNumberedFiles(
+    const std::filesystem::path& folder, std::string_view extension,
+    std::vector<std::uint64_t>& numbers);
 
 // Create a folder that survives a power cut, unless it already exists. Its
 // parent must exist.
