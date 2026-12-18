@@ -9,6 +9,8 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "engine.h"
@@ -47,8 +49,29 @@ class ModelTest : public testing::TestWithParam<std::uint32_t> {
     ASSERT_TRUE(status.ok()) << status.message();
   }
 
+  // Scan must give exactly the model's keys with this prefix, in order.
+  void ExpectSameScan(const std::map<std::string, std::string>& model,
+                      const std::string& prefix) {
+    std::vector<std::pair<std::string, std::string>> scanned;
+    const Status status =
+        engine_->Scan(prefix, [&](std::string_view key, std::string_view value) {
+          scanned.emplace_back(key, value);
+          return true;
+        });
+    ASSERT_TRUE(status.ok()) << status.message();
+    std::vector<std::pair<std::string, std::string>> expected;
+    for (auto it = model.lower_bound(prefix);
+         it != model.end() && it->first.starts_with(prefix); ++it) {
+      expected.emplace_back(*it);
+    }
+    ASSERT_EQ(scanned, expected) << "prefix " << prefix;
+  }
+
   void ExpectSame(const std::map<std::string, std::string>& model,
                   int key_count) {
+    for (const std::string prefix : {"", "k", "k1", "k12", "k399", "k4", "z"}) {
+      ASSERT_NO_FATAL_FAILURE(ExpectSameScan(model, prefix));
+    }
     for (int i = 0; i < key_count; ++i) {
       const std::string key = "k" + std::to_string(i);
       std::optional<std::string> value;

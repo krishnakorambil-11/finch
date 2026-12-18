@@ -106,6 +106,14 @@ class Engine {
   // that is every version ever written; otherwise often just the newest.
   Status GetVersions(std::string_view key, std::vector<Version>& versions) const;
 
+  // Call `visit` with the current key and value of every key starting with
+  // `prefix`, in order, skipping deleted ones, until it returns false. Sees
+  // the database as it was at the start.
+  Status Scan(
+      std::string_view prefix,
+      const std::function<bool(std::string_view key, std::string_view value)>&
+          visit) const;
+
   // The sequence number of the newest write.
   std::uint64_t LastSequence() const {
     return last_sequence_.load(std::memory_order_acquire);

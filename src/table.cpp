@@ -45,6 +45,14 @@ class Table::Iterator final : public EntryIterator {
   explicit Iterator(const Table& table) : table_(table) {}
 
   void SeekToFirst() override { Load(0); }
+  void Seek(std::string_view key) override {
+    // The first block whose last key isn't before `key`.
+    const auto block = std::partition_point(
+        table_.blocks_.begin(), table_.blocks_.end(),
+        [&](const Block& candidate) { return candidate.last_key < key; });
+    Load(static_cast<std::size_t>(block - table_.blocks_.begin()));
+    while (Valid() && entry().key < key) Next();
+  }
   void Next() override {
     if (++position_ == entries_.size()) Load(block_ + 1);
   }

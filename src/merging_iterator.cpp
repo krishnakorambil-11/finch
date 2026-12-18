@@ -16,6 +16,10 @@ class MergingIterator final : public EntryIterator {
     for (const auto& source : sources_) source->SeekToFirst();
     PickCurrent();
   }
+  void Seek(std::string_view key) override {
+    for (const auto& source : sources_) source->Seek(key);
+    PickCurrent();
+  }
   void Next() override {
     current_->Next();
     PickCurrent();

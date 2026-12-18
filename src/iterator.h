@@ -2,6 +2,7 @@
 #pragma once
 
 #include <memory>
+#include <string_view>
 #include <vector>
 
 #include "entry.h"
@@ -16,6 +17,8 @@ class EntryIterator {
 
   // Move to the first entry.
   virtual void SeekToFirst() = 0;
+  // Move to the newest version of the first key at or after `key`.
+  virtual void Seek(std::string_view key) = 0;
   // Only while Valid().
   virtual void Next() = 0;
   virtual bool Valid() const = 0;

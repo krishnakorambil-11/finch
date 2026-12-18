@@ -153,6 +153,30 @@ TEST(Table, FindsEveryVersionOfAKey) {
   }
 }
 
+TEST(Table, SeeksToTheFirstKeyAtOrAfter) {
+  for (const std::size_t block_size : {1, 40, 4096}) {
+    SCOPED_TRACE(block_size);
+    const auto table = OpenOrFail(Build(kEntries, block_size));
+    const auto it = table->NewIterator();
+    it->Seek("b");
+    ASSERT_TRUE(it->Valid());
+    EXPECT_EQ(it->entry().key, "bug");
+    EXPECT_EQ(it->entry().sequence, 30u);
+    it->Seek("bug");
+    ASSERT_TRUE(it->Valid());
+    EXPECT_EQ(it->entry().sequence, 30u);
+    it->Seek("buh");
+    ASSERT_TRUE(it->Valid());
+    EXPECT_EQ(it->entry().key, std::string("z\x00\xff", 3));
+    it->Seek("zz");
+    EXPECT_FALSE(it->Valid());
+    EXPECT_TRUE(it->status().ok());
+    it->Seek("");
+    ASSERT_TRUE(it->Valid());
+    EXPECT_EQ(it->entry().key, "");
+  }
+}
+
 TEST(Table, AnEmptyTableFindsNothing) {
   const auto table = OpenOrFail(Build({}));
   std::optional<Entry> found;

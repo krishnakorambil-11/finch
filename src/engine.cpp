@@ -64,6 +64,7 @@ class SkipListSource final : public EntryIterator {
  public:
   explicit SkipListSource(const SkipList& list) : it_(list) {}
   void SeekToFirst() override { it_.SeekToFirst(); }
+  void Seek(std::string_view key) override { it_.Seek(key); }
   void Next() override { it_.Next(); }
   bool Valid() const override { return it_.Valid(); }
   const Entry& entry() const override { return it_.entry(); }
@@ -683,6 +684,50 @@ Status Engine::Get(std::string_view key, std::optional<std::string>& value,
   }
   if (found && found->type == EntryType::kValue) {
     value = std::move(found->value);
+  }
+  return Status::Ok();
+}
+
+Status Engine::Scan(
+    std::string_view prefix,
+    const std::function<bool(std::string_view, std::string_view)>& visit)
+    const {
+  std::uint64_t sequence = 0;
+  const std::shared_ptr<const ReadState> state = Snapshot(sequence);
+
+  std::vector<std::unique_ptr<EntryIterator>> sources;
+  for (const SkipList* list : {state->recent.get(), state->flushing.get()}) {
+    if (list != nullptr) sources.push_back(std::make_unique<SkipListSource>(*list));
+  }
+  for (const TableRef& ref : state->tables) {
+    // Skip tables that end before the prefix, or start after every key that
+    // has it.
+    if (ref.info.largest_key < prefix) continue;
+    if (ref.info.smallest_key > prefix &&
+        !std::string_view(ref.info.smallest_key).starts_with(prefix)) {
+      continue;
+    }
+    sources.push_back(ref.table->NewIterator());
+  }
+  const std::unique_ptr<EntryIterator> merged =
+      NewMergingIterator(std::move(sources));
+
+  bool has_previous = false;
+  std::string previous;
+  for (merged->Seek(prefix); merged->Valid(); merged->Next()) {
+    const Entry& entry = merged->entry();
+    if (!std::string_view(entry.key).starts_with(prefix)) break;
+    // Part of a batch that isn't finished yet.
+    if (entry.sequence > sequence) continue;
+    // Versions come newest first, so a repeated key is an older version.
+    if (has_previous && entry.key == previous) continue;
+    has_previous = true;
+    previous = entry.key;
+    if (entry.type == EntryType::kTombstone) continue;
+    if (!visit(entry.key, entry.value)) return Status::Ok();
+  }
+  if (Status status = merged->status(); !status.ok()) {
+    return Status::Error("can't read table: " + status.message());
   }
   return Status::Ok();
 }

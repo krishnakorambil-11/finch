@@ -21,6 +21,12 @@ class ListIterator final : public EntryIterator {
       : entries_(std::move(entries)), fail_after_(fail_after) {}
 
   void SeekToFirst() override { position_ = 0; }
+  void Seek(std::string_view key) override {
+    position_ = 0;
+    while (position_ < entries_.size() && entries_[position_].key < key) {
+      ++position_;
+    }
+  }
   void Next() override { ++position_; }
   bool Valid() const override {
     return position_ < entries_.size() && position_ < fail_after_;
@@ -96,6 +102,24 @@ TEST(MergingIterator, GivesEveryEntryInOrder) {
       EXPECT_EQ(merged[i].value, all[i].value);
     }
   }
+}
+
+TEST(MergingIterator, SeeksToTheFirstKeyAtOrAfter) {
+  std::vector<std::unique_ptr<EntryIterator>> sources;
+  sources.push_back(std::make_unique<ListIterator>(std::vector<Entry>{
+      {"b", 5, EntryType::kValue, ""}, {"d", 1, EntryType::kValue, ""}}));
+  sources.push_back(std::make_unique<ListIterator>(std::vector<Entry>{
+      {"b", 9, EntryType::kValue, ""}, {"c", 2, EntryType::kValue, ""}}));
+  const auto it = NewMergingIterator(std::move(sources));
+  it->Seek("b");
+  ASSERT_TRUE(it->Valid());
+  EXPECT_EQ(it->entry().sequence, 9u);  // Newest version first.
+  it->Seek("bb");
+  ASSERT_TRUE(it->Valid());
+  EXPECT_EQ(it->entry().key, "c");
+  it->Seek("e");
+  EXPECT_FALSE(it->Valid());
+  EXPECT_TRUE(it->status().ok());
 }
 
 // A source that stops with an error must not look like one that ran out.
