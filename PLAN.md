@@ -34,6 +34,7 @@ lsm import-git  ──┘                (Python MCP server + C++ engine)    (da
 - The engine is a C++ library loaded by the Python server through pybind11.
 - The container runs all the time, and its port is published only on 127.0.0.1.
 - Only one process may have the database open. A lock file enforces this.
+- Everything lives in this one repo: the engine in `src/`, the `lsm` command in `tools/`, and the MCP server in `server/`. The server builds against the engine's source, and changes that touch both land in one commit. The engine could move to its own repo if another program ever needs it.
 
 | We build | Library or standard tool |
 |---|---|
