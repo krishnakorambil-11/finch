@@ -1,0 +1,192 @@
+"""The finch MCP server: Claude's way into the debug history.
+
+One long-running process opens the database and serves every Claude session
+over HTTP, on 127.0.0.1 only:
+
+    python server/finch_server.py --data ./finch-data --port 8765
+
+Claude Code then connects to http://127.0.0.1:8765/mcp.
+
+Purge is not offered here. Only the user may purge, with the lsm command,
+while the server is stopped.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from typing import Any
+
+import finch_engine
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+# Fields holding lists. The engine stores strings, so these are kept as JSON
+# arrays; their words are still indexed, since the punctuation is skipped.
+LIST_FIELDS = ("attempts", "files", "commits")
+TEXT_FIELDS = ("error", "cause", "fix", "repo", "notes")
+
+INSTRUCTIONS = """\
+finch keeps a history of bugs you have debugged with the user.
+
+Search it when you hit an error: the same bug may have been solved before.
+Save a record once a bug is understood, and update it as you learn more.
+Every version of a record is kept, so updates and deletes can be undone.
+"""
+
+
+def to_fields(values: dict[str, Any]) -> dict[str, str]:
+    """A record as the engine stores it. Empty values are left out."""
+    fields = {}
+    for name in TEXT_FIELDS:
+        if values.get(name):
+            fields[name] = values[name]
+    for name in LIST_FIELDS:
+        if values.get(name):
+            fields[name] = json.dumps(values[name])
+    return fields
+
+
+def from_fields(fields: dict[str, str]) -> dict[str, Any]:
+    """A record as Claude sees it."""
+    record: dict[str, Any] = {}
+    for name, value in fields.items():
+        record[name] = json.loads(value) if name in LIST_FIELDS else value
+    return record
+
+
+def build_server(db: finch_engine.Database) -> MCPServer:
+    server = MCPServer("finch", instructions=INSTRUCTIONS, version="0.1.0")
+
+    def engine_call(call, *args):
+        # Errors the engine expects (no such record, nothing to search for)
+        # go back to Claude as a message it can act on.
+        try:
+            return call(*args)
+        except finch_engine.EngineError as error:
+            raise ToolError(str(error)) from error
+
+    def require(id: str) -> dict[str, str]:
+        fields = engine_call(db.read, id)
+        if fields is None:
+            raise ToolError(f"no debug record {id}")
+        return fields
+
+    @server.tool()
+    def save_debug(
+        error: str,
+        cause: str = "",
+        fix: str = "",
+        attempts: list[str] | None = None,
+        repo: str = "",
+        files: list[str] | None = None,
+        commits: list[str] | None = None,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        """Save a new debug record and return its id.
+
+        error: the error message or symptom, as seen.
+        cause: what was actually wrong.
+        fix: what fixed it.
+        attempts: things tried that did not work, in order.
+        repo, files, commits: where the bug and its fix live.
+        """
+        if not error.strip():
+            raise ToolError("error must not be empty")
+        values = dict(error=error, cause=cause, fix=fix, attempts=attempts,
+                      repo=repo, files=files, commits=commits, notes=notes)
+        return {"id": engine_call(db.create, to_fields(values))}
+
+    @server.tool()
+    def update_debug(
+        id: str,
+        error: str | None = None,
+        cause: str | None = None,
+        fix: str | None = None,
+        attempts: list[str] | None = None,
+        repo: str | None = None,
+        files: list[str] | None = None,
+        commits: list[str] | None = None,
+        notes: str | None = None,
+    ) -> dict[str, Any]:
+        """Change some fields of a record; the others stay as they are.
+
+        Give a field as empty to remove it. The old version is kept, so
+        read_debug_versions and restore_debug can bring it back.
+        """
+        record = from_fields(require(id))
+        changes = dict(error=error, cause=cause, fix=fix, attempts=attempts,
+                       repo=repo, files=files, commits=commits, notes=notes)
+        record.update({k: v for k, v in changes.items() if v is not None})
+        if not record.get("error"):
+            raise ToolError("error must not be empty")
+        engine_call(db.update, id, to_fields(record))
+        return {"id": id, **record}
+
+    @server.tool()
+    def read_debug(id: str) -> dict[str, Any]:
+        """The current version of a record."""
+        return {"id": id, **from_fields(require(id))}
+
+    @server.tool()
+    def search_debug(query: str, limit: int = 10) -> list[dict[str, Any]]:
+        """Records containing every word in query, newest first.
+
+        Words are matched whole and case is ignored; very common words are
+        skipped. Each result has the id, error and fix: read_debug has the rest.
+        """
+        if not 1 <= limit <= 100:
+            raise ToolError("limit must be from 1 to 100")
+        results = []
+        for id in engine_call(db.search, query, limit):
+            fields = engine_call(db.read, id)
+            if fields is None:  # Deleted while we searched.
+                continue
+            results.append({"id": id, "error": fields.get("error", ""),
+                            "fix": fields.get("fix", "")})
+        return results
+
+    @server.tool()
+    def read_debug_versions(id: str) -> list[dict[str, Any]]:
+        """Every version of a record, newest first, deletes included.
+
+        Pass a version's sequence to restore_debug to make it current again.
+        """
+        versions = engine_call(db.versions, id)
+        if not versions:
+            raise ToolError(f"no debug record {id}")
+        return [{"sequence": v.sequence, "deleted": v.deleted,
+                 "record": from_fields(v.fields)} for v in versions]
+
+    @server.tool()
+    def delete_debug(id: str) -> dict[str, Any]:
+        """Hide a record from reads and searches. restore_debug undoes it."""
+        require(id)
+        engine_call(db.delete, id)
+        return {"id": id, "deleted": True}
+
+    @server.tool()
+    def restore_debug(id: str, sequence: int) -> dict[str, Any]:
+        """Make the version current as of sequence current again."""
+        engine_call(db.restore, id, sequence)
+        return {"id": id, **from_fields(require(id))}
+
+    return server
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--data", default=os.environ.get("FINCH_DATA", "finch-data"),
+                        help="the database folder (default: $FINCH_DATA or ./finch-data)")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="the address to listen on (default: 127.0.0.1, this computer only)")
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+
+    with finch_engine.Database(args.data) as db:
+        build_server(db).run("streamable-http", host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

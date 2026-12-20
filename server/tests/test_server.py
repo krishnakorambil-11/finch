@@ -1,0 +1,201 @@
+"""The MCP server, called the way Claude calls it."""
+
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import anyio
+import pytest
+from mcp import Client
+
+import finch_engine
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import finch_server  # noqa: E402
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+def db(tmp_path):
+    with finch_engine.Database(tmp_path / "db", sync_every_write=False) as db:
+        yield db
+
+
+@pytest.fixture
+async def claude(db):
+    async with Client(finch_server.build_server(db)) as client:
+        yield client
+
+
+async def call(client, tool, **arguments):
+    result = await client.call_tool(tool, arguments)
+    assert not result.is_error, result.content[0].text
+    content = result.structured_content
+    return content["result"] if list(content) == ["result"] else content
+
+
+async def call_error(client, tool, **arguments):
+    result = await client.call_tool(tool, arguments)
+    assert result.is_error
+    return result.content[0].text
+
+
+async def test_offers_the_debug_tools_and_no_purge(claude):
+    names = {tool.name for tool in (await claude.list_tools()).tools}
+    assert names == {"save_debug", "update_debug", "read_debug", "search_debug",
+                     "read_debug_versions", "delete_debug", "restore_debug"}
+
+
+async def test_saves_and_reads_a_record(claude):
+    saved = await call(claude, "save_debug", error="ModuleNotFoundError: finch_engine",
+                       cause="the build folder was not on sys.path",
+                       fix="set FINCH_ENGINE_PATH",
+                       attempts=["reinstalled pybind11", "rebuilt the module"],
+                       files=["server/tests/conftest.py"])
+    record = await call(claude, "read_debug", id=saved["id"])
+    assert record == {"id": saved["id"],
+                      "error": "ModuleNotFoundError: finch_engine",
+                      "cause": "the build folder was not on sys.path",
+                      "fix": "set FINCH_ENGINE_PATH",
+                      "attempts": ["reinstalled pybind11", "rebuilt the module"],
+                      "files": ["server/tests/conftest.py"]}
+
+
+async def test_update_changes_only_the_fields_given(claude):
+    id = (await call(claude, "save_debug", error="flush hangs", cause="unknown",
+                     repo="finch"))["id"]
+    await call(claude, "update_debug", id=id, cause="deadlock on the merge lock",
+               repo="", attempts=["added logging"])
+    assert await call(claude, "read_debug", id=id) == {
+        "id": id, "error": "flush hangs", "cause": "deadlock on the merge lock",
+        "attempts": ["added logging"]}
+
+    versions = await call(claude, "read_debug_versions", id=id)
+    assert [v["record"]["cause"] for v in versions] == ["deadlock on the merge lock", "unknown"]
+    assert versions[0]["sequence"] > versions[1]["sequence"]
+
+
+async def test_searches_every_field_newest_first(claude):
+    first = (await call(claude, "save_debug", error="timeout talking to postgres"))["id"]
+    second = (await call(claude, "save_debug", error="connection refused",
+                         attempts=["restarted postgres"]))["id"]
+    await call(claude, "save_debug", error="timeout in the test runner")
+
+    found = await call(claude, "search_debug", query="Postgres")
+    assert [r["id"] for r in found] == [second, first]
+    assert found[0] == {"id": second, "error": "connection refused", "fix": ""}
+
+    assert [r["id"] for r in await call(claude, "search_debug", query="postgres timeout")] == [first]
+    assert len(await call(claude, "search_debug", query="postgres", limit=1)) == 1
+
+
+async def test_delete_and_restore(claude):
+    id = (await call(claude, "save_debug", error="disk full", fix="cleared the cache"))["id"]
+    await call(claude, "delete_debug", id=id)
+    assert await call(claude, "search_debug", query="disk") == []
+    assert "no debug record" in await call_error(claude, "read_debug", id=id)
+
+    versions = await call(claude, "read_debug_versions", id=id)
+    assert [v["deleted"] for v in versions] == [True, False]
+    restored = await call(claude, "restore_debug", id=id, sequence=versions[1]["sequence"])
+    assert restored == {"id": id, "error": "disk full", "fix": "cleared the cache"}
+    assert [r["id"] for r in await call(claude, "search_debug", query="disk")] == [id]
+
+
+async def test_mistakes_come_back_as_messages(claude):
+    assert "no debug record 00000009" in await call_error(claude, "read_debug", id="00000009")
+    assert "not a record id" in await call_error(claude, "update_debug", id="x", fix="y")
+    assert "no debug record" in await call_error(claude, "delete_debug", id="00000009")
+    assert "no debug record" in await call_error(claude, "read_debug_versions", id="00000009")
+    assert "error must not be empty" in await call_error(claude, "save_debug", error="  ")
+    id = (await call(claude, "save_debug", error="x happened"))["id"]
+    assert "error must not be empty" in await call_error(claude, "update_debug", id=id, error="")
+    assert "limit" in await call_error(claude, "search_debug", query="x", limit=0)
+    assert "nothing to search for" in await call_error(claude, "search_debug", query="the")
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class RunningServer:
+    """The server, started as Claude Code would find it: its own process."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        port = free_port()
+        self.url = f"http://127.0.0.1:{port}/mcp"
+        self.log = folder.parent / "server.log"
+        env = dict(os.environ, PYTHONPATH=os.environ["FINCH_ENGINE_PATH"])
+        with open(self.log, "wb") as log:
+            self.process = subprocess.Popen(
+                [sys.executable, finch_server.__file__, "--data", str(folder), "--port", str(port)],
+                env=env, stdout=log, stderr=subprocess.STDOUT)
+        deadline = time.monotonic() + 30
+        while True:
+            assert self.process.poll() is None, self.log.read_text()
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+                return
+            except OSError:
+                assert time.monotonic() < deadline, "the server did not start"
+                time.sleep(0.1)
+
+    def kill(self):
+        self.process.kill()
+        self.process.wait()
+
+    def open_after_kill(self):
+        # On Windows a venv's python.exe is a launcher that runs the real
+        # interpreter as a child. That child dies with the launcher, but a
+        # moment later, and the database stays locked until it has.
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                return finch_engine.Database(self.folder)
+            except finch_engine.EngineError as error:
+                if "already open" not in str(error) or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.1)
+
+
+@pytest.fixture
+def http_server(tmp_path):
+    server = RunningServer(tmp_path / "db")
+    try:
+        yield server
+    finally:
+        server.kill()
+
+
+async def test_two_sessions_share_one_server(http_server):
+    url = http_server.url
+    async with Client(url) as one, Client(url) as two:
+        ids = []
+
+        async def save(client, n):
+            ids.append((await call(client, "save_debug", error=f"crash number{n}"))["id"])
+
+        async with anyio.create_task_group() as group:
+            for n in range(10):
+                group.start_soon(save, one if n % 2 else two, n)
+        assert len(set(ids)) == 10
+
+        found = await call(two, "search_debug", query="crash", limit=100)
+        assert sorted(r["id"] for r in found) == sorted(ids)
+
+    # A record saved through the server is on disk, even after it is killed.
+    http_server.kill()
+    with http_server.open_after_kill() as db:
+        assert len(db.search("crash", 100)) == 10
