@@ -151,7 +151,7 @@ Status Engine::Open(const fs::path& folder, const Options& options,
     if (number < saved.log_number) continue;
     const fs::path path = NumberedFile(folder, number, kLogExtension);
     std::string contents;
-    if (const std::error_code error = ReadFile(path, contents)) {
+    if ((error = ReadFile(path, contents))) {
       return FileError("read", path, error);
     }
     if (Status status = opened->Replay(contents, kept); !status.ok()) {

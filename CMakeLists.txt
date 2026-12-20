@@ -5,6 +5,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(LSM_PYTHON "Build the Python module the MCP server uses" OFF)
+if(LSM_PYTHON)
+  # The module is a shared library, so everything linked into it must be too.
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 set(LSM_SANITIZE "" CACHE STRING
     "Sanitizers to build with: \"address,undefined\" or \"thread\"")
 
@@ -34,7 +40,12 @@ FetchContent_MakeAvailable(crc32c)
 unset(CMAKE_POLICY_VERSION_MINIMUM)
 
 # Set after the libraries so our warning rules apply only to our own code.
-add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+if(MSVC)
+  # /utf-8: sources are UTF-8. /EHsc: standard C++ exceptions.
+  add_compile_options(/W4 /WX /permissive- /utf-8 /EHsc)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+endif()
 if(LSM_SANITIZE)
   add_compile_options(-fsanitize=${LSM_SANITIZE} -fno-sanitize-recover=all
                       -fno-omit-frame-pointer)
@@ -61,6 +72,25 @@ target_link_libraries(lsm_tests PRIVATE lsm GTest::gtest_main)
 gtest_discover_tests(lsm_tests)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+if(LSM_PYTHON)
+  find_package(Python 3.11 REQUIRED COMPONENTS Interpreter Development.Module)
+  FetchContent_Declare(
+    pybind11
+    GIT_REPOSITORY https://github.com/pybind/pybind11.git
+    GIT_TAG v3.1.0
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(pybind11)
+  pybind11_add_module(finch_engine server/engine_module.cpp)
+  target_link_libraries(finch_engine PRIVATE lsm)
+  set_target_properties(finch_engine PROPERTIES
+                        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/python)
+  add_test(NAME python_tests
+           COMMAND Python::Interpreter -m pytest -q -p no:cacheprovider
+                   ${CMAKE_SOURCE_DIR}/server/tests)
+  set_tests_properties(python_tests PROPERTIES
+                       ENVIRONMENT "FINCH_ENGINE_PATH=${CMAKE_BINARY_DIR}/python")
+endif()
+
 add_executable(lsm_tool tools/lsm.cpp)
 set_target_properties(lsm_tool PROPERTIES OUTPUT_NAME lsm)
 target_link_libraries(lsm_tool PRIVATE lsm)
