@@ -172,7 +172,77 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         engine_call(db.restore, id, sequence)
         return {"id": id, **from_fields(require(id))}
 
+    @server.tool()
+    def engine_stats() -> dict[str, Any]:
+        """How the storage engine's files are laid out right now.
+
+        New writes go to an in-memory skip list, which is saved as a table at
+        level 0 when it fills up. Tables are merged down into deeper levels,
+        each about ten times the size of the one above.
+        """
+        levels = engine_call(db.stats)
+        return {
+            "last_sequence": engine_call(db.last_sequence),
+            "tables": sum(level.tables for level in levels),
+            "bytes": sum(level.bytes for level in levels),
+            "levels": [{"level": n, "tables": level.tables, "bytes": level.bytes}
+                       for n, level in enumerate(levels)],
+        }
+
+    @server.tool()
+    def explain_read(id: str) -> dict[str, Any]:
+        """Read a debug record's key and say how the engine found it.
+
+        Lists each place the read looked, newest first: the skip list, then
+        tables. A table is skipped when the key is outside its range, or when
+        its bloom filter says the key isn't there. "not here" for a table
+        means its filter guessed wrong: a false positive.
+        """
+        key = f"debug/{id}"
+        explanation = engine_call(db.explain, key)
+        steps = []
+        for step in explanation.steps:
+            where = step.source
+            if step.source == "table":
+                where = f"table {step.table} (level {step.level})"
+            steps.append({"where": where, "result": step.result})
+        found = explanation.found
+        return {
+            "key": key,
+            "as_of_sequence": explanation.sequence,
+            "found": None if found is None else
+                     {"sequence": found.sequence, "deleted": found.deleted},
+            "steps": steps,
+            "tables_unread": explanation.tables_unread,
+            "summary": summarize(steps, found, explanation.tables_unread),
+        }
+
     return server
+
+
+def summarize(steps: list[dict[str, str]], found, tables_unread: int) -> str:
+    """One sentence on what a read did."""
+    tables = [s for s in steps if s["where"].startswith("table")]
+    counts = {result: sum(s["result"] == result for s in tables)
+              for result in ("outside range", "filter said no", "not here")}
+    parts = [f"looked in {len(steps)} place{'s' if len(steps) != 1 else ''}"]
+    if counts["outside range"]:
+        parts.append(f"skipped {counts['outside range']} table(s) by key range")
+    if counts["filter said no"]:
+        parts.append(f"skipped {counts['filter said no']} by bloom filter")
+    if counts["not here"]:
+        parts.append(f"read {counts['not here']} table(s) for nothing (bloom filter false positives)")
+    if found is None:
+        parts.append("never found the key")
+    else:
+        where = steps[-1]["where"]
+        if not where.startswith("table"):
+            where = "the " + where
+        parts.append(f"found {'a delete' if found.deleted else 'it'} in {where}")
+    if tables_unread:
+        parts.append(f"never had to open {tables_unread} older table(s)")
+    sentence = ", ".join(parts)
+    return sentence[0].upper() + sentence[1:] + "."
 
 
 def main() -> None:

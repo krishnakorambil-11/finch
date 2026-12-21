@@ -287,6 +287,10 @@ Status Table::ReadBlock(const Block& block, std::string& data,
   return Status::Ok();
 }
 
+bool Table::MayHave(std::string_view key) const {
+  return BloomMayContain(filter_, key);
+}
+
 bool Table::MayHavePrefix(std::string_view prefix) const {
   return BloomMayContain(filter_, prefix);
 }

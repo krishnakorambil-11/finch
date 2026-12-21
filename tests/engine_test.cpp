@@ -370,6 +370,81 @@ TEST_F(FlushTest, FullSkipListIsSavedToATable) {
   }
 }
 
+TEST_F(FlushTest, ExplainsWhereAReadLooked) {
+  using Result = Engine::ReadStep::Result;
+  using Source = Engine::ReadStep::Source;
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 300; ++i) {
+    ASSERT_TRUE(engine_->Put(Key(i), "old").ok());
+  }
+  // Newer tables that span every key, but hold only some of them.
+  for (int i = 0; i < 300; i += 10) {
+    ASSERT_TRUE(engine_->Put(Key(i), "new").ok());
+  }
+  ASSERT_TRUE(engine_->Delete(Key(20)).ok());
+  // The newest writes are in the skip list again, from the log.
+  ASSERT_TRUE(Reopen().ok());
+  const std::size_t tables = engine_->Stats().at(0).tables;
+  ASSERT_GT(tables, 5u);
+
+  std::map<Result, int> results;
+  int found_in_skip_list = 0;
+  for (int i = 0; i <= 300; ++i) {
+    SCOPED_TRACE(Key(i));
+    Engine::ReadExplanation explanation;
+    ASSERT_TRUE(engine_->Explain(Key(i), explanation).ok());
+    EXPECT_EQ(explanation.sequence, engine_->LastSequence());
+
+    // It reads what Get reads.
+    const std::optional<std::string> value = Get(*engine_, Key(i));
+    ASSERT_EQ(explanation.found.has_value(), i < 300);
+    if (explanation.found) {
+      EXPECT_EQ(explanation.found->deleted, !value.has_value());
+      if (value) {
+        EXPECT_EQ(explanation.found->value, *value);
+      }
+    }
+    EXPECT_EQ(explanation.found && explanation.found->deleted, i == 20);
+
+    // The skip list first, then tables newest first, stopping once found.
+    const std::vector<Engine::ReadStep>& steps = explanation.steps;
+    ASSERT_FALSE(steps.empty());
+    EXPECT_EQ(steps[0].source, Source::kSkipList);
+    if (steps[0].result == Result::kFound) {
+      ++found_in_skip_list;
+      EXPECT_EQ(steps.size(), 1u);
+    } else {
+      EXPECT_EQ(steps[0].result, Result::kNotHere);
+    }
+    for (std::size_t s = 1; s < steps.size(); ++s) {
+      EXPECT_EQ(steps[s].source, Source::kTable);
+      EXPECT_EQ(steps[s].level, 0u);
+      if (s > 1) {
+        EXPECT_LT(steps[s].table, steps[s - 1].table);
+      }
+      EXPECT_EQ(steps[s].result == Result::kFound, explanation.found &&
+                                                       s + 1 == steps.size());
+      ++results[steps[s].result];
+    }
+    EXPECT_EQ(steps.size() - 1 + explanation.tables_unread, tables);
+  }
+  // Each way of skipping a table happened, and most keys were in tables.
+  EXPECT_GT(results[Result::kOutsideRange], 0);
+  EXPECT_GT(results[Result::kFilterSaidNo], 0);
+  EXPECT_GT(results[Result::kFound], 200);
+  EXPECT_GT(found_in_skip_list, 0);
+
+  // A key still in the skip list is found there, before any table.
+  ASSERT_TRUE(engine_->Put(Key(5), "newest").ok());
+  Engine::ReadExplanation explanation;
+  ASSERT_TRUE(engine_->Explain(Key(5), explanation).ok());
+  ASSERT_EQ(explanation.steps.size(), 1u);
+  EXPECT_EQ(explanation.steps[0].result, Result::kFound);
+  EXPECT_EQ(explanation.found->value, "newest");
+  EXPECT_EQ(explanation.found->sequence, engine_->LastSequence());
+  EXPECT_EQ(explanation.tables_unread, tables);
+}
+
 // Finds the write that starts a flush, and keeps the files from just before
 // it and from once the flush is finished. Mixing the two gives each state a
 // crash part way through the flush could leave.

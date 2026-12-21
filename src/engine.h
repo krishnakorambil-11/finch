@@ -106,6 +106,32 @@ class Engine {
   // that is every version ever written; otherwise often just the newest.
   Status GetVersions(std::string_view key, std::vector<Version>& versions) const;
 
+  // One place a read looked for its key.
+  struct ReadStep {
+    enum class Source { kSkipList, kFlushingSkipList, kTable };
+    enum class Result {
+      kFound,         // The key's newest version was here.
+      kNotHere,       // Searched, and the key wasn't there. For a table, its
+                      // bloom filter said it might be: a false positive.
+      kOutsideRange,  // A table skipped: the key is before its smallest key
+                      // or after its largest.
+      kFilterSaidNo,  // A table skipped: its bloom filter ruled the key out.
+    };
+    Source source;
+    Result result;
+    std::uint64_t table = 0;  // For a table: its file number and level.
+    std::uint32_t level = 0;
+  };
+  struct ReadExplanation {
+    std::uint64_t sequence = 0;     // The read saw writes up to this one.
+    std::optional<Version> found;   // The version read, if any.
+    std::vector<ReadStep> steps;    // In the order they were taken.
+    std::size_t tables_unread = 0;  // Tables left once the key was found.
+  };
+  // Read `key` as Get does, and say where it looked and why it skipped what
+  // it skipped.
+  Status Explain(std::string_view key, ReadExplanation& explanation) const;
+
   // Call `visit` with the current key and value of every key starting with
   // `prefix`, in order, skipping deleted ones, until it returns false. Sees
   // the database as it was at the start.
@@ -137,8 +163,14 @@ class Engine {
 
  private:
   struct ReadState;
-  // The read state, then the sequence number. See Get for why that order.
+  // The read state, then the sequence number. The definition says why.
   std::shared_ptr<const ReadState> Snapshot(std::uint64_t& sequence) const;
+  // The newest version of `key` at or before `as_of`, which may be a
+  // tombstone. Get and Explain share it, so an explanation is of the real
+  // read. `explanation`, if given, gets the steps and the sequence.
+  Status Find(std::string_view key, std::uint64_t as_of,
+              std::optional<Entry>& found,
+              ReadExplanation* explanation) const;
 
   // Everything a read looks at. Replaced as a whole when it changes, so a
   // reader that holds one is never affected.

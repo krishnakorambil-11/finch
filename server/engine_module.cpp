@@ -111,6 +111,13 @@ class Database {
     return Engine().LastSequence();
   }
 
+  lsm::Engine::ReadExplanation Explain(const std::string& key) {
+    const std::shared_lock lock(mutex_);
+    lsm::Engine::ReadExplanation explanation;
+    Check(Engine().Explain(key, explanation));
+    return explanation;
+  }
+
  private:
   lsm::Engine& Engine() {
     if (!engine_) throw EngineError("the database is closed");
@@ -142,6 +149,52 @@ PYBIND11_MODULE(finch_engine, m) {
       .def_readonly("tables", &lsm::LevelStats::tables)
       .def_readonly("bytes", &lsm::LevelStats::bytes);
 
+  // What a read looked at. Sources and results are plain words, for the
+  // server to pass on.
+  using Step = lsm::Engine::ReadStep;
+  py::class_<Step>(m, "ReadStep")
+      .def_property_readonly("source",
+                             [](const Step& step) {
+                               switch (step.source) {
+                                 case Step::Source::kSkipList:
+                                   return "skip list";
+                                 case Step::Source::kFlushingSkipList:
+                                   return "skip list being flushed";
+                                 case Step::Source::kTable:
+                                   return "table";
+                               }
+                               return "unknown";
+                             })
+      .def_property_readonly("result",
+                             [](const Step& step) {
+                               switch (step.result) {
+                                 case Step::Result::kFound:
+                                   return "found";
+                                 case Step::Result::kNotHere:
+                                   return "not here";
+                                 case Step::Result::kOutsideRange:
+                                   return "outside range";
+                                 case Step::Result::kFilterSaidNo:
+                                   return "filter said no";
+                               }
+                               return "unknown";
+                             })
+      .def_readonly("table", &Step::table)
+      .def_readonly("level", &Step::level);
+
+  // The version a read found. Its value is left out: the server reads
+  // records through the history.
+  py::class_<lsm::Engine::Version>(m, "FoundVersion")
+      .def_readonly("sequence", &lsm::Engine::Version::sequence)
+      .def_readonly("deleted", &lsm::Engine::Version::deleted);
+
+  using Explanation = lsm::Engine::ReadExplanation;
+  py::class_<Explanation>(m, "ReadExplanation")
+      .def_readonly("sequence", &Explanation::sequence)
+      .def_readonly("found", &Explanation::found)
+      .def_readonly("steps", &Explanation::steps)
+      .def_readonly("tables_unread", &Explanation::tables_unread);
+
   using Release = py::call_guard<py::gil_scoped_release>;
   py::class_<Database>(m, "Database")
       .def(py::init<const std::filesystem::path&, bool>(), py::arg("folder"),
@@ -165,5 +218,6 @@ PYBIND11_MODULE(finch_engine, m) {
       .def("search", &Database::Search, py::arg("query"),
            py::arg("limit") = 20, Release())
       .def("stats", &Database::Stats, Release())
-      .def("last_sequence", &Database::LastSequence, Release());
+      .def("last_sequence", &Database::LastSequence, Release())
+      .def("explain", &Database::Explain, py::arg("key"), Release());
 }

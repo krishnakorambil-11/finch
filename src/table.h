@@ -88,6 +88,10 @@ class Table {
   Status Find(std::string_view key, std::uint64_t max_sequence,
               std::optional<Entry>& result) const;
 
+  // False if `key` is not in the table. True means it probably is. Find
+  // checks this itself; it is here to explain reads.
+  bool MayHave(std::string_view key) const;
+
   // False if no key starts with `prefix`, which must end in '/'. True means
   // one probably does.
   bool MayHavePrefix(std::string_view prefix) const;

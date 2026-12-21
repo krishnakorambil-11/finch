@@ -49,10 +49,11 @@ async def call_error(client, tool, **arguments):
     return result.content[0].text
 
 
-async def test_offers_the_debug_tools_and_no_purge(claude):
+async def test_offers_its_tools_and_no_purge(claude):
     names = {tool.name for tool in (await claude.list_tools()).tools}
     assert names == {"save_debug", "update_debug", "read_debug", "search_debug",
-                     "read_debug_versions", "delete_debug", "restore_debug"}
+                     "read_debug_versions", "delete_debug", "restore_debug",
+                     "engine_stats", "explain_read"}
 
 
 async def test_saves_and_reads_a_record(claude):
@@ -199,3 +200,56 @@ async def test_two_sessions_share_one_server(http_server):
     http_server.kill()
     with http_server.open_after_kill() as db:
         assert len(db.search("crash", 100)) == 10
+
+
+async def test_engine_stats(claude):
+    stats = await call(claude, "engine_stats")
+    assert stats == {"last_sequence": 0, "tables": 0, "bytes": 0, "levels": []}
+    await call(claude, "save_debug", error="first bug")
+    assert (await call(claude, "engine_stats"))["last_sequence"] > 0
+
+
+async def test_explains_a_read_from_the_skip_list(claude):
+    id = (await call(claude, "save_debug", error="fresh bug"))["id"]
+    explained = await call(claude, "explain_read", id=id)
+    assert explained["key"] == f"debug/{id}"
+    assert explained["steps"] == [{"where": "skip list", "result": "found"}]
+    assert explained["found"]["deleted"] is False
+    assert explained["summary"] == "Looked in 1 place, found it in the skip list."
+
+    await call(claude, "delete_debug", id=id)
+    explained = await call(claude, "explain_read", id=id)
+    assert explained["found"]["deleted"] is True
+    assert "found a delete" in explained["summary"]
+
+    explained = await call(claude, "explain_read", id="00000099")
+    assert explained["found"] is None
+    assert "never found the key" in explained["summary"]
+
+
+async def test_explains_a_read_from_the_tables(tmp_path):
+    # About 5 MB of records: more than one skip list holds, so the oldest
+    # are saved to tables.
+    folder = tmp_path / "db"
+    padding = "x" * 4000  # Longer than any indexed word.
+    with finch_engine.Database(folder, sync_every_write=False) as db:
+        ids = [db.create({"error": f"bug number{n}", "notes": padding})
+               for n in range(1300)]
+    with finch_engine.Database(folder, sync_every_write=False) as db:
+        async with Client(finch_server.build_server(db)) as claude:
+            stats = await call(claude, "engine_stats")
+            assert stats["tables"] >= 1
+            assert stats["levels"][0]["tables"] == stats["tables"]
+
+            explained = await call(claude, "explain_read", id=ids[0])
+            steps = explained["steps"]
+            assert steps[0] == {"where": "skip list", "result": "not here"}
+            assert steps[-1]["result"] == "found"
+            assert steps[-1]["where"].startswith("table ")
+            assert all(s["result"] in ("outside range", "filter said no", "not here")
+                       for s in steps[1:-1])
+            assert len(steps) - 1 + explained["tables_unread"] == stats["tables"]
+            assert explained["found"]["deleted"] is False
+            # The record really is the one read.
+            assert (await call(claude, "read_debug", id=ids[0]))["error"] == "bug number0"
+            assert f"found it in {steps[-1]['where']}" in explained["summary"]

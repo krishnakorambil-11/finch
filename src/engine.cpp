@@ -830,27 +830,76 @@ std::shared_ptr<const Engine::ReadState> Engine::Snapshot(
 Status Engine::Get(std::string_view key, std::optional<std::string>& value,
                    std::uint64_t as_of) const {
   value.reset();
+  std::optional<Entry> found;
+  if (Status status = Find(key, as_of, found, nullptr); !status.ok()) {
+    return status;
+  }
+  if (found && found->type == EntryType::kValue) {
+    value = std::move(found->value);
+  }
+  return Status::Ok();
+}
+
+Status Engine::Explain(std::string_view key,
+                       ReadExplanation& explanation) const {
+  explanation = {};
+  std::optional<Entry> found;
+  if (Status status = Find(key, kLatest, found, &explanation); !status.ok()) {
+    return status;
+  }
+  if (found) {
+    const bool deleted = found->type == EntryType::kTombstone;
+    explanation.found = Version{found->sequence, deleted,
+                                deleted ? std::string() : found->value};
+  }
+  return Status::Ok();
+}
+
+Status Engine::Find(std::string_view key, std::uint64_t as_of,
+                    std::optional<Entry>& found,
+                    ReadExplanation* explanation) const {
+  using Source = ReadStep::Source;
+  using Result = ReadStep::Result;
+  found.reset();
   std::uint64_t sequence = 0;
   const std::shared_ptr<const ReadState> state = Snapshot(sequence);
   sequence = std::min(sequence, as_of);
+  if (explanation) explanation->sequence = sequence;
+  auto step = [&](Source source, Result result, const TableInfo* info) {
+    if (!explanation) return;
+    explanation->steps.push_back(
+        {source, result, info ? info->number : 0, info ? info->level : 0});
+  };
 
   // Newest sources first. The first version at or before `sequence` wins.
-  std::optional<Entry> found;
-  for (const SkipList* list : {state->recent.get(), state->flushing.get()}) {
+  const std::pair<const SkipList*, Source> lists[] = {
+      {state->recent.get(), Source::kSkipList},
+      {state->flushing.get(), Source::kFlushingSkipList}};
+  for (const auto& [list, source] : lists) {
     if (found || list == nullptr) continue;
     if (const Entry* const entry = list->Find(key, sequence)) found = *entry;
+    step(source, found ? Result::kFound : Result::kNotHere, nullptr);
   }
   for (const TableRef& ref : state->tables) {
-    if (found) break;
-    if (!Covers(ref.info, key)) continue;
+    if (found) {
+      if (explanation) ++explanation->tables_unread;
+      continue;
+    }
+    if (!Covers(ref.info, key)) {
+      step(Source::kTable, Result::kOutsideRange, &ref.info);
+      continue;
+    }
+    // Find checks the filter too; asking first only tells the two apart.
+    if (explanation && !ref.table->MayHave(key)) {
+      step(Source::kTable, Result::kFilterSaidNo, &ref.info);
+      continue;
+    }
     if (Status status = ref.table->Find(key, sequence, found); !status.ok()) {
       return Status::Error("can't read table " +
                            std::to_string(ref.info.number) + ": " +
                            status.message());
     }
-  }
-  if (found && found->type == EntryType::kValue) {
-    value = std::move(found->value);
+    step(Source::kTable, found ? Result::kFound : Result::kNotHere, &ref.info);
   }
   return Status::Ok();
 }
