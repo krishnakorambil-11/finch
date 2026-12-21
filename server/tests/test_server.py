@@ -65,6 +65,7 @@ async def test_saves_and_reads_a_record(claude):
     record = await call(claude, "read_debug", id=saved["id"])
     assert record == {"id": saved["id"],
                       "error": "ModuleNotFoundError: finch_engine",
+                      "status": "open",
                       "cause": "the build folder was not on sys.path",
                       "fix": "set FINCH_ENGINE_PATH",
                       "attempts": ["reinstalled pybind11", "rebuilt the module"],
@@ -77,12 +78,30 @@ async def test_update_changes_only_the_fields_given(claude):
     await call(claude, "update_debug", id=id, cause="deadlock on the merge lock",
                repo="", attempts=["added logging"])
     assert await call(claude, "read_debug", id=id) == {
-        "id": id, "error": "flush hangs", "cause": "deadlock on the merge lock",
+        "id": id, "error": "flush hangs", "status": "open",
+        "cause": "deadlock on the merge lock",
         "attempts": ["added logging"]}
 
     versions = await call(claude, "read_debug_versions", id=id)
     assert [v["record"]["cause"] for v in versions] == ["deadlock on the merge lock", "unknown"]
     assert versions[0]["sequence"] > versions[1]["sequence"]
+
+
+async def test_follows_a_bug_through_to_its_fix(claude):
+    id = (await call(claude, "save_debug", error="tests hang on windows",
+                     appeared_in="1efdc90"))["id"]
+    assert [r["status"] for r in await call(claude, "search_debug", query="hang")] == ["open"]
+
+    await call(claude, "update_debug", id=id, status="fixed", fixed_in="d2d5795",
+               fix="read files with the engine closed")
+    record = await call(claude, "read_debug", id=id)
+    assert record["status"] == "fixed"
+    assert (record["appeared_in"], record["fixed_in"]) == ("1efdc90", "d2d5795")
+    # Status and commits are searchable like everything else.
+    assert [r["id"] for r in await call(claude, "search_debug", query="fixed hang")] == [id]
+    assert [r["id"] for r in await call(claude, "search_debug", query="d2d5795")] == [id]
+
+    assert "status" in await call_error(claude, "update_debug", id=id, status="done")
 
 
 async def test_searches_every_field_newest_first(claude):
@@ -93,7 +112,8 @@ async def test_searches_every_field_newest_first(claude):
 
     found = await call(claude, "search_debug", query="Postgres")
     assert [r["id"] for r in found] == [second, first]
-    assert found[0] == {"id": second, "error": "connection refused", "fix": ""}
+    assert found[0] == {"id": second, "status": "open", "error": "connection refused",
+                        "fix": ""}
 
     assert [r["id"] for r in await call(claude, "search_debug", query="postgres timeout")] == [first]
     assert len(await call(claude, "search_debug", query="postgres", limit=1)) == 1
@@ -108,7 +128,8 @@ async def test_delete_and_restore(claude):
     versions = await call(claude, "read_debug_versions", id=id)
     assert [v["deleted"] for v in versions] == [True, False]
     restored = await call(claude, "restore_debug", id=id, sequence=versions[1]["sequence"])
-    assert restored == {"id": id, "error": "disk full", "fix": "cleared the cache"}
+    assert restored == {"id": id, "error": "disk full", "status": "open",
+                        "fix": "cleared the cache"}
     assert [r["id"] for r in await call(claude, "search_debug", query="disk")] == [id]
 
 

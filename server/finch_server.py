@@ -16,7 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from typing import Any
+from typing import Any, Literal
 
 import finch_engine
 from mcp.server.mcpserver import MCPServer
@@ -24,14 +24,18 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 # Fields holding lists. The engine stores strings, so these are kept as JSON
 # arrays; their words are still indexed, since the punctuation is skipped.
-LIST_FIELDS = ("attempts", "files", "commits")
-TEXT_FIELDS = ("error", "cause", "fix", "repo", "notes")
+LIST_FIELDS = ("attempts", "files")
+TEXT_FIELDS = ("error", "status", "cause", "fix", "repo", "appeared_in", "fixed_in", "notes")
+
+# A bug is open until it is fixed.
+Status = Literal["open", "fixed"]
 
 INSTRUCTIONS = """\
 finch keeps a history of bugs you have debugged with the user.
 
 Search it when you hit an error: the same bug may have been solved before.
-Save a record once a bug is understood, and update it as you learn more.
+Save a record for a real bug, and update it as you learn more, through to
+the fix: then mark it fixed.
 Every version of a record is kept, so updates and deletes can be undone.
 """
 
@@ -76,38 +80,46 @@ def build_server(db: finch_engine.Database) -> MCPServer:
     @server.tool()
     def save_debug(
         error: str,
+        status: Status = "open",
         cause: str = "",
         fix: str = "",
         attempts: list[str] | None = None,
         repo: str = "",
         files: list[str] | None = None,
-        commits: list[str] | None = None,
+        appeared_in: str = "",
+        fixed_in: str = "",
         notes: str = "",
     ) -> dict[str, Any]:
         """Save a new debug record and return its id.
 
         error: the error message or symptom, as seen.
+        status: open until the bug is fixed.
         cause: what was actually wrong.
         fix: what fixed it.
         attempts: things tried that did not work, in order.
-        repo, files, commits: where the bug and its fix live.
+        repo, files: where the bug lives.
+        appeared_in, fixed_in: the commits that brought the bug in (if known)
+        and that fixed it.
         """
         if not error.strip():
             raise ToolError("error must not be empty")
-        values = dict(error=error, cause=cause, fix=fix, attempts=attempts,
-                      repo=repo, files=files, commits=commits, notes=notes)
+        values = dict(error=error, status=status, cause=cause, fix=fix,
+                      attempts=attempts, repo=repo, files=files,
+                      appeared_in=appeared_in, fixed_in=fixed_in, notes=notes)
         return {"id": engine_call(db.create, to_fields(values))}
 
     @server.tool()
     def update_debug(
         id: str,
         error: str | None = None,
+        status: Status | None = None,
         cause: str | None = None,
         fix: str | None = None,
         attempts: list[str] | None = None,
         repo: str | None = None,
         files: list[str] | None = None,
-        commits: list[str] | None = None,
+        appeared_in: str | None = None,
+        fixed_in: str | None = None,
         notes: str | None = None,
     ) -> dict[str, Any]:
         """Change some fields of a record; the others stay as they are.
@@ -116,8 +128,9 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         read_debug_versions and restore_debug can bring it back.
         """
         record = from_fields(require(id))
-        changes = dict(error=error, cause=cause, fix=fix, attempts=attempts,
-                       repo=repo, files=files, commits=commits, notes=notes)
+        changes = dict(error=error, status=status, cause=cause, fix=fix,
+                       attempts=attempts, repo=repo, files=files,
+                       appeared_in=appeared_in, fixed_in=fixed_in, notes=notes)
         record.update({k: v for k, v in changes.items() if v is not None})
         if not record.get("error"):
             raise ToolError("error must not be empty")
@@ -134,7 +147,8 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         """Records containing every word in query, newest first.
 
         Words are matched whole and case is ignored; very common words are
-        skipped. Each result has the id, error and fix: read_debug has the rest.
+        skipped. Each result has the id, status, error and fix: read_debug has
+        the rest.
         """
         if not 1 <= limit <= 100:
             raise ToolError("limit must be from 1 to 100")
@@ -143,7 +157,8 @@ def build_server(db: finch_engine.Database) -> MCPServer:
             fields = engine_call(db.read, id)
             if fields is None:  # Deleted while we searched.
                 continue
-            results.append({"id": id, "error": fields.get("error", ""),
+            results.append({"id": id, "status": fields.get("status", "open"),
+                            "error": fields.get("error", ""),
                             "fix": fields.get("fix", "")})
         return results
 
