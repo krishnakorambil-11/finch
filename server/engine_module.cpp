@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "commits.h"
 #include "engine.h"
 #include "history.h"
 
@@ -48,11 +49,13 @@ class Database {
                                          : lsm::SyncMode::kNever;
     Check(lsm::Engine::Open(folder, lsm::HistoryOptions(options), engine_));
     history_ = std::make_unique<lsm::History>(*engine_);
+    commits_ = std::make_unique<lsm::Commits>(*engine_);
   }
 
   // Waits for calls under way, then closes. Later calls fail.
   void Close() {
     const std::unique_lock lock(mutex_);
+    commits_.reset();
     history_.reset();
     engine_.reset();
   }
@@ -111,6 +114,30 @@ class Database {
     return Engine().LastSequence();
   }
 
+  bool AddCommit(const lsm::Commit& commit) {
+    const std::shared_lock lock(mutex_);
+    bool added = false;
+    Check(Commits().Add(commit, added));
+    return added;
+  }
+
+  std::optional<lsm::Commit> ReadCommit(const std::string& repo,
+                                        const std::string& hash) {
+    const std::shared_lock lock(mutex_);
+    std::optional<lsm::Commit> commit;
+    Check(Commits().Read(repo, hash, commit));
+    return commit;
+  }
+
+  std::vector<lsm::Commit> SearchCommits(const std::string& query,
+                                         const std::string& repo,
+                                         std::size_t limit) {
+    const std::shared_lock lock(mutex_);
+    std::vector<lsm::Commit> commits;
+    Check(Commits().Search(query, repo, limit, commits));
+    return commits;
+  }
+
   lsm::Engine::ReadExplanation Explain(const std::string& key) {
     const std::shared_lock lock(mutex_);
     lsm::Engine::ReadExplanation explanation;
@@ -127,11 +154,16 @@ class Database {
     if (!history_) throw EngineError("the database is closed");
     return *history_;
   }
+  lsm::Commits& Commits() {
+    if (!commits_) throw EngineError("the database is closed");
+    return *commits_;
+  }
 
   // Calls share it; closing takes it alone.
   std::shared_mutex mutex_;
   std::unique_ptr<lsm::Engine> engine_;
   std::unique_ptr<lsm::History> history_;
+  std::unique_ptr<lsm::Commits> commits_;
 };
 
 }  // namespace
@@ -195,6 +227,23 @@ PYBIND11_MODULE(finch_engine, m) {
       .def_readonly("steps", &Explanation::steps)
       .def_readonly("tables_unread", &Explanation::tables_unread);
 
+  py::class_<lsm::Commit>(m, "Commit")
+      .def(py::init([](std::string repo, std::string hash, std::int64_t time,
+                       std::string message, std::vector<std::string> files) {
+             return lsm::Commit{std::move(repo), std::move(hash), time,
+                                std::move(message), std::move(files)};
+           }),
+           py::arg("repo"), py::arg("hash"), py::arg("time"),
+           py::arg("message"), py::arg("files") = std::vector<std::string>())
+      .def_readonly("repo", &lsm::Commit::repo)
+      .def_readonly("hash", &lsm::Commit::hash)
+      .def_readonly("time", &lsm::Commit::time)
+      .def_readonly("message", &lsm::Commit::message)
+      .def_readonly("files", &lsm::Commit::files)
+      .def("__eq__", [](const lsm::Commit& a, const lsm::Commit& b) {
+        return a == b;
+      });
+
   using Release = py::call_guard<py::gil_scoped_release>;
   py::class_<Database>(m, "Database")
       .def(py::init<const std::filesystem::path&, bool>(), py::arg("folder"),
@@ -219,5 +268,10 @@ PYBIND11_MODULE(finch_engine, m) {
            py::arg("limit") = 20, Release())
       .def("stats", &Database::Stats, Release())
       .def("last_sequence", &Database::LastSequence, Release())
-      .def("explain", &Database::Explain, py::arg("key"), Release());
+      .def("explain", &Database::Explain, py::arg("key"), Release())
+      .def("add_commit", &Database::AddCommit, py::arg("commit"), Release())
+      .def("read_commit", &Database::ReadCommit, py::arg("repo"),
+           py::arg("hash"), Release())
+      .def("search_commits", &Database::SearchCommits, py::arg("query"),
+           py::arg("repo") = "", py::arg("limit") = 20, Release());
 }

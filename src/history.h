@@ -23,22 +23,16 @@
 #include <vector>
 
 #include "engine.h"
+#include "records.h"
 #include "status.h"
 #include "write_batch.h"
 
 namespace lsm {
 
-// A record's contents, by field name: error, cause, fix, repo, and so on.
-// The history doesn't require any particular fields.
-using Fields = std::map<std::string, std::string>;
 
 // `base` with what the history needs: debug/ keeps every version.
 Options HistoryOptions(Options base = {});
 
-// The words text is indexed under: lowercase runs of letters and digits, 2 to
-// 40 characters long, without very common words. Each once, in order of
-// first appearance.
-std::vector<std::string> Words(std::string_view text);
 
 // Safe to use from several threads. Each change reads the record's current
 // version first, so changes are made one at a time. Only one History should

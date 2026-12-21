@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 import finch_engine
@@ -37,6 +38,9 @@ Search it when you hit an error: the same bug may have been solved before.
 Save a record for a real bug, and update it as you learn more, through to
 the fix: then mark it fixed.
 Every version of a record is kept, so updates and deletes can be undone.
+
+Commits the user imported can be searched too, to find where a bug came in
+or what touched a file.
 """
 
 
@@ -188,6 +192,18 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         return {"id": id, **from_fields(require(id))}
 
     @server.tool()
+    def search_commits(query: str, repo: str = "", limit: int = 10) -> list[dict[str, Any]]:
+        """Git commits whose message or changed files contain every word in
+        query, newest first. Only those in repo, if given.
+
+        Commits are added by the user running `lsm import-git` in a repo; if
+        nothing comes back, that repo may not have been imported.
+        """
+        if not 1 <= limit <= 100:
+            raise ToolError("limit must be from 1 to 100")
+        return [commit_result(c) for c in engine_call(db.search_commits, query, repo, limit)]
+
+    @server.tool()
     def engine_stats() -> dict[str, Any]:
         """How the storage engine's files are laid out right now.
 
@@ -233,6 +249,24 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         }
 
     return server
+
+
+# A commit can touch thousands of files; Claude gets the first few.
+MAX_FILES = 20
+
+
+def commit_result(commit) -> dict[str, Any]:
+    date = datetime.fromtimestamp(commit.time, timezone.utc)
+    result = {
+        "repo": commit.repo,
+        "hash": commit.hash,
+        "date": date.isoformat().replace("+00:00", "Z"),
+        "message": commit.message,
+        "files": commit.files[:MAX_FILES],
+    }
+    if len(commit.files) > MAX_FILES:
+        result["more_files"] = len(commit.files) - MAX_FILES
+    return result
 
 
 def summarize(steps: list[dict[str, str]], found, tables_unread: int) -> str:

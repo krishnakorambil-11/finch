@@ -53,7 +53,7 @@ async def test_offers_its_tools_and_no_purge(claude):
     names = {tool.name for tool in (await claude.list_tools()).tools}
     assert names == {"save_debug", "update_debug", "read_debug", "search_debug",
                      "read_debug_versions", "delete_debug", "restore_debug",
-                     "engine_stats", "explain_read"}
+                     "search_commits", "engine_stats", "explain_read"}
 
 
 async def test_saves_and_reads_a_record(claude):
@@ -274,3 +274,41 @@ async def test_explains_a_read_from_the_tables(tmp_path):
             # The record really is the one read.
             assert (await call(claude, "read_debug", id=ids[0]))["error"] == "bug number0"
             assert f"found it in {steps[-1]['where']}" in explained["summary"]
+
+
+async def test_searches_commits(db, claude):
+    assert await call(claude, "search_commits", query="flush") == []
+
+    db.add_commit(finch_engine.Commit("finch", "aaaa01", 1_766_000_000,
+                                      "Flush the skip list", ["src/engine.cpp"]))
+    db.add_commit(finch_engine.Commit("finch", "bbbb02", 1_766_100_000,
+                                      "Fix a flush that hangs",
+                                      [f"src/file{n}.cpp" for n in range(25)]))
+    db.add_commit(finch_engine.Commit("website", "cccc03", 1_766_200_000,
+                                      "Flush the cache on deploy"))
+
+    found = await call(claude, "search_commits", query="flush")
+    assert [c["hash"] for c in found] == ["cccc03", "bbbb02", "aaaa01"]
+    assert found[2] == {"repo": "finch", "hash": "aaaa01",
+                        "date": "2025-12-17T19:33:20Z",
+                        "message": "Flush the skip list",
+                        "files": ["src/engine.cpp"]}
+    # Long file lists are cut short, and say by how much.
+    assert len(found[1]["files"]) == 20 and found[1]["more_files"] == 5
+
+    assert [c["hash"] for c in await call(claude, "search_commits", query="flush",
+                                          repo="finch")] == ["bbbb02", "aaaa01"]
+    assert [c["hash"] for c in await call(claude, "search_commits", query="engine")] == ["aaaa01"]
+    assert len(await call(claude, "search_commits", query="flush", limit=1)) == 1
+    assert "not a repo name" in await call_error(claude, "search_commits", query="flush",
+                                                 repo="a/b")
+
+
+def test_commits_from_python(db):
+    commit = finch_engine.Commit("finch", "aaaa01", 100, "First commit")
+    assert db.add_commit(commit) is True
+    assert db.add_commit(commit) is False
+    assert db.read_commit("finch", "aaaa01") == commit
+    assert db.read_commit("finch", "bbbb02") is None
+    with pytest.raises(finch_engine.EngineError, match="not a commit hash"):
+        db.add_commit(finch_engine.Commit("finch", "XYZ", 100, "Bad hash"))

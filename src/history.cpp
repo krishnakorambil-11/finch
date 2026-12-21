@@ -4,10 +4,7 @@
 #include <charconv>
 #include <cstdio>
 #include <set>
-#include <unordered_set>
 #include <utility>
-
-#include "coding.h"
 
 namespace lsm {
 namespace {
@@ -15,14 +12,6 @@ namespace {
 constexpr std::string_view kRecordPrefix = "debug/";
 constexpr std::string_view kIndexPrefix = "idx/debug/";
 constexpr std::string_view kNextIdKey = "meta/next_debug_id";
-
-// Words so common that searching for them finds everything.
-const std::unordered_set<std::string_view> kCommonWords = {
-    "a",    "an",   "and",  "are", "as",   "at",   "be",   "but",  "by",
-    "do",   "for",  "from", "had", "has",  "have", "he",   "if",   "in",
-    "is",   "it",   "its",  "no",  "not",  "of",   "on",   "or",   "so",
-    "that", "the",  "then", "there", "this", "to", "was",  "we",   "were",
-    "what", "when", "which", "will", "with", "you"};
 
 std::string RecordKey(std::string_view id) {
   return std::string(kRecordPrefix) + std::string(id);
@@ -32,37 +21,8 @@ std::string IndexKey(std::string_view word, std::string_view id) {
   return std::string(kIndexPrefix) + std::string(word) + "/" + std::string(id);
 }
 
-std::string EncodeFields(const Fields& fields) {
-  std::string encoded;
-  for (const auto& [name, value] : fields) {
-    PutString(encoded, name);
-    PutString(encoded, value);
-  }
-  return encoded;
-}
-
-bool DecodeFields(std::string_view encoded, Fields& fields) {
-  fields.clear();
-  while (!encoded.empty()) {
-    std::string_view name;
-    std::string_view value;
-    if (!GetString(encoded, name) || !GetString(encoded, value)) return false;
-    fields.emplace(name, value);
-  }
-  return true;
-}
-
-// Every field's words, each once, up to the cap.
 std::vector<std::string> RecordWords(const Fields& fields) {
-  std::vector<std::string> words;
-  std::set<std::string> seen;
-  for (const auto& [name, value] : fields) {
-    for (std::string& word : Words(value)) {
-      if (words.size() == History::kMaxWords) return words;
-      if (seen.insert(word).second) words.push_back(std::move(word));
-    }
-  }
-  return words;
+  return FieldWords(fields, History::kMaxWords);
 }
 
 // Ids must be plain, so that they can't reach into other keys.
@@ -80,30 +40,6 @@ Status CheckId(std::string_view id) {
 Options HistoryOptions(Options base) {
   base.keep_history_prefixes.emplace_back(kRecordPrefix);
   return base;
-}
-
-std::vector<std::string> Words(std::string_view text) {
-  std::vector<std::string> words;
-  std::set<std::string> seen;
-  std::string word;
-  const auto finish = [&] {
-    if (word.size() >= 2 && word.size() <= 40 && !kCommonWords.contains(word) &&
-        seen.insert(word).second) {
-      words.push_back(word);
-    }
-    word.clear();
-  };
-  for (const char c : text) {
-    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
-      word.push_back(c);
-    } else if (c >= 'A' && c <= 'Z') {
-      word.push_back(static_cast<char>(c - 'A' + 'a'));
-    } else {
-      finish();
-    }
-  }
-  finish();
-  return words;
 }
 
 Status History::Save(std::string_view id, const std::optional<Fields>& old,
@@ -248,21 +184,10 @@ Status History::Search(std::string_view query, std::size_t limit,
     return Status::Error("nothing to search for in \"" + std::string(query) +
                          "\"");
   }
-  // The ids for each word, kept only while every word so far has them.
   std::set<std::string> found;
-  for (std::size_t i = 0; i < words.size(); ++i) {
-    const std::string prefix =
-        std::string(kIndexPrefix) + words[i] + "/";
-    std::set<std::string> with_word;
-    Status status =
-        engine_.Scan(prefix, [&](std::string_view key, std::string_view) {
-          const std::string id(key.substr(prefix.size()));
-          if (i == 0 || found.contains(id)) with_word.insert(id);
-          return true;
-        });
-    if (!status.ok()) return status;
-    found = std::move(with_word);
-    if (found.empty()) return Status::Ok();
+  if (Status status = FindInIndex(engine_, kIndexPrefix, words, found);
+      !status.ok()) {
+    return status;
   }
   for (auto it = found.rbegin(); it != found.rend() && ids.size() < limit;
        ++it) {
