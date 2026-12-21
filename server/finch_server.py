@@ -205,15 +205,32 @@ def build_server(db: finch_engine.Database) -> MCPServer:
 
     @server.tool()
     def engine_stats() -> dict[str, Any]:
-        """How the storage engine's files are laid out right now.
+        """How the storage engine is doing right now.
 
         New writes go to an in-memory skip list, which is saved as a table at
         level 0 when it fills up. Tables are merged down into deeper levels,
         each about ten times the size of the one above.
+
+        bloom_filters counts, since the server started, how often a read asked
+        a table's filter whether it might hold a key: said_no is how often
+        that saved reading the table, and false_positive_rate how often "maybe"
+        was wrong when the table didn't have the key.
         """
         levels = engine_call(db.stats)
+        skip_list = engine_call(db.skip_list_usage)
+        filters = engine_call(db.filter_usage)
+        missing = filters.said_no + filters.false_positives
         return {
             "last_sequence": engine_call(db.last_sequence),
+            "skip_list": {"bytes": skip_list.bytes, "limit": skip_list.limit,
+                          "flushing": skip_list.flushing},
+            "bloom_filters": {
+                "checks": filters.checks,
+                "said_no": filters.said_no,
+                "false_positives": filters.false_positives,
+                "false_positive_rate":
+                    round(filters.false_positives / missing, 4) if missing else None,
+            },
             "tables": sum(level.tables for level in levels),
             "bytes": sum(level.bytes for level in levels),
             "levels": [{"level": n, "tables": level.tables, "bytes": level.bytes}

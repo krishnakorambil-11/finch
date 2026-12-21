@@ -225,9 +225,16 @@ async def test_two_sessions_share_one_server(http_server):
 
 async def test_engine_stats(claude):
     stats = await call(claude, "engine_stats")
-    assert stats == {"last_sequence": 0, "tables": 0, "bytes": 0, "levels": []}
+    assert stats == {
+        "last_sequence": 0,
+        "skip_list": {"bytes": 0, "limit": 4 * 1024 * 1024, "flushing": False},
+        "bloom_filters": {"checks": 0, "said_no": 0, "false_positives": 0,
+                          "false_positive_rate": None},
+        "tables": 0, "bytes": 0, "levels": []}
     await call(claude, "save_debug", error="first bug")
-    assert (await call(claude, "engine_stats"))["last_sequence"] > 0
+    stats = await call(claude, "engine_stats")
+    assert stats["last_sequence"] > 0
+    assert stats["skip_list"]["bytes"] > 0
 
 
 async def test_explains_a_read_from_the_skip_list(claude):
@@ -274,6 +281,18 @@ async def test_explains_a_read_from_the_tables(tmp_path):
             # The record really is the one read.
             assert (await call(claude, "read_debug", id=ids[0]))["error"] == "bug number0"
             assert f"found it in {steps[-1]['where']}" in explained["summary"]
+
+            # Ids only grow, so a saved record is found, or its table reached,
+            # before any filter is asked about it. Filters pay off for keys
+            # that are missing: every table's range covers these.
+            for id in ids:
+                await call(claude, "read_debug", id=id)
+            for n in range(5000, 5100):
+                await call_error(claude, "read_debug", id=f"{n:08d}")
+            filters = (await call(claude, "engine_stats"))["bloom_filters"]
+            assert filters["checks"] >= 100 * stats["tables"]
+            assert filters["said_no"] > 0
+            assert 0 <= filters["false_positive_rate"] < 0.05
 
 
 async def test_searches_commits(db, claude):

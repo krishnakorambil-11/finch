@@ -156,6 +156,22 @@ class Engine {
   // The tables at each level, from level 0 down.
   std::vector<LevelStats> Stats() const;
 
+  struct SkipListStats {
+    std::size_t bytes = 0;  // About how much the skip list taking writes holds.
+    std::size_t limit = 0;  // Once it reaches this, it is flushed.
+    bool flushing = false;  // Whether the previous one is still being saved.
+  };
+  SkipListStats SkipListUsage() const;
+
+  // What tables' bloom filters did for reads of the newest values (Get and
+  // Explain without `as_of`) since the engine opened.
+  struct FilterStats {
+    std::uint64_t checks = 0;           // Tables whose filter was asked.
+    std::uint64_t said_no = 0;          // Skipped, because it said no.
+    std::uint64_t false_positives = 0;  // Read for nothing: it said maybe.
+  };
+  FilterStats FilterUsage() const;
+
   struct TableRef {
     TableInfo info;
     std::shared_ptr<const Table> table;
@@ -223,7 +239,8 @@ class Engine {
   std::mutex write_mutex_;
   std::unique_ptr<WalWriter> wal_;
   std::shared_ptr<SkipList> active_;
-  std::size_t skip_list_bytes_ = 0;
+  // Changed only by the writer; read by anyone, for SkipListUsage.
+  std::atomic<std::size_t> skip_list_bytes_{0};
 
   // Shared by the writer and the flushing thread.
   std::mutex flush_mutex_;
@@ -252,6 +269,11 @@ class Engine {
   // Readers ignore anything newer than this, which is what hides a batch
   // until all of it is in the skip list.
   std::atomic<std::uint64_t> last_sequence_{0};
+
+  // For FilterUsage. Counted, not guarded: they may be a read apart.
+  mutable std::atomic<std::uint64_t> filter_checks_{0};
+  mutable std::atomic<std::uint64_t> filter_said_no_{0};
+  mutable std::atomic<std::uint64_t> filter_false_positives_{0};
 };
 
 }  // namespace lsm

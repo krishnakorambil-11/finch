@@ -778,6 +778,22 @@ std::vector<LevelStats> Engine::Stats() const {
   return levels;
 }
 
+Engine::SkipListStats Engine::SkipListUsage() const {
+  std::shared_ptr<const ReadState> state;
+  {
+    const std::lock_guard lock(state_mutex_);
+    state = state_;
+  }
+  return {skip_list_bytes_.load(std::memory_order_relaxed),
+          options_.skip_list_size, state->flushing != nullptr};
+}
+
+Engine::FilterStats Engine::FilterUsage() const {
+  return {filter_checks_.load(std::memory_order_relaxed),
+          filter_said_no_.load(std::memory_order_relaxed),
+          filter_false_positives_.load(std::memory_order_relaxed)};
+}
+
 void Engine::Publish(std::shared_ptr<ReadState> state) {
   const std::lock_guard lock(state_mutex_);
   state_ = std::move(state);
@@ -889,8 +905,11 @@ Status Engine::Find(std::string_view key, std::uint64_t as_of,
       step(Source::kTable, Result::kOutsideRange, &ref.info);
       continue;
     }
-    // Find checks the filter too; asking first only tells the two apart.
-    if (explanation && !ref.table->MayHave(key)) {
+    // Find checks the filter too; asking first tells the two apart.
+    const bool counted = as_of == kLatest;
+    if (counted) filter_checks_.fetch_add(1, std::memory_order_relaxed);
+    if (!ref.table->MayHave(key)) {
+      if (counted) filter_said_no_.fetch_add(1, std::memory_order_relaxed);
       step(Source::kTable, Result::kFilterSaidNo, &ref.info);
       continue;
     }
@@ -898,6 +917,11 @@ Status Engine::Find(std::string_view key, std::uint64_t as_of,
       return Status::Error("can't read table " +
                            std::to_string(ref.info.number) + ": " +
                            status.message());
+    }
+    // Reading the past, the key may be here with only newer versions: that
+    // is no fault of the filter, so only reads of the newest are counted.
+    if (!found && counted) {
+      filter_false_positives_.fetch_add(1, std::memory_order_relaxed);
     }
     step(Source::kTable, found ? Result::kFound : Result::kNotHere, &ref.info);
   }

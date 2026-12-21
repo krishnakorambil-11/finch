@@ -109,6 +109,16 @@ class Database {
     return Engine().Stats();
   }
 
+  lsm::Engine::SkipListStats SkipListUsage() {
+    const std::shared_lock lock(mutex_);
+    return Engine().SkipListUsage();
+  }
+
+  lsm::Engine::FilterStats FilterUsage() {
+    const std::shared_lock lock(mutex_);
+    return Engine().FilterUsage();
+  }
+
   std::uint64_t LastSequence() {
     const std::shared_lock lock(mutex_);
     return Engine().LastSequence();
@@ -244,6 +254,18 @@ PYBIND11_MODULE(finch_engine, m) {
         return a == b;
       });
 
+  using SkipListStats = lsm::Engine::SkipListStats;
+  py::class_<SkipListStats>(m, "SkipListStats")
+      .def_readonly("bytes", &SkipListStats::bytes)
+      .def_readonly("limit", &SkipListStats::limit)
+      .def_readonly("flushing", &SkipListStats::flushing);
+
+  using FilterStats = lsm::Engine::FilterStats;
+  py::class_<FilterStats>(m, "FilterStats")
+      .def_readonly("checks", &FilterStats::checks)
+      .def_readonly("said_no", &FilterStats::said_no)
+      .def_readonly("false_positives", &FilterStats::false_positives);
+
   using Release = py::call_guard<py::gil_scoped_release>;
   py::class_<Database>(m, "Database")
       .def(py::init<const std::filesystem::path&, bool>(), py::arg("folder"),
@@ -268,6 +290,8 @@ PYBIND11_MODULE(finch_engine, m) {
            py::arg("limit") = 20, Release())
       .def("stats", &Database::Stats, Release())
       .def("last_sequence", &Database::LastSequence, Release())
+      .def("skip_list_usage", &Database::SkipListUsage, Release())
+      .def("filter_usage", &Database::FilterUsage, Release())
       .def("explain", &Database::Explain, py::arg("key"), Release())
       .def("add_commit", &Database::AddCommit, py::arg("commit"), Release())
       .def("read_commit", &Database::ReadCommit, py::arg("repo"),

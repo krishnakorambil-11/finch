@@ -445,6 +445,75 @@ TEST_F(FlushTest, ExplainsWhereAReadLooked) {
   EXPECT_EQ(explanation.tables_unread, tables);
 }
 
+TEST_F(FlushTest, CountsWhatBloomFiltersDid) {
+  using Result = Engine::ReadStep::Result;
+  ASSERT_TRUE(Reopen().ok());
+  for (int i = 0; i < 300; ++i) {
+    ASSERT_TRUE(engine_->Put(Key(i), "old").ok());
+  }
+  for (int i = 0; i < 300; i += 10) {
+    ASSERT_TRUE(engine_->Put(Key(i), "new").ok());
+  }
+  ASSERT_TRUE(Reopen().ok());
+  const auto counts = [&] {
+    const Engine::FilterStats stats = engine_->FilterUsage();
+    return std::vector<std::uint64_t>{stats.checks, stats.said_no,
+                                      stats.false_positives};
+  };
+  EXPECT_EQ(counts(), (std::vector<std::uint64_t>{0, 0, 0}));
+
+  // What the explanations saw is what was counted.
+  std::uint64_t checked = 0, said_no = 0, false_positives = 0;
+  for (int i = 0; i <= 300; ++i) {
+    Engine::ReadExplanation explanation;
+    ASSERT_TRUE(engine_->Explain(Key(i), explanation).ok());
+    for (const Engine::ReadStep& step : explanation.steps) {
+      if (step.source != Engine::ReadStep::Source::kTable ||
+          step.result == Result::kOutsideRange) {
+        continue;
+      }
+      ++checked;
+      said_no += step.result == Result::kFilterSaidNo;
+      false_positives += step.result == Result::kNotHere;
+    }
+  }
+  EXPECT_GT(said_no, 0u);
+  EXPECT_EQ(counts(),
+            (std::vector<std::uint64_t>{checked, said_no, false_positives}));
+
+  // Plain reads count the same way.
+  for (int i = 0; i <= 300; ++i) Get(*engine_, Key(i));
+  EXPECT_EQ(counts(), (std::vector<std::uint64_t>{2 * checked, 2 * said_no,
+                                                  2 * false_positives}));
+  // Reads of the past don't count at all.
+  std::optional<std::string> value;
+  ASSERT_TRUE(engine_->Get(Key(1), value, 1).ok());
+  EXPECT_EQ(counts()[0], 2 * checked);
+}
+
+TEST_F(FlushTest, ReportsTheSkipListSize) {
+  ASSERT_TRUE(Reopen().ok());
+  Engine::SkipListStats stats = engine_->SkipListUsage();
+  EXPECT_EQ(stats.bytes, 0u);
+  EXPECT_EQ(stats.limit, kSmallSkipList);
+  EXPECT_FALSE(stats.flushing);
+
+  ASSERT_TRUE(engine_->Put("key", "value").ok());
+  const std::size_t one = engine_->SkipListUsage().bytes;
+  EXPECT_GE(one, 8u);
+  ASSERT_TRUE(engine_->Put("key", "value").ok());
+  EXPECT_EQ(engine_->SkipListUsage().bytes, 2 * one);
+
+  // Filling it starts a new one.
+  std::size_t most = 0;
+  for (int i = 0; i < 300; ++i) {
+    ASSERT_TRUE(engine_->Put(Key(i), "value").ok());
+    most = std::max(most, engine_->SkipListUsage().bytes);
+  }
+  EXPECT_LT(engine_->SkipListUsage().bytes, most);
+  EXPECT_LE(most, kSmallSkipList + 100);
+}
+
 // Finds the write that starts a flush, and keeps the files from just before
 // it and from once the flush is finished. Mixing the two gives each state a
 // crash part way through the flush could leave.
