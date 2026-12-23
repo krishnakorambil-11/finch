@@ -22,6 +22,7 @@ from typing import Any, Literal
 import finch_engine
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 
 # Fields holding lists. The engine stores strings, so these are kept as JSON
 # arrays; their words are still indexed, since the punctuation is skipped.
@@ -30,6 +31,15 @@ TEXT_FIELDS = ("error", "status", "cause", "fix", "repo", "appeared_in", "fixed_
 
 # A bug is open until it is fixed.
 Status = Literal["open", "fixed"]
+
+# Only programs on this computer may connect, under these names. This stops a
+# website open in the user's browser from reaching the server (DNS rebinding).
+# The library does this by itself only when listening on 127.0.0.1, and in a
+# container the server has to listen on 0.0.0.0.
+LOCAL_ONLY = TransportSecuritySettings(
+    allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"],
+    allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
+)
 
 INSTRUCTIONS = """\
 finch keeps a history of bugs you have debugged with the user.
@@ -321,7 +331,8 @@ def main() -> None:
     args = parser.parse_args()
 
     with finch_engine.Database(args.data) as db:
-        build_server(db).run("streamable-http", host=args.host, port=args.port)
+        build_server(db).run("streamable-http", host=args.host, port=args.port,
+                             transport_security=LOCAL_ONLY)
 
 
 if __name__ == "__main__":

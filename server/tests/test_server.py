@@ -5,6 +5,8 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import anyio
@@ -154,7 +156,7 @@ def free_port():
 class RunningServer:
     """The server, started as Claude Code would find it: its own process."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, host="127.0.0.1"):
         self.folder = folder
         port = free_port()
         self.url = f"http://127.0.0.1:{port}/mcp"
@@ -162,7 +164,8 @@ class RunningServer:
         env = dict(os.environ, PYTHONPATH=os.environ["FINCH_ENGINE_PATH"])
         with open(self.log, "wb") as log:
             self.process = subprocess.Popen(
-                [sys.executable, finch_server.__file__, "--data", str(folder), "--port", str(port)],
+                [sys.executable, finch_server.__file__, "--data", str(folder),
+                 "--host", host, "--port", str(port)],
                 env=env, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 30
         while True:
@@ -221,6 +224,27 @@ async def test_two_sessions_share_one_server(http_server):
     http_server.kill()
     with http_server.open_after_kill() as db:
         assert len(db.search("crash", 100)) == 10
+
+
+# In a container the server listens on 0.0.0.0.
+@pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
+def test_refuses_requests_from_websites(tmp_path, host):
+    server = RunningServer(tmp_path / "db", host)
+    try:
+        def status(**headers):
+            headers = {"Content-Type": "application/json", **headers}
+            request = urllib.request.Request(server.url, b"{}", headers)
+            with pytest.raises(urllib.error.HTTPError) as refused:
+                urllib.request.urlopen(request, timeout=10)
+            refused.value.close()
+            return refused.value.code
+
+        assert status(Host="evil.example:8765") == 421
+        assert status(Origin="http://evil.example") == 403
+        # Not refused for where it came from, only for not being an MCP request.
+        assert status(Origin="http://localhost:8765") == 406
+    finally:
+        server.kill()
 
 
 async def test_engine_stats(claude):
