@@ -28,7 +28,7 @@ With no benchmarks, the README makes no speed claims. It shows correctness inste
 ```
 Claude session 1 ─┐
 Claude session 2 ─┼─ local HTTP ─> one container                    ─> Docker volume
-lsm import-git  ──┘                (Python MCP server + C++ engine)    (database files)
+import_git.py   ──┘                (Python MCP server + C++ engine)    (database files)
 ```
 
 - The engine is a C++ library loaded by the Python server through pybind11.
@@ -114,7 +114,7 @@ One writer at a time. Reads run alongside it. Flushing and merging happen in the
 
 ## Commands only you run
 
-- **`lsm import-git`**: run inside a repo. Sends its commits to the running container. Running it again adds only new ones.
+- **`import_git.py`**: run inside a repo, on your computer rather than in the container, so it's a Python script and not part of `lsm`. Sends its commits to the running container. Running it again adds only new ones.
 - **`lsm purge <key>`**: permanently erases every version of a record, along with its index entries, from the WAL and SSTables. Run while the container is stopped. Claude has no tool for this.
 
 A normal delete only hides a record, and it can be restored. If a saved error contained an API key, purge the record **and** replace the key.

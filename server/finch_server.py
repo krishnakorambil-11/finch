@@ -7,6 +7,8 @@ over HTTP, on 127.0.0.1 only:
 
 Claude Code then connects to http://127.0.0.1:8765/mcp.
 
+tools/import_git.py sends it git commits, at /commits.
+
 Purge is not offered here. Only the user may purge, with the lsm command,
 while the server is stopped.
 """
@@ -19,10 +21,14 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Literal
 
+import anyio.to_thread
 import finch_engine
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.server.transport_security import TransportSecuritySettings
+from mcp.server.transport_security import TransportSecurityMiddleware, TransportSecuritySettings
+from pydantic import BaseModel, ValidationError
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 
 # Fields holding lists. The engine stores strings, so these are kept as JSON
 # arrays; their words are still indexed, since the punctuation is skipped.
@@ -206,7 +212,7 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         """Git commits whose message or changed files contain every word in
         query, newest first. Only those in repo, if given.
 
-        Commits are added by the user running `lsm import-git` in a repo; if
+        Commits are added by the user running import_git.py in a repo; if
         nothing comes back, that repo may not have been imported.
         """
         if not 1 <= limit <= 100:
@@ -275,7 +281,62 @@ def build_server(db: finch_engine.Database) -> MCPServer:
             "summary": summarize(steps, found, explanation.tables_unread),
         }
 
+    add_import_routes(server, db)
     return server
+
+
+class CommitIn(BaseModel):
+    hash: str
+    time: int
+    message: str
+    files: list[str]
+
+
+class CommitsIn(BaseModel):
+    repo: str
+    commits: list[CommitIn]
+
+
+class HashesIn(BaseModel):
+    repo: str
+    hashes: list[str]
+
+
+# Far more than import_git.py sends at once.
+MAX_IMPORT_BYTES = 32 * 1024 * 1024
+
+
+def add_import_routes(server: MCPServer, db: finch_engine.Database) -> None:
+    """Plain HTTP for import_git.py. Claude has no tool that adds commits."""
+    # The library guards only /mcp, so these routes check for themselves.
+    guard = TransportSecurityMiddleware(LOCAL_ONLY)
+
+    def route(path: str, model: type[BaseModel], work) -> None:
+        async def handle(request: Request) -> Response:
+            if refusal := await guard.validate_request(request, is_post=True):
+                return refusal
+            length = request.headers.get("content-length", "")
+            if not length.isdecimal() or int(length) > MAX_IMPORT_BYTES:
+                return JSONResponse({"error": "the request is too large"}, 413)
+            try:
+                body = model.model_validate_json(await request.body())
+                # In a thread, so that Claude isn't kept waiting meanwhile.
+                return JSONResponse(await anyio.to_thread.run_sync(work, body))
+            except (ValidationError, finch_engine.EngineError) as error:
+                return JSONResponse({"error": str(error)}, 400)
+
+        server.custom_route(path, methods=["POST"])(handle)
+
+    def missing(body: HashesIn) -> dict[str, Any]:
+        return {"missing": [h for h in body.hashes if db.read_commit(body.repo, h) is None]}
+
+    def add(body: CommitsIn) -> dict[str, Any]:
+        return {"added": sum(
+            db.add_commit(finch_engine.Commit(body.repo, c.hash, c.time, c.message, c.files))
+            for c in body.commits)}
+
+    route("/commits/missing", HashesIn, missing)
+    route("/commits", CommitsIn, add)
 
 
 # A commit can touch thousands of files; Claude gets the first few.

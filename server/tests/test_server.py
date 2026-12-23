@@ -1,5 +1,6 @@
 """The MCP server, called the way Claude calls it."""
 
+import json
 import os
 import socket
 import subprocess
@@ -159,7 +160,8 @@ class RunningServer:
     def __init__(self, folder, host="127.0.0.1"):
         self.folder = folder
         port = free_port()
-        self.url = f"http://127.0.0.1:{port}/mcp"
+        self.base = f"http://127.0.0.1:{port}"
+        self.url = self.base + "/mcp"
         self.log = folder.parent / "server.log"
         env = dict(os.environ, PYTHONPATH=os.environ["FINCH_ENGINE_PATH"])
         with open(self.log, "wb") as log:
@@ -231,20 +233,53 @@ async def test_two_sessions_share_one_server(http_server):
 def test_refuses_requests_from_websites(tmp_path, host):
     server = RunningServer(tmp_path / "db", host)
     try:
-        def status(**headers):
+        def status(path, **headers):
             headers = {"Content-Type": "application/json", **headers}
-            request = urllib.request.Request(server.url, b"{}", headers)
+            request = urllib.request.Request(server.base + path, b"{}", headers)
             with pytest.raises(urllib.error.HTTPError) as refused:
                 urllib.request.urlopen(request, timeout=10)
             refused.value.close()
             return refused.value.code
 
-        assert status(Host="evil.example:8765") == 421
-        assert status(Origin="http://evil.example") == 403
-        # Not refused for where it came from, only for not being an MCP request.
-        assert status(Origin="http://localhost:8765") == 406
+        for path, local in [("/mcp", 406), ("/commits", 400), ("/commits/missing", 400)]:
+            assert status(path, Host="evil.example:8765") == 421
+            assert status(path, Origin="http://evil.example") == 403
+            # Not refused for where it came from, only for asking nothing sensible.
+            assert status(path, Origin="http://localhost:8765") == local
+            # What a website can send without the browser asking first.
+            assert status(path, **{"Content-Type": "text/plain"}) == 400
     finally:
         server.kill()
+
+
+def post(server, path, body):
+    request = urllib.request.Request(server.base + path, json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as error:
+        with error:
+            return error.code, json.load(error)
+
+
+async def test_receives_commits(http_server):
+    commit = dict(hash="abcd01", time=1_700_000_000, message="Fix the flüsh", files=["src/a.cpp"])
+    ask = dict(repo="demo", hashes=["abcd01", "abcd02"])
+    assert post(http_server, "/commits/missing", ask) == (200, {"missing": ["abcd01", "abcd02"]})
+    assert post(http_server, "/commits", dict(repo="demo", commits=[commit])) == (200, {"added": 1})
+    assert post(http_server, "/commits/missing", ask) == (200, {"missing": ["abcd02"]})
+    # The same hash in another repo is another commit.
+    assert post(http_server, "/commits/missing", {**ask, "repo": "other"})[1] == {
+        "missing": ["abcd01", "abcd02"]}
+    async with Client(http_server.url) as client:
+        found = await call(client, "search_commits", query="flüsh")
+        assert [c["hash"] for c in found] == ["abcd01"]
+
+    code, answer = post(http_server, "/commits", dict(repo="../debug", commits=[commit]))
+    assert code == 400 and "not a repo name" in answer["error"]
+    code, answer = post(http_server, "/commits", dict(repo="demo", commits=[{"hash": "abcd03"}]))
+    assert code == 400 and "message" in answer["error"]
 
 
 async def test_engine_stats(claude):
