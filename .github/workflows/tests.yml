@@ -42,3 +42,16 @@ jobs:
         run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 2
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install packages
+        run: pip install -r server/requirements.txt
+      - name: Check that data survives replacing the container
+        run: python server/check_container.py

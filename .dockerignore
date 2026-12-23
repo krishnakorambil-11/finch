@@ -1,0 +1,8 @@
+# Send Docker only what the Dockerfile copies.
+*
+!CMakeLists.txt
+!src
+!tests
+!tools
+!server
+**/__pycache__

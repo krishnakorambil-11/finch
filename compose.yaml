@@ -1,0 +1,24 @@
+# docker compose up -d --build    start finch, or replace it with a new build
+# docker compose down             remove the container; the data stays
+#
+# "docker compose down -v" also deletes the volume, and every record with it.
+#
+# To purge a record for good, with the server stopped:
+#   docker compose stop
+#   docker compose run --rm finch lsm purge /data <id>
+#   docker compose start
+name: finch
+
+services:
+  finch:
+    build: .
+    image: finch
+    restart: unless-stopped
+    ports:
+      # Without 127.0.0.1, Docker would open the port to the whole network.
+      - "127.0.0.1:${FINCH_PORT:-8765}:8765"
+    volumes:
+      - data:/data
+
+volumes:
+  data:
