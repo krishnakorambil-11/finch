@@ -1,0 +1,198 @@
+# finch
+
+[![tests](https://github.com/krishnakorambil-11/finch/actions/workflows/tests.yml/badge.svg)](https://github.com/krishnakorambil-11/finch/actions/workflows/tests.yml)
+
+finch gives Claude a memory of the bugs you have fixed. When you hit an error, Claude searches the history first: the same bug may have been solved months ago, in another project.
+
+It stores everything in a database engine written from scratch in C++ as an LSM tree, the design behind LevelDB and RocksDB. Claude connects to it through an MCP server, and it all runs in one Docker container on your computer.
+
+It remembers two things:
+
+- **Bugs.** The error, what was tried, the cause, the fix, and the commits involved. Every version of a record is kept, so any change or delete can be undone.
+- **Git commits** you import. Their messages, dates and file names, but no code.
+
+## Example
+
+Suppose this bug was saved a while ago, and the container has been replaced since. In a new session, without mentioning finch:
+
+> **You:** On Windows my Python test kills a server process and then opens its database, and it fails with "the database is already open" even though I killed it. What's going on?
+
+Claude calls `search_debug("database already open")`, then `read_debug("00000002")`:
+
+> **Claude:** This matches a bug already in your finch history (record `00000002`, status fixed). [...] On Windows, a venv's `python.exe` is often just a launcher that starts the real Python interpreter as a child process. When you kill the launcher, the call returns before the child has exited. The child still holds the database file lock for a moment [...]
+
+## Setup
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/), git and [Claude Code](https://code.claude.com/docs).
+
+**1. Start finch.** The first build takes a minute or two.
+
+```sh
+git clone https://github.com/krishnakorambil-11/finch.git
+cd finch
+docker compose up -d --build
+```
+
+**2. Connect Claude Code**, for all your projects:
+
+```sh
+claude mcp add --transport http --scope user finch http://127.0.0.1:8765/mcp
+```
+
+`claude mcp list` should now show finch as connected. Sessions that were already open need restarting.
+
+**3. Tell Claude when to use it.** Without this, Claude tends to answer from general knowledge instead of searching. Add it to `~/.claude/CLAUDE.md`:
+
+```markdown
+# finch: the debug history
+
+The finch MCP server keeps a history of bugs from all my projects.
+
+- When I report an error, or you hit one, call `search_debug` before you
+  explain or fix it, even if you think you know the answer. Use two or three
+  distinctive words from the error; if nothing comes back, try fewer or others.
+  If a saved bug matches, open it with `read_debug` for the cause and what
+  was tried, and say so. Skip this only for typos and the like.
+- For a real bug, save it with `save_debug` once you know the error. Skip
+  typos and other slips fixed in a minute.
+- Update the same record with `update_debug` as you go: what you tried that
+  didn't work, the cause, the fix, and the commit that fixed it. Then set its
+  status to fixed.
+- Never save passwords, API keys, tokens or personal data. Replace them with
+  `<removed>` in error text.
+- If finch isn't running, mention it once and carry on without it.
+```
+
+**4. Import commits** (optional, needs Python 3.9 or later). Run this for each repo you want to search, and again whenever you want to add newer commits:
+
+```sh
+python tools/import_git.py path/to/repo
+```
+
+## Rules
+
+**What Claude can do**
+
+| | Tools |
+|---|---|
+| Bugs | `save_debug`, `update_debug`, `search_debug`, `read_debug`, `read_debug_versions`, `delete_debug`, `restore_debug` |
+| Commits | `search_commits` |
+| The engine, read-only | `engine_stats`, `explain_read` |
+
+**What only you can do**
+
+- **Purge a record for good.** Claude's delete only hides a record, and can be undone. Purging erases every version of it from every file, and works only while the server is stopped:
+
+  ```sh
+  docker compose stop
+  docker compose run --rm finch lsm purge /data 00000001
+  docker compose start
+  ```
+
+  In Git Bash on Windows, write `//data`, because it turns `/data` into a Windows path.
+
+- **Import commits.** The container has no access to your repos. The script runs on your computer and sends only what finch needs.
+
+**Your data**
+
+- It lives in a Docker volume, so it survives restarting, replacing or rebuilding the container. `docker compose down` keeps it. **`docker compose down -v` deletes it.**
+- The port is open only to your own computer, and requests coming from websites are refused. There is no password, so any program on your computer can connect.
+- The database isn't encrypted. If a secret ends up in a record, purge the record and replace the secret.
+
+## Design
+
+```
+Claude session 1 ─┐
+Claude session 2 ─┼─ local HTTP ─> container                      ─> Docker volume
+import_git.py    ─┘                (Python server + C++ engine)      (database files)
+```
+
+Only one process can have the database open, so one long-running server holds it and every Claude session shares that server. The C++ engine is loaded into the Python server as a module, using pybind11.
+
+### Writing
+
+```
+write ─> log on disk (WAL) ─> skip list in memory ─> level 0 ─> level 1 ─> ... ─> level 6
+                                               flush        merge      merge
+```
+
+1. A write goes to the **write-ahead log** first and is synced to disk. Only then is it reported as saved.
+2. It then goes into a **skip list**, a sorted list in memory. After a crash, the log is replayed to rebuild it.
+3. At about 4 MB, the skip list is saved in the background as a **sorted table** (SSTable), while a second one takes new writes. Its log is deleted only once the **manifest**, the list of tables in use, includes the new table.
+4. Tables are **merged** down through levels. Level 0 merges once it has 4 tables, level 1 once it passes 10 MB, and each level below holds ten times more than the one above. Merging drops versions nobody needs any more.
+
+A record and its search index are written in one batch, so a crash can never leave one without the other.
+
+### Reading
+
+A read checks the newest data first and stops at the first match: the skip lists, then level 0 from newest to oldest, then each deeper level. Most tables are skipped without being read:
+
+- by **key range**, when the key falls outside what the table holds;
+- by **bloom filter**, a small summary kept in memory that answers "definitely not here" or "maybe here". It is wrong about 1% of the time, and only ever in the "maybe" direction.
+
+`explain_read` shows this for a real record. Here is one looked up in a test database of about 29 MB:
+
+> Looked in 9 places, skipped 4 table(s) by key range, skipped 3 by bloom filter, found it in table 17 (level 1), never had to open 3 older table(s).
+
+### Versions
+
+Every write gets a **sequence number**, one higher than the last, so a read can ask for a key as it was at any point. A delete is a write too: it adds a marker, which can go only once no deeper level could hold an older copy of the key.
+
+What merging keeps depends on how the key starts:
+
+| Key | Holds | Merging keeps |
+|---|---|---|
+| `debug/<id>` | a bug | every version |
+| `commit/<repo>/<hash>` | a commit | the newest version |
+| `idx/debug/<word>/<id>` | search index for bugs | the newest version |
+| `idx/commit/<word>/<time>/<repo>/<hash>` | search index for commits | the newest version |
+
+### Searching
+
+Search is by keyword. Saving a record adds an index key for each word in it, up to 200, leaving out very common ones. A search finds records that contain every word given, newest first. Words match whole, so "flush" doesn't find "flushing".
+
+## Tests
+
+They run on GitHub on every push.
+
+| Test | What it checks |
+|---|---|
+| Random kills | The engine is killed at random moments 60 times, often partway through a flush. Every write it reported as saved must still be there. |
+| Model | Thousands of random operations must give the same results as a simple in-memory map. |
+| Damaged files | A log cut off by a crash recovers. Damage anywhere else is reported and never read as "missing". |
+| Purge | A purged string appears in none of the database files. |
+| Sanitizers | The C++ tests run again with checks for memory errors, undefined behaviour and thread races. |
+| Server | Every tool is called the way Claude calls it, including over HTTP with two sessions at once. |
+| Import | A second import of a real git repo adds only the new commits. |
+| Container | A bug is saved, the container is replaced, and the bug is still there. |
+
+To run the C++ tests you need CMake, a C++20 compiler and Python:
+
+```sh
+cmake -S . -B build
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+For the container check, which uses its own database and leaves yours alone:
+
+```sh
+pip install -r server/requirements.txt
+python server/check_container.py
+```
+
+## Limits
+
+- The kill tests cover the program dying, not the power going out.
+- Speed hasn't been measured, so finch makes no claims about it.
+- Claude won't always remember to search or save. You can always ask it to.
+
+## Where things are
+
+| Folder | |
+|---|---|
+| [`src/`](src) | The engine, and the bug and commit history on top of it (C++) |
+| [`server/`](server) | The MCP server (Python), and the module that connects it to the engine |
+| [`tools/`](tools) | `lsm`, for purging, and `import_git.py` |
+| [`tests/`](tests) | Tests for the engine |
+| [`PLAN.md`](PLAN.md) | The decisions made before building, and the stages |

@@ -5,7 +5,7 @@
 #
 # To purge a record for good, with the server stopped:
 #   docker compose stop
-#   docker compose run --rm finch lsm purge /data <id>
+#   docker compose run --rm finch lsm purge /data <id>    (//data in Git Bash)
 #   docker compose start
 name: finch
 

@@ -8,7 +8,7 @@ A storage engine built from scratch in C++ as an LSM tree. Claude connects to it
 
 **Goals, in order when they conflict:** portfolio, learning, daily use. Losing saved data is a failure under all three.
 
-**Who does what:** Claude writes the code. You direct, review, and can explain each stage before the next one starts. The README says it was built with Claude.
+**Who does what:** Claude writes the code. You direct, review, and can explain each stage before the next one starts.
 
 ## Scope
 
