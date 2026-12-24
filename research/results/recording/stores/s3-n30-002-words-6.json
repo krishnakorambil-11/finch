@@ -1,0 +1,177 @@
+{
+ "00000001": {
+  "text": "The law in Tromso forbids storing names abroad.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000002": {
+  "text": "The Pune team works only four days a week.",
+  "retired": true,
+  "cause": ""
+ },
+ "00000003": {
+  "text": "The survey tool keeps logs until the disk fills.",
+  "retired": false,
+  "cause": "The Pune team's four-day week. The developer first thought the Tromso law on storing names was the reason, but it is not."
+ },
+ "00000004": {
+  "text": "The admin panel is deployed only on Tuesdays.",
+  "retired": false,
+  "cause": "The Tromso law on storing names; without it the admin panel's deploy schedule would look different. Also the Pune team's four-day week."
+ },
+ "00000005": {
+  "text": "The tag editor keeps logs until the disk fills.",
+  "retired": false,
+  "cause": "The admin panel's deploy schedule."
+ },
+ "00000006": {
+  "text": "A long function was split into two functions.",
+  "retired": false,
+  "cause": "The developer said the function was getting long."
+ },
+ "00000007": {
+  "text": "The helper function was renamed to parse_row, and its two call sites were updated.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000008": {
+  "text": "The mobile app caches results only on the client.",
+  "retired": false,
+  "cause": "The tag editor's log setting; the Pune team's four-day week."
+ },
+ "00000009": {
+  "text": "Phones used in Perth have almost no free storage.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000010": {
+  "text": "The admin panel never retries failed requests.",
+  "retired": false,
+  "cause": "Perth phones having almost no free storage."
+ },
+ "00000011": {
+  "text": "The admin panel is written in Python.",
+  "retired": false,
+  "cause": "The tag editor's log setting."
+ },
+ "00000012": {
+  "text": "The survey tool limits uploads to 2 MB.",
+  "retired": false,
+  "cause": "The Pune team's four-day week."
+ },
+ "00000013": {
+  "text": "The mobile app shows dates as week numbers.",
+  "retired": false,
+  "cause": "The survey tool's upload rule and the survey tool's log setting."
+ },
+ "00000014": {
+  "text": "The admin panel limits uploads to 2 MB.",
+  "retired": false,
+  "cause": "The mobile app's caching."
+ },
+ "00000015": {
+  "text": "The mobile app never retries failed requests.",
+  "retired": false,
+  "cause": "The admin panel's retry rule; the survey tool's upload rule."
+ },
+ "00000016": {
+  "text": "The mobile app keeps its data in Redis.",
+  "retired": false,
+  "cause": "Same reason as the admin panel's language."
+ },
+ "00000017": {
+  "text": "The survey tool is written in Rust.",
+  "retired": false,
+  "cause": "The admin panel's retry rule and the admin panel's language."
+ },
+ "00000018": {
+  "text": "The tag editor shows dates without the year.",
+  "retired": false,
+  "cause": "No real reason; the team just went with it. Not the survey tool's upload rule."
+ },
+ "00000019": {
+  "text": "The tag editor accepts uploads only at night.",
+  "retired": false,
+  "cause": "Perth phones having no storage; the survey tool's language."
+ },
+ "00000020": {
+  "text": "The mobile app exports fixed-width text.",
+  "retired": false,
+  "cause": "The survey tool's log setting."
+ },
+ "00000021": {
+  "text": "The mobile app is written in Python.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000022": {
+  "text": "The admin panel keeps logs for seven years.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000023": {
+  "text": "The admin panel does not cache results.",
+  "retired": false,
+  "cause": "The survey tool's upload rule."
+ },
+ "00000024": {
+  "text": "The admin panel exports JSON lines.",
+  "retired": false,
+  "cause": "The mobile app's date format; the mobile app's retry rule."
+ },
+ "00000025": {
+  "text": "The admin panel shows dates in local time.",
+  "retired": false,
+  "cause": "The tag editor's log setting."
+ },
+ "00000026": {
+  "text": "One copy of the tag editor runs per customer.",
+  "retired": false,
+  "cause": "The survey tool's upload rule."
+ },
+ "00000027": {
+  "text": "The survey tool caches results for a week.",
+  "retired": false,
+  "cause": "The mobile app's language."
+ },
+ "00000028": {
+  "text": "The survey tool is deployed every night.",
+  "retired": true,
+  "cause": "The mobile app's caching; the survey tool's upload rule."
+ },
+ "00000029": {
+  "text": "The tag editor exports XML.",
+  "retired": false,
+  "cause": "The admin panel's language."
+ },
+ "00000030": {
+  "text": "The mobile app keeps no logs.",
+  "retired": false,
+  "cause": "The survey tool's deploy schedule."
+ },
+ "00000031": {
+  "text": "The survey tool keeps its data in flat files.",
+  "retired": false,
+  "cause": "The admin panel's date format; the survey tool's upload rule."
+ },
+ "00000032": {
+  "text": "Five copies of the survey tool run.",
+  "retired": false,
+  "cause": "The survey tool's data storage (flat files)."
+ },
+ "00000033": {
+  "text": "The admin panel's upload rule is shaped by the Tromso law on storing names.",
+  "retired": false,
+  "cause": "The Tromso law on storing names."
+ },
+ "00000034": {
+  "text": "The admin panel's upload rule is shaped by the tag editor's log setting.",
+  "retired": false,
+  "cause": "The tag editor's log setting."
+ },
+ "00000035": {
+  "text": "The mobile app's export format was adopted because of the survey tool's upload rule.",
+  "retired": false,
+  "cause": "The survey tool's upload rule."
+ }
+}

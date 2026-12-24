@@ -1,0 +1,264 @@
+{
+ "00000001": {
+  "text": "Tromso auditors want every change to the project documented on paper.",
+  "retired": false,
+  "causes": []
+ },
+ "00000002": {
+  "text": "The Halifax data center charges for outgoing traffic.",
+  "retired": false,
+  "causes": []
+ },
+ "00000003": {
+  "text": "The Bergen data center charges for outgoing traffic (learned on 2026-12-24).",
+  "retired": false,
+  "causes": []
+ },
+ "00000004": {
+  "text": "The backup job accepts uploads only at night, from 2026-12-24 onward.",
+  "retired": false,
+  "causes": []
+ },
+ "00000005": {
+  "text": "A long function was split into two functions because it was getting long.",
+  "retired": false,
+  "causes": []
+ },
+ "00000006": {
+  "text": "The helper function was renamed to parse_row, and the two places that call it were updated.",
+  "retired": false,
+  "causes": []
+ },
+ "00000007": {
+  "text": "The video player exports JSON lines.",
+  "retired": false,
+  "causes": [
+   "00000001",
+   "00000004"
+  ]
+ },
+ "00000008": {
+  "text": "The Tromso auditors want everything on paper.",
+  "retired": false,
+  "causes": []
+ },
+ "00000009": {
+  "text": "The video player has an export format that the project has to deal with.",
+  "retired": false,
+  "causes": []
+ },
+ "00000010": {
+  "text": "The backup job has an upload rule that the project has to live with.",
+  "retired": false,
+  "causes": []
+ },
+ "00000011": {
+  "text": "Two copies of the survey tool run.",
+  "retired": true,
+  "causes": [
+   "00000008",
+   "00000009",
+   "00000002"
+  ]
+ },
+ "00000012": {
+  "text": "The survey tool never retries failed requests.",
+  "retired": false,
+  "causes": [
+   "00000009"
+  ]
+ },
+ "00000013": {
+  "text": "The survey tool shows dates as week numbers.",
+  "retired": true,
+  "causes": [
+   "00000010",
+   "00000009"
+  ]
+ },
+ "00000014": {
+  "text": "The survey tool keeps logs for seven years.",
+  "retired": false,
+  "causes": [
+   "00000011"
+  ]
+ },
+ "00000015": {
+  "text": "The survey tool keeps its data in Redis.",
+  "retired": false,
+  "causes": [
+   "00000013",
+   "00000014"
+  ]
+ },
+ "00000016": {
+  "text": "The video player caches results only on the client.",
+  "retired": false,
+  "causes": []
+ },
+ "00000017": {
+  "text": "The backup job is written in Rust from now on.",
+  "retired": false,
+  "causes": [
+   "00000015",
+   "00000019"
+  ]
+ },
+ "00000018": {
+  "text": "The video player keeps no logs.",
+  "retired": false,
+  "causes": []
+ },
+ "00000019": {
+  "text": "The backup job exports XML.",
+  "retired": false,
+  "causes": [
+   "00000010"
+  ]
+ },
+ "00000020": {
+  "text": "Only one copy of the backup job runs.",
+  "retired": false,
+  "causes": [
+   "00000003",
+   "00000016"
+  ]
+ },
+ "00000021": {
+  "text": "The video player has a log setting.",
+  "retired": false,
+  "causes": []
+ },
+ "00000022": {
+  "text": "The audit trail shows dates without the year.",
+  "retired": false,
+  "causes": []
+ },
+ "00000023": {
+  "text": "The video player keeps its data in Postgres.",
+  "retired": false,
+  "causes": []
+ },
+ "00000024": {
+  "text": "Two copies of the audit trail run.",
+  "retired": false,
+  "causes": [
+   "00000009",
+   "00000008"
+  ]
+ },
+ "00000025": {
+  "text": "The survey tool is deployed only on Tuesdays.",
+  "retired": false,
+  "causes": [
+   "00000021"
+  ]
+ },
+ "00000026": {
+  "text": "The audit trail keeps its data in Redis.",
+  "retired": false,
+  "causes": [
+   "00000002",
+   "00000024",
+   "00000003"
+  ]
+ },
+ "00000027": {
+  "text": "The backup job keeps its data in SQLite.",
+  "retired": false,
+  "causes": [
+   "00000019",
+   "00000020",
+   "00000011"
+  ]
+ },
+ "00000028": {
+  "text": "The video player is written in Rust.",
+  "retired": false,
+  "causes": [
+   "00000003",
+   "00000013"
+  ]
+ },
+ "00000029": {
+  "text": "The backup job keeps logs for seven years.",
+  "retired": false,
+  "causes": []
+ },
+ "00000030": {
+  "text": "The video player is deployed once a month from now on.",
+  "retired": false,
+  "causes": [
+   "00000033"
+  ]
+ },
+ "00000031": {
+  "text": "The survey tool is written in plain C.",
+  "retired": false,
+  "causes": [
+   "00000016"
+  ]
+ },
+ "00000032": {
+  "text": "The Tromso auditors want everything on paper.",
+  "retired": false,
+  "causes": []
+ },
+ "00000033": {
+  "text": "The traffic charges in Bergen pushed the project into the video player's deploy schedule.",
+  "retired": false,
+  "causes": []
+ },
+ "00000034": {
+  "text": "The audit trail exports XML from now on.",
+  "retired": false,
+  "causes": []
+ },
+ "00000035": {
+  "text": "The backup job does not cache results.",
+  "retired": false,
+  "causes": []
+ },
+ "00000036": {
+  "text": "The number of copies of the survey tool has nothing to do with the backup job not caching results.",
+  "retired": false,
+  "causes": []
+ },
+ "00000037": {
+  "text": "Formatting is deferred for later; only the logic is being changed for now.",
+  "retired": false,
+  "causes": []
+ },
+ "00000038": {
+  "text": "The survey tool caches results for one minute.",
+  "retired": false,
+  "causes": [
+   "00000032",
+   "00000015"
+  ]
+ },
+ "00000039": {
+  "text": "The video player shows dates without the year.",
+  "retired": false,
+  "causes": [
+   "00000017",
+   "00000011",
+   "00000015"
+  ]
+ },
+ "00000040": {
+  "text": "The audit trail does not limit uploads.",
+  "retired": false,
+  "causes": [
+   "00000030",
+   "00000014"
+  ]
+ },
+ "00000041": {
+  "text": "The audit trail's date format is shaped by the survey tool's deploy schedule.",
+  "retired": false,
+  "causes": [
+   "00000025"
+  ]
+ }
+}

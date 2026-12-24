@@ -1,5 +1,7 @@
 # Step 6: can Claude record causes correctly?
 
+**Status, 2026-12-24:** run on made-up conversations; [the results](results/README.md). The check on real conversations hasn't been done, as it needs the user's labels.
+
 ```sh
 # Make the projects, and read one's conversations
 python research/causal/generate.py --projects 4 --size 30 --seed 3 --out research/data/recording-3

@@ -1,0 +1,212 @@
+{
+ "00000001": {
+  "text": "The law in Lima forbids storing names abroad.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000002": {
+  "text": "The Durban team works only four days a week.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000003": {
+  "text": "The long function was split into two functions.",
+  "retired": false,
+  "cause": "The developer asked to split the function because it was getting long."
+ },
+ "00000004": {
+  "text": "The help center limits uploads to ten per day.",
+  "retired": false,
+  "cause": "The Durban team works only four days a week."
+ },
+ "00000005": {
+  "text": "The refund handler keeps its data in flat files.",
+  "retired": false,
+  "cause": "The Durban team works only four days a week (same reason as the help center's ten-uploads-per-day limit)."
+ },
+ "00000006": {
+  "text": "The help center retries failed requests for an hour.",
+  "retired": false,
+  "cause": "The law in Lima forbids storing names abroad."
+ },
+ "00000007": {
+  "text": "The help center's ten-uploads-per-day limit is not caused by the Lima law on storing names.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000008": {
+  "text": "The help center's hour-long retry of failed requests is not caused by the refund handler's data storage.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000009": {
+  "text": "The translation service parks failed requests for a person to handle.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000010": {
+  "text": "The translation service's parking of failed requests is not caused by the refund handler's data storage.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000011": {
+  "text": "The review board caches results only on the client.",
+  "retired": false,
+  "cause": "No particular reason; the team just went with it."
+ },
+ "00000012": {
+  "text": "The help center shows dates without the year.",
+  "retired": false,
+  "cause": "The review board's caching."
+ },
+ "00000013": {
+  "text": "The review board keeps its data in SQLite.",
+  "retired": false,
+  "cause": "The translation service's retry rule."
+ },
+ "00000014": {
+  "text": "The review board keeps logs for seven years.",
+  "retired": false,
+  "cause": "The Lima law on storing names."
+ },
+ "00000015": {
+  "text": "The help center keeps logs until the disk fills.",
+  "retired": true,
+  "cause": ""
+ },
+ "00000016": {
+  "text": "The help center's warning about its logs filling the disk is not new and is harmless.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000017": {
+  "text": "The refund handler is written in Go.",
+  "retired": false,
+  "cause": "The review board's log setting."
+ },
+ "00000018": {
+  "text": "The long function was split into two functions.",
+  "retired": false,
+  "cause": "The function was getting long."
+ },
+ "00000019": {
+  "text": "The review board parks failed requests for a person to handle.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000020": {
+  "text": "The review board's parking of failed requests is not caused by the help center's hour-long retry rule.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000021": {
+  "text": "The translation service shows dates as week numbers.",
+  "retired": true,
+  "cause": "The review board's caching."
+ },
+ "00000022": {
+  "text": "The translation service's week-number dates are not caused by the help center's ten-uploads-per-day limit.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000023": {
+  "text": "The translation service keeps its data in SQLite.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000024": {
+  "text": "The translation service's SQLite storage is not caused by the help center's log setting.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000025": {
+  "text": "The refund handler retries failed requests twice.",
+  "retired": false,
+  "cause": "The review board's data storage."
+ },
+ "00000026": {
+  "text": "The refund handler exports CSV.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000027": {
+  "text": "The translation service is written in plain C.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000028": {
+  "text": "The help center keeps its data in flat files.",
+  "retired": false,
+  "cause": "The refund handler's export format."
+ },
+ "00000029": {
+  "text": "One copy of the refund handler runs per customer.",
+  "retired": false,
+  "cause": "The Durban team's four-day week, the refund handler's retry rule, and the help center's log setting."
+ },
+ "00000030": {
+  "text": "The review board's retry rule is shaped by its caching; without the caching it would look different.",
+  "retired": false,
+  "cause": "The review board caches results only on the client."
+ },
+ "00000031": {
+  "text": "The translation service exports fixed-width text.",
+  "retired": false,
+  "cause": "The translation service's date format; the number of copies of the refund handler."
+ },
+ "00000032": {
+  "text": "The help center caches results for one minute.",
+  "retired": false,
+  "cause": "The refund handler's export format; the review board's data storage; the help center's log setting."
+ },
+ "00000033": {
+  "text": "The refund handler shows dates without the year.",
+  "retired": false,
+  "cause": "The translation service's date format."
+ },
+ "00000034": {
+  "text": "The translation service does not cache results.",
+  "retired": false,
+  "cause": "The help center's log setting."
+ },
+ "00000035": {
+  "text": "One copy of the translation service runs.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000036": {
+  "text": "The translation service's retry rule is shaped by the Durban team's four-day week.",
+  "retired": false,
+  "cause": "The Durban team works only four days a week."
+ },
+ "00000037": {
+  "text": "The refund handler exports CSV in the format chosen because of the review board's retry rule.",
+  "retired": false,
+  "cause": "The review board's retry rule."
+ },
+ "00000038": {
+  "text": "The help center exports fixed-width text.",
+  "retired": false,
+  "cause": "The translation service's data storage."
+ },
+ "00000039": {
+  "text": "The help center is written in plain C.",
+  "retired": false,
+  "cause": "The refund handler's export format; the help center's deploy schedule."
+ },
+ "00000040": {
+  "text": "The help center is deployed only on Tuesdays.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000041": {
+  "text": "One copy of the help center runs.",
+  "retired": false,
+  "cause": "The help center's data storage."
+ },
+ "00000042": {
+  "text": "The refund handler keeps no logs.",
+  "retired": false,
+  "cause": "The help center's export format; the translation service's export format."
+ }
+}

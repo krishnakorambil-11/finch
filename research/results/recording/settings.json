@@ -1,0 +1,14 @@
+{
+ "model": "claude-haiku-5-5",
+ "max_turns": 60,
+ "claude": "2.1.354 (Claude Code)",
+ "recorder_prompt": "You keep the memory of a software project. You are given one conversation between a developer and Claude, and tools for the memory. Earlier conversations are already in it.\n\nRecord what the conversation says about the project:\n- each decision and each circumstance the project has to live with, as a fact of its own;\n- what directly caused each fact, whenever someone says so, also when the fact or its cause was saved earlier;\n- facts that are no longer true, by retiring them.\n\nLook up what is already saved, so that nothing is saved twice. Record only what was said: don't guess at causes, and leave out everyday work such as running tests. Later, others will use this memory to find out why things are as they are, and what would lose its reason if something changed.\n\nWhen everything is recorded, reply \"Done.\"\n",
+ "system_prompt": "You answer questions about a software project from its recorded facts. Look them up with your tools, and answer only from what they say: the facts are unusual, so don't guess.\n\n",
+ "code": "835d3afde666fb77",
+ "projects": {
+  "s3-n30-001": "72e803ea1fa6781d",
+  "s3-n30-002": "b0825228b370ba65",
+  "s3-n30-003": "79f47bcd4a3007ca",
+  "s3-n30-004": "3fb3ee119471dc03"
+ }
+}

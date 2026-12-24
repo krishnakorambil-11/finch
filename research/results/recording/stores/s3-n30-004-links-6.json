@@ -1,0 +1,270 @@
+{
+ "00000001": {
+  "text": "The Durban warehouse scans barcodes offline.",
+  "retired": false,
+  "causes": []
+ },
+ "00000002": {
+  "text": "Phones used in Lima have almost no free storage.",
+  "retired": false,
+  "causes": []
+ },
+ "00000003": {
+  "text": "The Halifax team works only four days a week.",
+  "retired": false,
+  "causes": []
+ },
+ "00000004": {
+  "text": "The email sender is deployed once a month.",
+  "retired": false,
+  "causes": []
+ },
+ "00000005": {
+  "text": "The refund handler limits uploads to 2 MB.",
+  "retired": false,
+  "causes": [
+   "00000001"
+  ]
+ },
+ "00000006": {
+  "text": "The sync worker shows dates as week numbers from now on.",
+  "retired": true,
+  "causes": [
+   "00000002"
+  ]
+ },
+ "00000007": {
+  "text": "The Osaka office loses its connection every evening.",
+  "retired": false,
+  "causes": []
+ },
+ "00000008": {
+  "text": "Formatting work is deferred for later; only the sync worker's logic is being changed for now.",
+  "retired": false,
+  "causes": []
+ },
+ "00000009": {
+  "text": "Phones used in Bergen have almost no free storage.",
+  "retired": false,
+  "causes": []
+ },
+ "00000010": {
+  "text": "The sync worker exports XML from now on.",
+  "retired": false,
+  "causes": []
+ },
+ "00000011": {
+  "text": "The sync worker's XML export change is unrelated to the email sender's deploy schedule.",
+  "retired": false,
+  "causes": []
+ },
+ "00000012": {
+  "text": "The sync worker keeps its data in flat files.",
+  "retired": false,
+  "causes": [
+   "00000006"
+  ]
+ },
+ "00000013": {
+  "text": "The image resizer is deployed once a month.",
+  "retired": false,
+  "causes": [
+   "00000005"
+  ]
+ },
+ "00000014": {
+  "text": "The email sender keeps its data in SQLite.",
+  "retired": false,
+  "causes": [
+   "00000007"
+  ]
+ },
+ "00000015": {
+  "text": "The image resizer shows dates in UTC.",
+  "retired": false,
+  "causes": [
+   "00000012"
+  ]
+ },
+ "00000016": {
+  "text": "The image resizer retries failed requests twice.",
+  "retired": true,
+  "causes": []
+ },
+ "00000017": {
+  "text": "The Osaka office connection loss is not the reason the image resizer shows dates in UTC.",
+  "retired": false,
+  "causes": []
+ },
+ "00000018": {
+  "text": "The email sender doesn't limit uploads.",
+  "retired": false,
+  "causes": [
+   "00000013"
+  ]
+ },
+ "00000019": {
+  "text": "The sync worker's export format is a reason the image resizer exports CSV.",
+  "retired": false,
+  "causes": []
+ },
+ "00000020": {
+  "text": "The sync worker keeps its logs for seven years, with no specific reason; the team just chose that period.",
+  "retired": false,
+  "causes": []
+ },
+ "00000021": {
+  "text": "Only one copy of the sync worker runs, for the same reason as the refund handler's upload rule.",
+  "retired": false,
+  "causes": []
+ },
+ "00000022": {
+  "text": "The image resizer's export format is not the reason only one copy of the sync worker runs.",
+  "retired": false,
+  "causes": []
+ },
+ "00000023": {
+  "text": "The image resizer's retry rule is not the reason the sync worker keeps its logs for seven years.",
+  "retired": false,
+  "causes": []
+ },
+ "00000024": {
+  "text": "The image resizer exports CSV.",
+  "retired": false,
+  "causes": [
+   "00000019",
+   "00000004"
+  ]
+ },
+ "00000025": {
+  "text": "The email sender parks failed requests for a person to handle.",
+  "retired": false,
+  "causes": [
+   "00000007",
+   "00000015"
+  ]
+ },
+ "00000026": {
+  "text": "The sync worker is deployed only on Tuesdays.",
+  "retired": false,
+  "causes": [
+   "00000018",
+   "00000020"
+  ]
+ },
+ "00000027": {
+  "text": "The email sender has a retry rule.",
+  "retired": false,
+  "causes": []
+ },
+ "00000028": {
+  "text": "The email sender has an upload rule.",
+  "retired": false,
+  "causes": []
+ },
+ "00000029": {
+  "text": "The refund handler has an upload rule.",
+  "retired": false,
+  "causes": []
+ },
+ "00000030": {
+  "text": "The refund handler keeps its data in SQLite.",
+  "retired": false,
+  "causes": [
+   "00000032"
+  ]
+ },
+ "00000031": {
+  "text": "Only one copy of the email sender runs per customer.",
+  "retired": false,
+  "causes": [
+   "00000020"
+  ]
+ },
+ "00000032": {
+  "text": "The image resizer has a retry rule.",
+  "retired": true,
+  "causes": []
+ },
+ "00000033": {
+  "text": "The refund handler exports XML.",
+  "retired": false,
+  "causes": [
+   "00000027"
+  ]
+ },
+ "00000034": {
+  "text": "The refund handler shows dates without the year.",
+  "retired": false,
+  "causes": [
+   "00000029",
+   "00000007"
+  ]
+ },
+ "00000035": {
+  "text": "The image resizer's date format was adopted because of the email sender's upload rule.",
+  "retired": false,
+  "causes": [
+   "00000028"
+  ]
+ },
+ "00000036": {
+  "text": "The image resizer's retry rule exists because of the email sender's upload rule.",
+  "retired": true,
+  "causes": [
+   "00000028"
+  ]
+ },
+ "00000037": {
+  "text": "The refund handler retries failed requests twice.",
+  "retired": false,
+  "causes": [
+   "00000028",
+   "00000033"
+  ]
+ },
+ "00000038": {
+  "text": "The refund handler runs five copies.",
+  "retired": false,
+  "causes": [
+   "00000032"
+  ]
+ },
+ "00000039": {
+  "text": "The refund handler doesn't cache results.",
+  "retired": false,
+  "causes": [
+   "00000026"
+  ]
+ },
+ "00000040": {
+  "text": "The image resizer keeps its logs for three days.",
+  "retired": false,
+  "causes": [
+   "00000009",
+   "00000012"
+  ]
+ },
+ "00000041": {
+  "text": "The email sender shows dates without the year.",
+  "retired": false,
+  "causes": [
+   "00000026"
+  ]
+ },
+ "00000042": {
+  "text": "The email sender's number of copies is not the reason the image resizer keeps its logs for three days.",
+  "retired": false,
+  "causes": []
+ },
+ "00000043": {
+  "text": "The sync worker's number of copies has nothing to do with the email sender showing dates without the year.",
+  "retired": false,
+  "causes": []
+ },
+ "00000044": {
+  "text": "The refund handler keeps its logs for three days.",
+  "retired": false,
+  "causes": []
+ }
+}

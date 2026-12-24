@@ -1,0 +1,207 @@
+{
+ "00000001": {
+  "text": "The helper was renamed to parse_row, and its two call sites were updated to match.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000002": {
+  "text": "The tests were failing and are green again after a missing import was fixed.",
+  "retired": false,
+  "cause": "A missing import."
+ },
+ "00000003": {
+  "text": "Phones used in Lima have almost no free storage.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000004": {
+  "text": "The Durban warehouse scans barcodes offline.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000005": {
+  "text": "The Halifax team works only four days a week.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000006": {
+  "text": "The email sender is deployed once a month from now on.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000007": {
+  "text": "The refund handler limits uploads to 2 MB.",
+  "retired": false,
+  "cause": "The Durban warehouse scanning barcodes offline."
+ },
+ "00000008": {
+  "text": "The sync worker shows dates as week numbers.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000009": {
+  "text": "The Osaka office loses its connection every evening.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000010": {
+  "text": "Formatting is deferred for now; only the logic is being changed.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000011": {
+  "text": "The sync worker keeps its data in flat files.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000012": {
+  "text": "The sync worker's date format has to be dealt with.",
+  "retired": true,
+  "cause": "The sync worker keeps its data in flat files; the Lima phones having almost no free storage."
+ },
+ "00000013": {
+  "text": "Phones used in Bergen have almost no free storage.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000014": {
+  "text": "The sync worker exports XML from now on.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000015": {
+  "text": "The email sender's deploy schedule has nothing to do with the sync worker's XML export.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000016": {
+  "text": "The image resizer is deployed once a month.",
+  "retired": false,
+  "cause": "The refund handler's upload rule."
+ },
+ "00000017": {
+  "text": "The email sender doesn't limit uploads.",
+  "retired": false,
+  "cause": "The image resizer's deploy schedule."
+ },
+ "00000018": {
+  "text": "The email sender keeps its data in SQLite.",
+  "retired": false,
+  "cause": "The Osaka office losing its connection."
+ },
+ "00000019": {
+  "text": "The image resizer shows dates in UTC.",
+  "retired": false,
+  "cause": "The sync worker's data storage."
+ },
+ "00000020": {
+  "text": "The Osaka office losing its connection is not the reason the image resizer shows dates in UTC.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000021": {
+  "text": "The image resizer retries failed requests twice.",
+  "retired": true,
+  "cause": "The email sender's upload rule."
+ },
+ "00000022": {
+  "text": "Formatting changes are deferred for later; for now only the logic is being changed.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000023": {
+  "text": "The image resizer exports CSV.",
+  "retired": false,
+  "cause": "The sync worker's export format."
+ },
+ "00000024": {
+  "text": "One copy of the sync worker runs.",
+  "retired": false,
+  "cause": "The refund handler's upload rule."
+ },
+ "00000025": {
+  "text": "The Osaka office loses its connection.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000026": {
+  "text": "The email sender parks failed requests for a person to handle.",
+  "retired": false,
+  "cause": "The Osaka office losing its connection; the image resizer's date format."
+ },
+ "00000027": {
+  "text": "The sync worker keeps logs for seven years.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000028": {
+  "text": "The sync worker is deployed only on Tuesdays.",
+  "retired": false,
+  "cause": "The email sender's upload rule; the sync worker's log setting."
+ },
+ "00000029": {
+  "text": "The refund handler exports XML.",
+  "retired": false,
+  "cause": "The email sender's retry rule."
+ },
+ "00000030": {
+  "text": "The refund handler retries failed requests twice.",
+  "retired": false,
+  "cause": "The email sender's upload rule; the refund handler's export format."
+ },
+ "00000031": {
+  "text": "The refund handler keeps its data in SQLite.",
+  "retired": false,
+  "cause": "The image resizer's retry rule."
+ },
+ "00000032": {
+  "text": "One copy of the email sender runs per customer.",
+  "retired": false,
+  "cause": "The sync worker's log setting."
+ },
+ "00000033": {
+  "text": "The refund handler shows dates without the year.",
+  "retired": false,
+  "cause": "The refund handler's upload rule; the Osaka office losing its connection."
+ },
+ "00000034": {
+  "text": "The project uses the image resizer's date format.",
+  "retired": false,
+  "cause": "The email sender's upload rule."
+ },
+ "00000035": {
+  "text": "The refund handler runs five copies.",
+  "retired": false,
+  "cause": "The image resizer's retry rule."
+ },
+ "00000036": {
+  "text": "The refund handler doesn't cache results.",
+  "retired": false,
+  "cause": "The sync worker's deploy schedule."
+ },
+ "00000037": {
+  "text": "The image resizer keeps logs for three days.",
+  "retired": false,
+  "cause": "The Bergen phones having almost no free storage; the sync worker's data storage."
+ },
+ "00000038": {
+  "text": "The refund handler keeps logs for three days.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000039": {
+  "text": "The email sender shows dates without the year.",
+  "retired": false,
+  "cause": "The sync worker's deploy schedule, the same reason as the refund handler not caching results."
+ },
+ "00000040": {
+  "text": "The number of copies of the email sender is not the reason the image resizer keeps logs for three days.",
+  "retired": false,
+  "cause": ""
+ },
+ "00000041": {
+  "text": "The number of copies of the sync worker has nothing to do with the email sender showing dates without the year.",
+  "retired": false,
+  "cause": ""
+ }
+}

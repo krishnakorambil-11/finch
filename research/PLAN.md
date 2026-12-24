@@ -1,6 +1,6 @@
 # Research phase 1: causal memory
 
-**Status, 2026-12-24:** the [pilot](results/pilot/README.md) is done. The graph didn't give better answers on multi-step questions than the same causes as text, but it used fewer tokens. So the C++ layer is on hold, and the next step is [testing whether Claude records causes correctly](RECORDING.md).
+**Status, 2026-12-24:** done, except for the check on real conversations. [The results](results/README.md): a graph doesn't give better answers than the same causes as text, and Claude doesn't yet record causes well enough for either. The C++ layer stays on hold.
 
 The pilot doesn't need finch running. Nothing in `src/` or `server/` depends on this folder.
 
@@ -107,7 +107,7 @@ Drawn with matplotlib from the saved raw results, so anyone can redraw them. A s
 | 1 | Generator and scorer: **done** | Right answers score 1, missing ones 0, and the same seed gives the same project |
 | 2 | Pilot with the graph tools in plain Python, 4 projects and 3 setups (120 sessions): **done** | Text is neither near 0 nor near 1. It was near 1, so this failed |
 | 3 | Decide whether to go on: **done** | The graph's lead on multi-step questions was 0, so not to the C++ layer yet |
-| 6 | **Next:** Claude records the facts itself, from conversations | [RECORDING.md](RECORDING.md) |
+| 6 | Claude records the facts itself, from conversations: **done** on made-up ones | [RECORDING.md](RECORDING.md). It missed the limits set in advance |
 | 4 | On hold: the `facts` layer in C++, and its tools | Same answers as the Python version on random graphs; survives the kill test |
 | 5 | On hold: full run on finch, and the charts | The rule above |
 
