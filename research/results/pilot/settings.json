@@ -1,0 +1,13 @@
+{
+ "model": "claude-haiku-5-5",
+ "max_turns": 40,
+ "claude": "2.1.354 (Claude Code)",
+ "system_prompt": "You answer questions about a software project from its recorded facts. Look them up with your tools, and answer only from what they say: the facts are unusual, so don't guess.\n\n",
+ "memory": "de599ca4766c85a7",
+ "projects": {
+  "s1-n30-001": "c70d33f838a52424",
+  "s1-n30-002": "b0c84fafbe2b4356",
+  "s1-n300-001": "fe7e8febfb35bf59",
+  "s1-n300-002": "d29e06cae89c0a25"
+ }
+}

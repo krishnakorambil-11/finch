@@ -17,11 +17,11 @@ A storage engine built from scratch in C++ as an LSM tree. Claude connects to it
 | LSM engine | Research memory | Clipboard history |
 | Debug history and keyword search | Tab archiving | |
 | Version history | Terminal history | |
-| Git commit import and search | Benchmarks | |
+| Git commit import and search | Speed benchmarks | |
 | MCP server | | |
 | Docker packaging | | |
 
-With no benchmarks, the README makes no speed claims. It shows correctness instead.
+With no speed benchmarks, the README makes no speed claims. It shows correctness instead. The research in [`research/`](research/PLAN.md) measures answer quality, not speed.
 
 ## Architecture
 
