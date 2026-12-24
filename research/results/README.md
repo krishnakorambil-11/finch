@@ -3,7 +3,7 @@
 2026-12-24. Claude Haiku 5.5, made-up projects, 288 sessions in the two tests, about $0.50 at list prices.
 
 1. **A cause graph didn't give better answers than the same causes written as text.** It took less work.
-2. **Claude didn't record causes well enough for either to be relied on.** Fixing that matters more than how causes are stored.
+2. **On our made-up conversations, Claude didn't record causes well enough for either to be relied on.** They differ from real ones in ways that change the score, so 68% isn't an estimate for real use: see [How realistic is this?](#how-realistic-is-this)
 
 ![Four charts: scores and tokens for graph and text, and how well Claude records causes](phase1.png)
 
@@ -39,6 +39,29 @@ By the rules set in advance:
 - **Don't build the C++ `facts` layer.** Its case was better answers.
 - **Don't add linked causes yet.** They missed both limits, and answered no better than words. Keep the `cause` field as it is.
 - **Next to try:** help Claude recognise a fact it already has, for example by showing it similar saved facts before it saves a new one.
+
+## How realistic is this?
+
+Checked afterwards, against published work and finch's own commits. The method holds up better than the data.
+
+**In line with common practice:** made-up data with known answers, questions across several sessions, and questions with no answer, as in [LongMemEval](https://arxiv.org/abs/2410.10813). Scoring by code avoids the bias of using a model as judge.
+
+**Not like real use:**
+
+| | Here | In practice |
+|---|---|---|
+| Where a cause is told | 83% in another conversation than the effect (a side effect of how causes were drawn) | Unknown. finch's commits mostly give the reason in the same message, but commits are written to stand alone |
+| Wording | "Because" and its like most often | finch's commits: ", so" 29 times, "because" 3 |
+| Whether a reason is given | For most decisions | [About half](https://arxiv.org/abs/2604.10345) of 63 commits studied had no stated need in any linked document. [Another project](https://arxiv.org/abs/2403.18832) had reasons in 99% |
+| Chains | Random, up to 6 steps | Not measured. Probably shorter, and they make sense |
+| Conversations | About 1,000 characters, one fact a line | Long, with code, corrections and changes of mind |
+| Saving a fact | Claude must find similar ones by exact words, as in finch | [Mem0](https://arxiv.org/abs/2504.19413) looks up facts with a similar meaning first, which targets our main error |
+
+**The first row changes the result.** Claude found 88% of causes told in the same conversation and 64% of the others. If 80% had been told in the same conversation, those rates would give 83%, above the target. Only 24 causes were of that kind, so this is rough.
+
+**What still stands:** Test 1. Long chains favour the graph, and it still gave no better answers, so shorter real ones are unlikely to change that. The duplicate-fact problem is real for a memory that searches by exact words, but how often it happens in real use isn't known.
+
+Groups here have 4 to 20 questions. [ConvoMem](https://arxiv.org/abs/2511.10523) calls fewer than 100 for each category unreliable.
 
 ## Limits
 
