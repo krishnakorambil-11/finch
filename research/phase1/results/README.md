@@ -100,4 +100,4 @@ python research/causal/report_recording.py research/data/recording-3 research/ph
 python research/causal/charts.py research/data/recording-3
 ```
 
-The pilot's projects need the code as it was at commit f6aed9e, as the lookup questions were changed after it.
+The pilot's projects need the code as it was at commit 3374144, as the lookup questions were changed after it.
