@@ -115,7 +115,7 @@ def recorded_scores(ax, answers) -> None:
                               "Claude's records,\ncauses in words"])
     ax.set_ylim(0, 1.15)
     ax.set_yticks([0, 0.5, 1])
-    clean(ax, "Imperfect records cost far more than the format",
+    clean(ax, "Answers from Claude's own records are worse",
           "Score (F1), 40 questions each. Dots are the 4 projects", "y")
 
 

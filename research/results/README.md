@@ -37,8 +37,26 @@ One likely reason is that search matches whole words, as in finch: "log setting"
 
 By the rules set in advance:
 - **Don't build the C++ `facts` layer.** Its case was better answers.
-- **Don't add linked causes yet.** They missed both limits, and answered no better than words. Keep the `cause` field as it is.
+- **Don't add linked causes yet.** They missed both limits, and we have no evidence that they answer better than words. Keep the `cause` field as it is.
 - **Next to try:** help Claude recognise a fact it already has, for example by showing it similar saved facts before it saves a new one.
+
+## How sure are these numbers?
+
+Added afterwards. Questions about one project share its facts, so the project is the unit, and there are only 4 in each test. These are 95% t intervals over projects. With 4 they are rough.
+
+| | Average | 95% interval |
+|---|---|---|
+| Test 1: Graph minus Text | +0.03 | -0.05 to +0.11 |
+| Test 1: Text minus No causes | +0.60 | +0.47 to +0.73 |
+| Test 2: Perfect minus Links | +0.31 | +0.09 to +0.53 |
+| Test 2: Links minus Words | -0.01 | **-0.33 to +0.32** |
+| Test 2: causes found, averaged by project | 68% | **55% to 82%** |
+
+- **Solid:** writing causes down helps, and imperfect records hurt.
+- **Not shown:** that links and words are equally good. The equal averages hide projects that differ by up to 0.26 either way.
+- **Not certain:** that Claude is below the 80% target. It scored below it, but the interval includes it.
+
+The limits for Test 2 were committed before its sessions ran. Those for Test 1 were written first but committed together with its results, so the history can't prove it.
 
 ## How realistic is this?
 
