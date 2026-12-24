@@ -1,7 +1,7 @@
 """Facts and what caused them, and the questions a cause graph can answer.
 
 This decides what the right answers are, so it is kept simple rather than fast.
-research/PLAN.md has the rules.
+research/phase1/PLAN.md has the rules.
 """
 
 from __future__ import annotations

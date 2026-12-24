@@ -96,7 +96,7 @@ Groups here have 4 to 20 questions. [ConvoMem](https://arxiv.org/abs/2511.10523)
 ```sh
 pip install -r server/requirements.txt -r research/requirements.txt
 python research/causal/generate.py --projects 4 --size 30 --seed 3 --out research/data/recording-3
-python research/causal/report_recording.py research/data/recording-3 research/results/recording
+python research/causal/report_recording.py research/data/recording-3 research/phase1/results/recording
 python research/causal/charts.py research/data/recording-3
 ```
 

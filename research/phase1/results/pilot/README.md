@@ -35,7 +35,7 @@ Calls and tokens are averages for each session, over both sizes.
 `results.jsonl` has every reply, and `settings.json` the conditions. To score them again:
 
 ```sh
-python research/causal/report.py research/results/pilot
+python research/causal/report.py research/phase1/results/pilot
 ```
 
 The projects are the first two of each size from `generate.py` with `--seed 1`.

@@ -21,7 +21,7 @@ A storage engine built from scratch in C++ as an LSM tree. Claude connects to it
 | MCP server | | |
 | Docker packaging | | |
 
-With no speed benchmarks, the README makes no speed claims. It shows correctness instead. The research in [`research/`](research/PLAN.md) measures answer quality, not speed.
+With no speed benchmarks, the README makes no speed claims. It shows correctness instead. The research in [`research/`](research/README.md) measures answer quality, not speed.
 
 ## Architecture
 

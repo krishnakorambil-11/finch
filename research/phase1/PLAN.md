@@ -122,13 +122,6 @@ Runs cost usage, so they are started by hand, never in CI. The pilot doesn't use
 - Sessions run without the user's `CLAUDE.md`, memory, settings or other tools. The run stops if Claude has any tool that isn't the setup's.
 - Running out of turns scores 0. A session that breaks or times out isn't saved, and is tried again next time.
 
-## Rules for the next test
-
-- Commit the question, limits and analysis alone, before any session runs. Add results below them, and list any change of plan.
-- Give an interval for each main result, with projects as the unit. Choose the number of projects from the smallest difference that would change a decision.
-- Test the test: include a case with a known difference, and check that it shows up.
-- Keep some projects or conversations unopened until the method is final, and use them once.
-
 ## Known limits of the test set
 
 - **The graph tools return the answer**, worked out by code. So the graph scoring high is expected. What matters is how far Text falls behind, and at what cost.

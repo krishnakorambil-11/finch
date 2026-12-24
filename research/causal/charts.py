@@ -3,8 +3,8 @@
     pip install -r research/requirements.txt
     python research/causal/charts.py research/data/recording-3
 
-Takes the folder of projects used in the recording test, which RECORDING.md
-says how to make. Writes research/results/phase1.png.
+Takes the folder of projects used in the recording test, which
+phase1/RECORDING.md says how to make. Writes research/phase1/results/phase1.png.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from report_recording import analyse
 from run import read_results
 from score import score
 
-RESULTS = Path(__file__).resolve().parents[1] / "results"
+RESULTS = Path(__file__).resolve().parents[1] / "phase1" / "results"
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 BLUE, ORANGE, GRAY = "#257de0", "#f47230", "#a3a3a3"
 
