@@ -212,7 +212,9 @@ def make_questions(rng: random.Random, facts: list[Fact], topics: dict[str, str]
             f'"{fact.text}"? {YES_NO}', safe))
 
     for _ in range(2):
-        fact = choose(i for i in supported if i in topics)
+        # "How does X cache results?" is a bad question when it doesn't.
+        fact = choose(i for i in supported if i in topics and not any(
+            no in graph.facts[i].text for no in ("doesn't", "never", "keeps no")))
         questions.append(Question(
             "lookup", f"Which fact says {topics[fact.id]}? {IDS}", [fact.id]))
 

@@ -1,23 +1,55 @@
 """Stands in for the claude command, so that tests start no real sessions.
 
 Takes the same options, uses the real memory server, and prints events in the
-same shape. FAKE_CLAUDE makes it misbehave: fail, turns, tools or hang.
+same shape. FAKE_CLAUDE makes it misbehave: fail, turns, tools or hang; or, when
+recording, lazy: it records nothing.
 """
 
 import json
 import os
 import sys
 import time
+from pathlib import Path
 
 import anyio
 from mcp import Client, StdioServerParameters
 
 sys.path[:0] = [os.path.dirname(__file__), os.path.join(os.path.dirname(__file__), "../causal")]
+from conversations import load  # noqa: E402
 from solver import solve  # noqa: E402
 
 
 def say(**event):
     print(json.dumps(event), flush=True)
+
+
+async def record(conversation, kind, call):
+    """Record a conversation perfectly, from the project it was made from."""
+    facts, told = load(Path(os.environ["FAKE_PROJECT"]))
+    number = told.texts.index(conversation)
+    text = {f.id: f.text for f in facts}
+
+    async def saved(id):
+        found = (await call("search", query=text[id], limit=100))["facts"]
+        return next(f["id"] for f in found if f["text"] == text[id])
+
+    async def cause(effect):
+        """Its causes told so far."""
+        ids = [t.cause for t in told.causes if t.effect == effect and t.conversation <= number]
+        if kind == "links":
+            return {"causes": [await saved(id) for id in ids]}
+        return {"cause": " ".join(text[id] for id in ids)}
+
+    for fact in facts:
+        if told.told_in[fact.id] == number:
+            await call("save_fact", text=fact.text, **await cause(fact.id))
+    for each in told.causes:
+        if each.when == "later" and each.conversation == number:
+            await call("update_fact", id=await saved(each.effect), **await cause(each.effect))
+    if number == len(told.texts) - 1:
+        for fact in facts:
+            if fact.retired:
+                await call("retire_fact", id=await saved(fact.id))
 
 
 async def main():
@@ -28,7 +60,7 @@ async def main():
     assert os.environ["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1"
     assert os.listdir() == []
     with open(option["--system-prompt-file"], encoding="utf-8") as file:
-        assert "lost its reason" in file.read()
+        system = file.read()
     with open(option["--mcp-config"], encoding="utf-8") as file:
         server = json.load(file)["mcpServers"]["memory"]
     question = sys.stdin.read()
@@ -52,8 +84,16 @@ async def main():
                  "input": arguments}]})
             return (await client.call_tool(tool, arguments)).structured_content
 
-        setup = server["args"][-1]
-        answer = {} if setup == "none" else await solve(question, setup, call)
+        if server["args"][-1] == "write":
+            assert "keep the memory" in system
+            if mode != "lazy":
+                await record(question, server["args"][-2], call)
+            answer = "Done."
+        else:
+            assert "lost its reason" in system
+            setup = "text" if server["args"][-1] == "read" else server["args"][-1]
+            blank = setup == "none" or mode == "lazy" or server["args"][-2] == "words"
+            answer = {"ids": [], "safe": None} if blank else await solve(question, setup, call)
 
     end = dict(type="result", duration_ms=1500, total_cost_usd=0.01, num_turns=calls + 1,
                usage={"input_tokens": 100, "cache_read_input_tokens": 20,

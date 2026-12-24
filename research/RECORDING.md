@@ -1,6 +1,14 @@
 # Step 6: can Claude record causes correctly?
 
-Draft, 2026-12-24. Nothing here is built yet.
+```sh
+# Make the projects, and read one's conversations
+python research/causal/generate.py --projects 4 --size 30 --seed 3 --out research/data/recording-3
+python research/causal/conversations.py research/data/recording-3/s3-n30-001.json
+# Say what would run. Add --yes to start it, which uses Claude usage
+python research/causal/record.py --projects research/data/recording-3 --out research/data/recorded-3
+# Score it
+python research/causal/report_recording.py research/data/recording-3 research/data/recorded-3
+```
 
 The [pilot](results/pilot/README.md) gave Claude perfect records. In real use, Claude makes the records itself, from conversations where causes are mentioned in passing. If it gets them wrong, every answer built on them is wrong too, with or without a graph.
 
@@ -20,7 +28,7 @@ Made from `generate.py` projects with a new seed, so the true causes are known. 
 | Way | Example |
 |---|---|
 | Outright | "We're moving the tag editor to C **because** the Perth customer blocks unknown addresses." |
-| Loosely | "Perth blocks unknown addresses, **so** the tag editor... yeah, C it is." |
+| Loosely | "You remember the Perth customer? **So** the tag editor is written in plain C." |
 | By reference | "Same reason as the tag editor: the export goes to XML." |
 | In an earlier conversation | The cause was discussed two conversations ago, and is only named now |
 | Later | "By the way, the reason we did XML back then was the Perth thing." |
@@ -79,7 +87,15 @@ These limits are judgement calls, made now so they can't be chosen to suit the r
 
 Step 3 is there because the first pilot turned out too easy, which only showed after running it. If one project is already perfect, make the conversations harder before the other three.
 
-## Before starting
+## Practice project
 
-- Fix the lookup questions. "How does X cache results?" is a bad question when the fact says it doesn't.
+Project 1 of seed 2 was used to check the test, so it isn't part of the result. The first try found 11 of 36 causes, partly because the conversations were unfair:
+- "With X, I think Y" was saved as a belief of the developer's, which is a fair reading.
+- "I never said why" was used where a reason had been given, so Claude took the first one back.
+- "I keep coming back to X. OK: Y" was too vague.
+
+With those reworded it found 24 of 36. Claude's instructions weren't changed. The mistakes left were ones a careful reader wouldn't make, so the real run uses new projects, from seed 3, with nothing changed after seeing them.
+
+## Limits
+
 - One thing this doesn't test is whether Claude **remembers to record** at all while busy with other work. Here it is told to.

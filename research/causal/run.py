@@ -103,24 +103,41 @@ def clean_environment() -> dict[str, str]:
     }
 
 
-def ask(session: Session, claude: list[str], model: str, max_turns: int, timeout: float,
-        transcript: Path) -> dict[str, Any]:
+@dataclass(frozen=True)
+class Claude:
+    """How to start Claude. The same for every session in a run."""
+    command: list[str]
+    model: str
+    max_turns: int
+    timeout: float
+
+
+def ask(session: Session, claude: Claude, transcript: Path) -> dict[str, Any]:
     """Run one session, and return what to save about it."""
+    return start(claude, [str(HERE / "memory.py"), str(session.project.resolve()), session.setup],
+                 TOOLS[session.setup], SYSTEM_PROMPT + session.rules, session.question["text"],
+                 transcript)
+
+
+def start(claude: Claude, server: list[str], tools: tuple[str, ...], system: str, prompt: str,
+          transcript: Path) -> dict[str, Any]:
+    """Run a session with only the memory server's tools. `server` is the
+    Python script that serves them, and its arguments."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         temp = Path(temp)
-        config, prompt, empty = temp / "mcp.json", temp / "system.txt", temp / "empty"
+        config, system_file, empty = temp / "mcp.json", temp / "system.txt", temp / "empty"
         empty.mkdir()
         config.write_text(json.dumps({"mcpServers": {"memory": {
             "command": sys.executable,
-            "args": [str(HERE / "memory.py"), str(session.project.resolve()), session.setup],
+            "args": server,
         }}}), encoding="utf-8")
-        prompt.write_text(SYSTEM_PROMPT + session.rules, encoding="utf-8")
+        system_file.write_text(system, encoding="utf-8")
         command = [
-            *claude, "-p", "--model", model, "--max-turns", str(max_turns),
-            "--system-prompt-file", str(prompt),
+            *claude.command, "-p", "--model", claude.model, "--max-turns", str(claude.max_turns),
+            "--system-prompt-file", str(system_file),
             "--restricted", "--tools", "", "--disable-slash-commands",
             "--mcp-config", str(config), "--strict-mcp-config",
-            "--allowedTools", ",".join(f"mcp__memory__{t}" for t in TOOLS[session.setup]),
+            "--allowedTools", ",".join(f"mcp__memory__{t}" for t in tools),
             "--no-session-persistence", "--output-format", "stream-json", "--verbose"]
         # To a file, not a pipe: a pipe could stay open after a timeout, held
         # by something Claude started.
@@ -128,19 +145,19 @@ def ask(session: Session, claude: list[str], model: str, max_turns: int, timeout
             process = subprocess.Popen(command, cwd=empty, env=clean_environment(),
                                        stdin=subprocess.PIPE, stdout=out, stderr=errors)
             try:
-                process.communicate(session.question["text"].encode(), timeout=timeout)
+                process.communicate(prompt.encode(), timeout=claude.timeout)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-                raise SessionFailed(f"no answer after {timeout:g} seconds") from None
+                raise SessionFailed(f"no answer after {claude.timeout:g} seconds") from None
             except BaseException:
                 process.kill()
                 raise
         errors = (temp / "errors.txt").read_text(encoding="utf-8", errors="replace")
-    return read_transcript(transcript.read_text(encoding="utf-8"), session.setup, errors)
+    return read_transcript(transcript.read_text(encoding="utf-8"), tools, errors)
 
 
-def read_transcript(text: str, setup: str, errors: str = "") -> dict[str, Any]:
+def read_transcript(text: str, tools: tuple[str, ...], errors: str = "") -> dict[str, Any]:
     events = []
     for line in text.splitlines():
         try:
@@ -155,7 +172,7 @@ def read_transcript(text: str, setup: str, errors: str = "") -> dict[str, Any]:
     servers = {s["name"]: s["status"] for s in start.get("mcp_servers", [])}
     if servers.get("memory") != "connected":
         raise SessionFailed(f"the memory server didn't start: {servers}")
-    expected = {f"mcp__memory__{tool}" for tool in TOOLS[setup]}
+    expected = {f"mcp__memory__{tool}" for tool in tools}
     if set(start["tools"]) != expected:
         raise NotIsolated(f"expected only {sorted(expected)}, but Claude had {sorted(start['tools'])}")
 
@@ -293,7 +310,7 @@ def main(arguments: list[str] | None = None, claude: list[str] | None = None) ->
         "projects": {p.stem: digest(p) for p in projects}})
     try:
         run_all(sessions, args.out, args.jobs, lambda session, transcript: ask(
-            session, claude, args.model, args.max_turns, args.timeout, transcript))
+            session, Claude(claude, args.model, args.max_turns, args.timeout), transcript))
     except NotIsolated as error:
         sys.exit(f"Stopped, and nothing from that session was saved: {error}")
 
