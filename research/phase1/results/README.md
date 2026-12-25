@@ -33,6 +33,27 @@ One likely reason is that search matches whole words, as in finch: "log setting"
 - **"Same reason as Z"** was found 2 times in 9.
 - **No false reason was ever recorded** as a link, though people named several.
 
+## How much overhead is worth it?
+
+![Two charts: score against a token limit, with the sweet spot marked, and when recording links pays off](sweet_spot.png)
+
+**Left, asking (Test 1).** The sweet spot is the smallest token limit that gives 90% of a setup's full score. A question that needed more counts as 0.
+
+| | Sweet spot | Score there | Full score |
+|---|---|---|---|
+| Graph | about 8,000 tokens | 0.90 | 1.00 |
+| Text | about 50,000 tokens | 0.90 | 0.97 |
+| No causes | about 12,000 tokens | 0.35 | 0.38 |
+
+**Right, recording (Test 2).** Saving causes as links took 66% more tokens than saving them in words, and each question then took 48% fewer. So links pay off after about 8 questions about a project of 30 facts, and after 5 to 21 in single projects.
+
+- **Two different tests.** Links had only search and read, not the graph tools, so the right chart isn't about Graph.
+- **The 90% was chosen after seeing the data.** For shares from 80% to 95%, Graph stays at 8,000 to 9,000 tokens, but Text moves between 27,000 and 74,000.
+- **The limit is worked out afterwards.** Claude wasn't told about one, and might answer differently if it were.
+- **What recording causes costs at all wasn't measured.** That needs a setup which records facts without causes.
+- Tokens count cached input in full. At list prices links pay off after about 3 questions.
+- These are comparisons of a few designs. Finding the best amount of overhead needs one setting tried at several levels.
+
 ## What it means for finch
 
 By the rules set in advance:
@@ -98,6 +119,7 @@ pip install -r server/requirements.txt -r research/requirements.txt
 python research/causal/generate.py --projects 4 --size 30 --seed 3 --out research/data/recording-3
 python research/causal/report_recording.py research/data/recording-3 research/phase1/results/recording
 python research/causal/charts.py research/data/recording-3
+python research/causal/sweet_spot.py research/data/recording-3
 ```
 
 The pilot's projects need the code as it was at commit 3374144, as the lookup questions were changed after it.
