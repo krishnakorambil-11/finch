@@ -4,9 +4,8 @@ What finch's design should be, tested rather than guessed. Nothing in `src/` or 
 
 | Phase | Question | Answer |
 |---|---|---|
-| [1: causal memory](phase1/PLAN.md) | Does Claude answer better when it can follow recorded causes as a graph, compared with the same causes as text? | [Not in our tests](phase1/results/README.md), though it takes less work. Claude also doesn't yet record causes reliably. So the C++ graph layer is on hold |
-
-Phase 1 is done, except for checking how well Claude records causes from real conversations.
+| [1: causal memory](phase1/PLAN.md) | How much detail is worth saving about a bug, given the overhead? | Not run yet |
+| 1, [first test](phase1/GRAPH.md) | Does Claude answer better when it can follow recorded causes as a graph, compared with the same causes as text? | [Not in our tests](phase1/results/README.md), though it takes less work. So the C++ graph layer is on hold |
 
 ## Layout
 

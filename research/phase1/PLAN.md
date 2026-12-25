@@ -1,133 +1,73 @@
-# Research phase 1: causal memory
+# Phase 1: how much detail is worth saving?
 
-**Status, 2026-12-24:** done, except for the check on real conversations. [The results](results/README.md): a graph doesn't give better answers than the same causes as text, and Claude doesn't yet record causes well enough for either. The C++ layer stays on hold.
+> **Written on 2026-12-25 and committed before any real session ran.** Results go under "Results" at the end. Nothing above that is edited afterwards; changes of plan are listed there.
 
-The pilot doesn't need finch running. Nothing in `src/` or `server/` depends on this folder.
+**Question:** as Claude saves bugs in more detail, how much better do later sessions do, how much overhead does it add, and where is the sweet spot?
+
+Phase 1 was first narrowed to [whether a cause graph beats text](GRAPH.md) and [whether Claude records causes correctly](RECORDING.md). Those tests stand, but neither turned detail up step by step.
 
 ```sh
-pip install -r server/requirements.txt
-# Make test projects: 4 of 30 facts
-python research/causal/generate.py --projects 4 --size 30 --seed 1 --out research/data/projects
-# Say what the pilot would run. Add --yes to start it, which uses Claude usage
-python research/causal/run.py --projects research/data/projects --out research/data/pilot
-# Score what it saved
-python research/causal/report.py research/data/pilot
-# The tests, which start no Claude sessions
-python -m pytest -q research/tests
+pip install -r server/requirements.txt -r research/requirements.txt
+# Say what would run. Add --yes to start it, which uses Claude usage
+python research/causal/detail.py --out research/data/detail
+python research/causal/report_detail.py research/data/detail
 ```
 
-**Question:** does an agent answer better when it can follow recorded causes as a graph, compared with reading the same causes as text?
+## The dial
 
-## What others have done
+The levels are the fields of finch's `save_debug`, added one at a time.
 
-| Work | What it covers | What it leaves open |
-|---|---|---|
-| [Memories That Outlive Their Reasons](https://arxiv.org/abs/2610.25123) | Withdraws a stored check when something it was derived from fails. Its flat baseline keeps the relations as sentences. | Agents asking why, or what a removal would affect |
-| [PACMI](https://arxiv.org/abs/2610.05732) | Marks memories stale along given dependency edges | Always two hops; no test of marking too much |
-| [Structural lineage vs. stale state](https://arxiv.org/abs/2611.35443) | Which derived memories need repair, at depths 1 to 5 | Software decisions, "why" questions |
-| [causal-memory](https://github.com/JingxuanC/causal-memory) | An MCP server with cause edges and its own benchmark | A baseline given the same causes as a text list |
-
-So causal memory isn't new, and neither is finding outdated reasons. What we haven't found tested is all of this together: software decisions, an agent asking why / what breaks / what lost its reason, and a baseline with exactly the same causes as text. That is what this phase adds.
-
-## Data model
-
-A new `facts` layer beside `history` and `commits`. The engine doesn't change.
-
-| Key | Holds | Merging keeps |
-|---|---|---|
-| `fact/<id>` | Text, status (live or retired), and the ids of its causes | Every version |
-| `idx/fact/<word>/<id>` | Keyword index | Newest only |
-| `idx/effect/<cause>/<effect>` | Empty: the way from a cause to its effects | Newest only |
-
-Causes are in the record itself, so only the other direction needs an index. Because every version of a record is kept, the graph as it was at any point can be rebuilt.
-
-This layer is on hold. If it is built, the rules are:
-- A fact and its index entries are written in one batch.
-- A write that would make a cycle is refused.
-- A fact recorded without causes is a root, not an orphan.
-- One surviving cause is enough to support a fact. A fact is **orphaned** when it is live and had causes, but every one is retired, deleted or itself orphaned.
-- Orphans are worked out when asked for, never stored, so they can't go stale.
-- Purging a fact also removes the `effect` entries on both sides of it.
-
-Tools: `why(id)`, `impact(id)` and `orphans()`. `impact` keeps two groups apart: everything downstream, and the part that would lose its last cause.
-
-## What is compared
-
-| Setup | Facts | Causes | Tools |
-|---|---|---|---|
-| No causes | Same | None | search, read |
-| Text | Same | Written in each fact, with ids | search, read |
-| Graph | Same | Same as Text | search, read, why, impact, orphans |
-| Everything in the prompt | Same | Same as Text | None |
-
-**Graph against Text is the result.** Graph against No causes would mostly show that more information helps. Text is a fair opponent: searching for a fact's id finds the facts that name it as a cause. The last setup shows whether memory tools are needed at all at that size.
-
-## Test set
-
-- **Made-up projects** from a seeded generator: software decisions with a known graph. It includes chains, facts with several causes, and similar but unrelated facts. Reasons are deliberately unusual, so that a model can't guess them from general knowledge.
-- **One real project:** finch's own decisions, with causes labelled by hand. Reported separately, since it is a single project.
-- **Two sizes**, 30 and 300 facts, because a small project fits in the prompt.
-
-| Question | Right answer |
+| Level | What is saved |
 |---|---|
-| Why do we do X? | Every cause behind it, back to the roots |
-| What loses its reason if X goes? | The facts left with no surviving cause |
-| Which decisions have lost their reason? | The orphans |
-| Is it safe to drop X? | Yes or no |
-| What does fact X say? | A plain lookup, where the graph shouldn't help |
-| Why X, when no reason was recorded? | "Not recorded" |
+| 0 | Nothing |
+| 1 | The error and the fix |
+| 2 | + the cause |
+| 3 | + what was tried and didn't work |
+| 4 | + ideas that were turned down, and why |
+| 5 | The whole conversation instead, saved without Claude's work |
 
-Depth is how many hops the furthest fact in the answer is from the one asked about, by the shortest way. "Why" and "what loses its reason" are asked at depths 1 to 4. The others have no depth.
+Also **perfect**: level 4 without mistakes, to tell losses in saving from losses in use.
 
-Each project has 10 questions: 2 why, 2 what loses its reason, 1 orphans, 2 is it safe (one yes, one no), 2 lookups and 1 with no recorded reason. Odd-numbered projects ask at depths 1 and 3, even-numbered ones at 2 and 4.
+## What happens
 
-## Scoring
+- **6 projects of 4 bugs.** Claude reads the conversation in which each bug was found and fixed, and saves it, once at each of levels 1 to 4. 12 other bugs, saved without mistakes, are in the memory already.
+- **10 tasks for each project**, each in a new session: what fixed it (2), what would show it's the same cause (2), what to try when that fix is gone (2), what would make a rejected idea possible (2), and a bug that isn't in the memory (2). Four choices, or "nothing on record settles this".
+- 96 saving and 420 task sessions, with Claude Haiku 5.5. About $0.40 at list prices.
 
-- The agent answers with fact ids (or yes or no), so scoring is by code against the known graph, with no model as judge.
-- Main score: F1 over ids, which penalises both missed and invented ones. Where the right answer is no ids, any id scores 0. Giving no readable answer always scores 0. Also exact match, tokens, tool calls and time.
-- Each question runs in a new session, with the same model, prompt and limits in every setup.
-- Compare setups question by question. Get 95% intervals by resampling whole projects, since questions about one project aren't independent.
+Scored by code: the share of right answers.
 
-Decided before running, for questions 2 or more hops deep:
-- **The graph helps** if it beats Text by at least 10 points of F1 and the interval excludes zero, without losing more than 5 points on plain lookups.
-- **Otherwise it doesn't**, and we report that. If scores tie but the graph uses far fewer tokens, that is a finding about cost, not quality.
+**Overhead** is in tokens as priced: written ones count as 5, ones sent again in the same session as 0.1. For each task it is what the task took beyond level 0, plus its share of saving the bug. Saving doesn't count the first reading of the conversation, which Claude has in front of it anyway.
 
-## Charts
+## How the sweet spot is decided
 
-1. **Score by depth**, one line per setup, with intervals. The main chart: if the idea works, Text falls with depth and Graph stays level.
-2. **Graph minus Text for each question type**, as dots with intervals around a zero line.
-3. **Score against tokens used**, one point per setup and project size.
+Net value = right answers × what one is worth − overhead. This is the net benefit used [in health economics](https://www.ncbi.nlm.nih.gov/books/NBK436886/) to choose between treatments. Dividing score by overhead instead would favor the cheapest level, however bad its answers.
 
-Drawn with matplotlib from the saved raw results, so anyone can redraw them. A small script also draws a project's cause graph with Mermaid, to check the test data by eye.
+- **A right answer is worth 20,000 tokens**: 5 points of score for every 1,000 tokens. That is a judgment, so the sweet spot is also shown for 1,000 to 100,000.
+- **A saved bug is used 2.5 times**, as in the test. Nobody knows the real number, so 0.1 to 10 are shown too.
+- **The sweet spot** is the level with the highest net value. It is **clear** if it is best in at least 90% of 10,000 resamples of the projects. If not, all levels best in at least 10% are named, and the cheapest of them is preferred.
+- **Each step** is reported with a 95% t interval over projects.
+- **How often a detail must matter** to be worth its overhead: the share of tasks which need it at which it breaks even.
+- **Level 5 depends on length.** Real conversations are far longer than these (about 6,000 characters). Assuming its extra overhead over level 4 grows with length, the report gives the length at which it stops being worth it.
 
-## Order of work
+**The test counts only if** perfect records score at least 0.90 and level 0 gets no more than the 2 in 10 tasks about unknown bugs.
 
-| # | Step | Check |
-|---|---|---|
-| 1 | Generator and scorer: **done** | Right answers score 1, missing ones 0, and the same seed gives the same project |
-| 2 | Pilot with the graph tools in plain Python, 4 projects and 3 setups (120 sessions): **done** | Text is neither near 0 nor near 1. It was near 1, so this failed |
-| 3 | Decide whether to go on: **done** | The graph's lead on multi-step questions was 0, so not to the C++ layer yet |
-| 6 | Claude records the facts itself, from conversations: **done** on made-up ones | [RECORDING.md](RECORDING.md). It missed the limits set in advance |
-| 4 | On hold: the `facts` layer in C++, and its tools | Same answers as the Python version on random graphs; survives the kill test |
-| 5 | On hold: full run on finch, and the charts | The rule above |
+**What it decides:** which fields finch tells Claude to fill in. If level 5 wins at realistic lengths, whether to keep conversations.
 
-The pilot comes before the C++ because storage can't change which facts come back, only how fast. Step 6 matters most for daily use: steps 1 to 5 assume that the causes were recorded correctly.
+**Expected:** a climb that flattens, best at level 3 or 4.
 
-Runs cost usage, so they are started by hand, never in CI. The pilot doesn't use a database, and the full run will use temporary ones.
+## Checks made before this plan
 
-## How the pilot runs
+- **Nobody can guess the answers.** At first Claude, with no memory, got 89 of 112 right, as the true causes sounded truer. Parts are now dealt by lot: which cause was the true one, with the fix that goes with it, and which reason ruled an idea out. It then guessed 22 of 112, where luck gives 28.
+- **Four practice runs** on a project that isn't in the test fixed contradictory stories, unclear questions, a failing tool field, and **Claude putting details in fields that don't ask for them**. Told only to save the bug with an error and a fix, it wrote the cause, the failed tries and the rejected idea into those two. The saving prompt now forbids it, and the report counts what still leaks.
 
-- `memory.py` stands in for finch, with the same search rules. The Text setup says in its search tool that searching for an id finds the facts it caused, so it isn't held back by not knowing.
-- Tests answer the questions exactly with Text's tools alone (for lookups, they check that a search finds the fact). So whatever Text gets wrong is the agent's doing, not missing information.
-- Sessions run without the user's `CLAUDE.md`, memory, settings or other tools. The run stops if Claude has any tool that isn't the setup's.
-- Running out of turns scores 0. A session that breaks or times out isn't saved, and is tried again next time.
+## Known limits
 
-## Known limits of the test set
+- **Each detail has tasks that need it**, two in ten. So that detail helps is built in. What isn't: whether Claude saves it and finds it again, what it costs, and how often it must matter to pay off. The sweet spot depends on this mix, so results are also shown for each kind of task.
+- **The fix often gives the cause away**, since the two go together. That is common in real bugs too, but it lowers the value of a cause here.
+- Made-up conversations, from a template, and tidier than real ones. One small model. 6 projects.
+- Claude was told to save and to look. Whether it remembers to wasn't tested.
+- Choosing an answer is easier than fixing a bug.
 
-- **The graph tools return the answer**, worked out by code. So the graph scoring high is expected. What matters is how far Text falls behind, and at what cost.
-- **Deeper questions also have longer answers.** With 30 facts, a typical "why" answer goes from 1 id at depth 1 to 7 at depth 4. So a score that falls with depth may be falling with length. Comparing two setups on the same question is still fair. The results should also be shown by answer length.
-- **Causes are random**, so they don't make sense as engineering. That stops guessing, but it means only the real project can show how this works on real reasons.
-- **Some lookup questions are badly put**: they ask how something is done when the fact says that it isn't. To fix before the next run.
-- **Orphan lists get long** with 300 facts: 7 to 72 ids in 20 test projects.
+## Results
 
-**You can explain:** why is Text, and not No causes, the fair baseline?
+Not run yet.

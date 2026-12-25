@@ -1,6 +1,6 @@
 # Pilot: graph against text
 
-2026-12-24. 120 sessions of Claude Haiku 5.5: 4 made-up projects (2 of 30 facts, 2 of 300), 10 questions each, 3 setups. [The plan](../../PLAN.md) explains the setups and scoring.
+2026-12-24. 120 sessions of Claude Haiku 5.5: 4 made-up projects (2 of 30 facts, 2 of 300), 10 questions each, 3 setups. [The plan](../../GRAPH.md) explains the setups and scoring.
 
 **Following causes as a graph didn't make the answers better on multi-step questions. It made them cheaper.**
 
