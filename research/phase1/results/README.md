@@ -1,4 +1,6 @@
-# Phase 1 results
+# Phase 1: results of the first two tests
+
+The main test came later: [how much detail is worth saving](../PLAN.md#results).
 
 2026-12-24. Claude Haiku 5.5, made-up projects, 288 sessions in the two tests, about $0.50 at list prices.
 
