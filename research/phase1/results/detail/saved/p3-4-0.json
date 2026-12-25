@@ -1,0 +1,9 @@
+[
+ {
+  "error": "CardError: duplicate_transaction. Customers on the payment page are told their card was refused when it wasn't. POST /api/v2/payment_page returns 200.",
+  "fix": "Added the date to the reference sent to the bank. Added a test that fails without it (228 passed).",
+  "cause": "The order number restarts every day, so the bank saw yesterday's payment reference again and rejected the new payment as a duplicate.",
+  "attempts": "Sent the bank a random reference: no change. Disabled the pay button after one click: same error an hour later. Turned off the bank's test mode: still happening.",
+  "notes": "Using order numbers that never restart would fix it, but was rejected because the old office runs a version that depends on the current numbering and would break."
+ }
+]

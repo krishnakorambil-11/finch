@@ -1,0 +1,6 @@
+[
+ {
+  "error": "ExportError: row count mismatch, expected 1200 got 1187 (invoice export missing rows)",
+  "fix": "Rows with a blank address were being skipped. Filled in a dummy address where the address is blank, and added a test that fails without the change."
+ }
+]

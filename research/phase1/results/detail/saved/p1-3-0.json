@@ -1,0 +1,8 @@
+[
+ {
+  "error": "KeyError: 'checkout.title'. Checkout shows raw text keys in Dutch.",
+  "fix": "When a key is missing from the Dutch translations, fall back to English. Added a test that fails without the fallback.",
+  "cause": "The translators' tool saves an empty text as a deleted key, so the Dutch file lacks those keys.",
+  "attempts": "Renamed keys back to the original names (no change). Checked translations at build time (same error an hour later). Redeployed the Dutch file (error still happening)."
+ }
+]

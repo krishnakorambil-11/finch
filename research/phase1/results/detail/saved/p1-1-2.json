@@ -1,0 +1,6 @@
+[
+ {
+  "error": "ValueError: input contains NaN in recommendation_list for new customers. Cause: customers who refuse cookies get age of -1, and log of that is NaN.",
+  "fix": "Treat unknown age as the average age instead of passing -1 through the log transform. Added a test that fails without the change."
+ }
+]

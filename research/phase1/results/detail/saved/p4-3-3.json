@@ -1,0 +1,8 @@
+[
+ {
+  "error": "SyncError: price changed since read (version 7, expected 6). Price sync keeps giving up on some products.",
+  "fix": "Made the version column wider. Added a test that fails without the change (86 passed). No errors since.",
+  "cause": "The version column overflows.",
+  "attempts": "1. Synced prices in one transaction per category: no change.\n2. Made the discount job skip products whose price doesn't change: same error an hour later.\n3. Bypassed the shop's cache: error still happening."
+ }
+]

@@ -1,0 +1,7 @@
+[
+ {
+  "error": "ValueError: input contains NaN (recommendation list empty for new customers)",
+  "fix": "Treat an unknown age as the average age instead of passing the -1 value through; added a test that fails without the change.",
+  "cause": "Customers who refuse cookies get an age of -1; its logarithm is NaN, which propagated into the model input."
+ }
+]

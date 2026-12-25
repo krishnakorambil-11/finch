@@ -1,0 +1,6 @@
+[
+ {
+  "error": "ModbusError: illegal data address. Greenhouse sensors stop reporting around noon (sensor_gateway).",
+  "fix": "Root cause: the sensor gateway restarts for updates at noon. Fixed by moving the gateway's updates to the night; added a test that fails without the change."
+ }
+]

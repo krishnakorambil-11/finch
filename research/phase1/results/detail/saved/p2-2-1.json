@@ -1,0 +1,7 @@
+[
+ {
+  "error": "GL_OUT_OF_MEMORY: map view goes blank after a while on older phones",
+  "fix": "Ask users to turn off battery saver. Added a test that fails without it.",
+  "cause": "The phone's battery saver stops drawing the map."
+ }
+]

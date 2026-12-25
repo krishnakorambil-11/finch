@@ -1,0 +1,8 @@
+[
+ {
+  "error": "ParseError: unexpected DTEND before DTSTART. Shared calendars show some meetings an hour off.",
+  "fix": "Tell phones not to cache the calendar feed. Added a test that fails without the change.",
+  "cause": "Phones were caching the old feed.",
+  "attempts": "1. Updated daylight saving rules: no change.\n2. Translated time zone names to standard names: same error an hour later.\n3. Sent all times in UTC with a label: error still happening."
+ }
+]

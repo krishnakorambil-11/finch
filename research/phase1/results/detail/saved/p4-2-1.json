@@ -1,0 +1,7 @@
+[
+ {
+  "error": "FontError: glyph 0x1F4 not found. Names render as boxes in report PDFs.",
+  "fix": "Installed the language pack on the server. Added a test that fails without it.",
+  "cause": "The server lacks the language pack."
+ }
+]

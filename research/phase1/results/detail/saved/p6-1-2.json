@@ -1,0 +1,6 @@
+[
+ {
+  "error": "Error: migration 0042 already applied (deploy script stops at migrations). Staging restore copies production's migration table, so migrations already marked as applied.",
+  "fix": "Rebuild the migration table after each staging restore. Added a test that fails without it."
+ }
+]

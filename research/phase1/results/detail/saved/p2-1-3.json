@@ -1,0 +1,6 @@
+[
+ {
+  "error": "ParseError: unexpected DTEND before DTSTART. Symptom: shared calendars show some meetings an hour off. Where: calendar feed, on phones.",
+  "fix": "Told phones not to cache the calendar feed. Added a test that fails without it."
+ }
+]

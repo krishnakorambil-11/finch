@@ -1,0 +1,8 @@
+[
+ {
+  "error": "InvoiceError: total off by 0.01 on some tax_calculation invoices",
+  "fix": "Fetch the exchange rate hourly instead of using yesterday's rate for currency conversion; added a test that fails without it.",
+  "cause": "Currency conversion used the previous day's exchange rate, which caused the one-cent mismatch.",
+  "attempts": "Updated tax rates (no change). Rounded discount once on the total (error persisted). Added a rounding line to the invoice (still happening). Rounding tax per line would have fixed it but was rejected because auditors signed off on the current behavior."
+ }
+]

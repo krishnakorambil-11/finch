@@ -1,0 +1,8 @@
+[
+ {
+  "error": "CardError: duplicate_transaction. Customers on the payment page are told their card was refused when it wasn't.",
+  "fix": "Added the date to the reference sent to the bank. Added a test that fails without it.",
+  "cause": "The order number restarts every day, so the bank saw the previous day's payment reference again and rejected it as a duplicate.",
+  "attempts": "1. Sent the bank a random reference: no change. 2. Disabled the pay button after one click: same error an hour later. 3. Turned off the bank's test mode: still happening."
+ }
+]

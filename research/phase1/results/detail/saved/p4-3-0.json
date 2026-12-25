@@ -1,0 +1,8 @@
+[
+ {
+  "error": "AssertionError: stock below zero: -2 (stock_count, recurring; stock counts go negative)",
+  "fix": "Hold a return until its matching sale has arrived.",
+  "cause": "When the store is offline, returns are booked before the sale they belong to, so the count goes negative.",
+  "attempts": "1) Computed counts from the full list of movements: no change. 2) Locked the item while it is being sold: same error an hour later. 3) Ignored repeated scans within one second: error still happening."
+ }
+]

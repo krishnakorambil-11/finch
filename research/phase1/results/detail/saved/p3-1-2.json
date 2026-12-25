@@ -1,0 +1,6 @@
+[
+ {
+  "error": "TimeoutError: page.goto: 30000ms exceeded. Browser tests fail at random on the build server.",
+  "fix": "Moved the test run to a bigger build server."
+ }
+]

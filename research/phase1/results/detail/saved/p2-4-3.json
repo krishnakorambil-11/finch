@@ -1,0 +1,9 @@
+[
+ {
+  "error": "ParseError: unexpected DTEND before DTSTART. Shared calendar feed shows some meetings an hour off.",
+  "fix": "Changed the feed so phones are told not to cache it. Added a test that fails without the change (190 passed). Developer reports no errors since.",
+  "cause": "Phones cached the old calendar feed, so they kept showing stale event times.",
+  "attempts": "Updated daylight saving rules (tests passed, no change). Translated zone names to standard names (tests passed, same error an hour later). Sent all times in UTC with a label (tests passed, still happening). Listing every zone's rules in the feed would have fixed it but was rejected because auditors signed off on the current format.",
+  "notes": "Ruled out: daylight saving rule changes, zone name translation, and UTC-with-label output. Rejected: listing every zone's rules in the feed, since the auditors signed off on the current format and something may depend on it."
+ }
+]

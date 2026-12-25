@@ -1,0 +1,6 @@
+[
+ {
+  "error": "ValidationError: postcode: invalid (address form refusing real postcodes)",
+  "fix": "Updated the list of valid postcodes, which was out of date. Added a test that fails without the change."
+ }
+]

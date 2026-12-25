@@ -1,0 +1,8 @@
+[
+ {
+  "error": "403 invalid state parameter. A few users on the login page are bounced back to the login page.",
+  "fix": "Synced the server clocks. Added a test that fails without the sync. Tests: 105 passed.",
+  "cause": "Server clocks were out of step with each other.",
+  "attempts": "1. Kept login state on the server instead of in a cookie. No change.\n2. Increased the session store size. Same error an hour later.\n3. Gave each tab's login its own cookie name. Still happening."
+ }
+]

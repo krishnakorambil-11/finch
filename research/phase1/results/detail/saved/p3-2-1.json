@@ -1,0 +1,7 @@
+[
+ {
+  "error": "RangeError: maximum call stack size exceeded. Chart page freezes, then crashes for the biggest customer.",
+  "fix": "Moved to the new chart library. Added a test that fails without the change. No errors reported since.",
+  "cause": "The chart library leaks memory."
+ }
+]

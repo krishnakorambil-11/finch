@@ -1,0 +1,7 @@
+[
+ {
+  "error": "SyncError: price changed since read (version 7, expected 6)",
+  "fix": "Made the version column wider.",
+  "cause": "The version column overflows."
+ }
+]

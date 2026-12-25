@@ -1,0 +1,9 @@
+[
+ {
+  "error": "TimeoutError: page.goto: 30000ms exceeded. Browser tests fail at random on the build server.",
+  "fix": "Moved the test run to a bigger build server. Added a test that fails without the bigger server. Developer reports no errors since.",
+  "cause": "The build server was short of processor time. The timing of the failures matched the log entries.",
+  "attempts": "1. Updated the test browser: no change. 2. Signed up through the API in the tests: same error an hour later. 3. Gave each test its own mailbox: still failing the next morning.",
+  "notes": "Stopping the welcome mail check was rejected. The partner in Japan checks for that mail every day."
+ }
+]

@@ -1,0 +1,8 @@
+[
+ {
+  "error": "NotReadableError: could not start video source. Camera stays black when joining a second video call.",
+  "fix": "Request camera permission on every call.",
+  "cause": "The browser had lost its camera permission. Logs from the failing period matched the permission loss.",
+  "attempts": "1. Used one page for the preview and the call: no change. 2. Updated the camera driver: same error an hour later. 3. Released the camera whenever the preview lost focus: error still happening. Removing the preview was suggested but not done, since the night team relies on it."
+ }
+]

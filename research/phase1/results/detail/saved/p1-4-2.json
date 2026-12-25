@@ -1,0 +1,9 @@
+[
+ {
+  "error": "ValueError: input contains NaN; recommendation list empty for new customers (POST /api/v2/recommendation_list)",
+  "fix": "Treat an unknown age as the average age instead of passing the invalid value through; added a test that fails without the change (301 passed). Running since lunch with no errors.",
+  "cause": "Customers who refuse cookies get an age of -1, and the log transform of that value is NaN.",
+  "attempts": "Copied the model file over again (no change). Added new customers to the lookup table in bulk (same error an hour later). Waited for nightly training to finish (still happening). Removing age from the model was rejected because insurance only covers the current setup.",
+  "notes": "Leaving age out of the model was ruled out: insurance only covers the current setup. Log timing was not conclusive on its own; the added logging is what pinpointed the cause."
+ }
+]

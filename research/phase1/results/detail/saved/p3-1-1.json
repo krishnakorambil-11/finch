@@ -1,0 +1,6 @@
+[
+ {
+  "error": "RangeError: maximum call stack size exceeded. Chart page freezes, then crashes, for our biggest customer.",
+  "fix": "Moved to the new chart library. Added a test that fails without it."
+ }
+]

@@ -1,0 +1,6 @@
+[
+ {
+  "error": "KeyError: 'checkout.title'. Checkout page shows raw Dutch text keys instead of translated text. Seen in the translation loader.",
+  "fix": "When a translation key is missing, fall back to the English text."
+ }
+]

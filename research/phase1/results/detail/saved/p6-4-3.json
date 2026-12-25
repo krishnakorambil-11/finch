@@ -1,0 +1,9 @@
+[
+ {
+  "error": "InvoiceError: total off by 0.01. Tax calculation totals are a cent off on some invoices (POST /api/v2/tax_calculation).",
+  "fix": "Fetch the exchange rate hourly instead of using a stale rate. Added a test that fails without the change. Running since lunch with no errors.",
+  "cause": "Currency conversion used yesterday's exchange rate.",
+  "attempts": "1. Updated the tax rates: no change. 2. Rounded the discount once, on the invoice total: same error an hour later. 3. Added a rounding line to the invoice: error still occurred.",
+  "notes": "Rounding tax per line would hide the error, but was not done: the auditors signed off on the current behavior."
+ }
+]

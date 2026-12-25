@@ -1,0 +1,9 @@
+[
+ {
+  "error": "UploadError: 422 unsupported orientation. Some phone photos rejected on POST /api/v2/photo_upload.",
+  "fix": "Updated the checker's list of supported file types to include the missing type. Added a test that fails without the change (289 passed). Confirmed no errors since.",
+  "cause": "The orientation checker's list of file types was out of date, so valid phone photo formats were rejected.",
+  "attempts": "Raised the upload size limit (no change). Converted every photo to PNG first (same error). Waited for both photo parts before checking (still failing).",
+  "notes": "Dropping the checker entirely was considered but rejected: the partner in Japan checks for it daily."
+ }
+]

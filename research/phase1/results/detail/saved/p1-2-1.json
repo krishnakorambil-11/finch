@@ -1,0 +1,7 @@
+[
+ {
+  "error": "JobTimeout: heartbeat missed for 30s. Video jobs started twice.",
+  "fix": "Send the heartbeat from a separate process instead of a thread. Added a test that fails without the change (383 passed).",
+  "cause": "The video encoder holds the Python interpreter lock (GIL), so the heartbeat thread cannot run during encoding and the heartbeat is missed."
+ }
+]

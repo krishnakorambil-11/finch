@@ -1,0 +1,6 @@
+[
+ {
+  "error": "JobTimeout: heartbeat missed for 30s. Video jobs in the job queue were started twice.",
+  "fix": "Sent the heartbeat from a separate process instead of a thread, so it keeps running while the encoder holds the interpreter lock."
+ }
+]

@@ -1,0 +1,6 @@
+[
+ {
+  "error": "TypeError: cannot read properties of null (reading 'hits') - search box crashes for some users when typing fast (POST /api/v2/search_box)",
+  "fix": "Root cause was a browser extension modifying the page. Fix: run the page's script in an isolated frame. Added a test that fails without it."
+ }
+]

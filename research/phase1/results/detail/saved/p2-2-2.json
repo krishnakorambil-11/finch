@@ -1,0 +1,7 @@
+[
+ {
+  "error": "TypeError: cannot read properties of null (reading 'hits') in search box, for some users when typing fast",
+  "fix": "Run the page's script in an isolated frame. Added a test that fails without it.",
+  "cause": "A browser extension changes the page, and its changes collide with the search box script."
+ }
+]

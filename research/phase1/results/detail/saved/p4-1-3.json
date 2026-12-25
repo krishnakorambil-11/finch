@@ -1,0 +1,6 @@
+[
+ {
+  "error": "SyncError: price changed since read (version 7, expected 6). Price sync gives up on some products. Seen in price_sync (POST /api/v2/price_sync).",
+  "fix": "Made the version column wider."
+ }
+]

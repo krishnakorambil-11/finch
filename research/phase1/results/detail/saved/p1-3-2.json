@@ -1,0 +1,8 @@
+[
+ {
+  "error": "ValueError: input contains NaN. recommendation_list returns empty results for new customers.",
+  "fix": "Unknown age is treated as the average age instead of being passed through. Added a test that fails without it.",
+  "cause": "Customers who refuse cookies get an age of -1, and the logarithm of -1 is NaN, which then reaches the model input.",
+  "attempts": "1. Copied the model file over again: no change. 2. Added new customers to the lookup table all at once: same error an hour later. 3. Gave the nightly training more time: error still happening the next morning."
+ }
+]

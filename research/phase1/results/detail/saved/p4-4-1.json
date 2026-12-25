@@ -1,0 +1,9 @@
+[
+ {
+  "error": "FontError: glyph 0x1F4 not found. Names come out as boxes in the report PDFs (POST /api/v2/report_PDF).",
+  "fix": "Installed the language pack on the server. Added a test that fails without it.",
+  "cause": "The server lacked the language pack needed for the glyphs in the names. Timing in both logs fit this.",
+  "attempts": "1. Converted the names to UTF-8: no change. 2. Recommended another PDF viewer: same error an hour later. 3. Collected letters from every page before cutting the font: still happening.",
+  "notes": "Including the whole font would make the error go away, but was rejected: the old office still runs a version that would break."
+ }
+]

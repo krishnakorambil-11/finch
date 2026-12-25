@@ -1,0 +1,7 @@
+[
+ {
+  "error": "NotReadableError: could not start video source (camera stays black when joining a second video call)",
+  "fix": "Request camera permission on every call instead of relying on the earlier grant.",
+  "cause": "The browser lost its camera permission. The logs' timing matched the permission loss."
+ }
+]

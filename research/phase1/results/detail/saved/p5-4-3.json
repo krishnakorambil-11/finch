@@ -1,0 +1,9 @@
+[
+ {
+  "error": "SMTPDataError: 552 message size exceeds fixed limit. Some users not getting their weekly email digest.",
+  "fix": "Cleaned up the address list. Added a test that fails without the change. Digest has run since then with no errors.",
+  "cause": "The digest was being sent to old addresses.",
+  "attempts": "Split long digests into two emails: no change. Embedded each avatar once and referenced it: same error an hour later. Sent the digest on Tuesday: still failing.",
+  "notes": "Linking avatars instead of embedding would remove the error, but was ruled out because legal is in a dispute over the avatars. Mail provider Monday throttling and hidden template sections were considered but not tested."
+ }
+]

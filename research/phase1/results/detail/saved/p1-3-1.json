@@ -1,0 +1,8 @@
+[
+ {
+  "error": "JobTimeout: heartbeat missed for 30s. Video jobs in the job queue are started twice.",
+  "fix": "Send the heartbeat from a separate process instead of the main worker process. Added a test that fails without the change (383 passed). Worker has run since with no errors.",
+  "cause": "The video encoder holds the Python interpreter lock (GIL), so the heartbeat thread cannot run while encoding and the heartbeat is missed.",
+  "attempts": "Encoding videos in short pieces: no change. Moving the queue server restart to the weekend: same error an hour later. Moving the queue server next to the workers: still happening. Raising the timeout to an hour was rejected because the supported school project depends on the current timeout."
+ }
+]

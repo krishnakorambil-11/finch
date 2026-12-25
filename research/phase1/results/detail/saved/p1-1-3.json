@@ -1,0 +1,6 @@
+[
+ {
+  "error": "WebSocket closed: 1006 abnormal closure. Symptom: users repeatedly disconnected from chat server.",
+  "fix": "Moved the office to a cabled network."
+ }
+]

@@ -1,0 +1,8 @@
+[
+ {
+  "error": "ENOSPC: no space left on device. Log viewer disk is full even though there are hardly any logs.",
+  "fix": "Delete logs older than a week.",
+  "cause": "Old logs were never deleted, so they built up and filled the disk.",
+  "attempts": "1. Clear the search files every hour: no change. 2. Keep all searches in one file: same error an hour later. 3. Turn down logging in the noisy service: error still happening."
+ }
+]

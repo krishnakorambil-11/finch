@@ -1,0 +1,7 @@
+[
+ {
+  "error": "AssertionError: stock below zero: -2 (stock_count going negative)",
+  "fix": "Hold a return until its matching sale has arrived.",
+  "cause": "When the store is offline, returns are booked before the sale they belong to."
+ }
+]

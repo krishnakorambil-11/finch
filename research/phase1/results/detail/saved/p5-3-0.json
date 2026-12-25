@@ -1,0 +1,8 @@
+[
+ {
+  "error": "ValidationError: postcode: invalid (address form refusing real postcodes)",
+  "fix": "Updated the list of postcodes; added a test that fails without the change.",
+  "cause": "The list of postcodes was out of date.",
+  "attempts": "1. Stripped invisible characters before the postcode check: no change. 2. Accepted lowercase letters: same error an hour later. 3. Sent the country field first: error still happening."
+ }
+]

@@ -70,6 +70,56 @@ Net value = right answers × what one is worth − overhead. This is the net ben
 
 ## Results
 
-Not run yet.
+Run on 2026-12-25: 516 sessions, $0.34 at list prices, every answer readable. **The sweet spot is level 4: the error, fix, cause, failed tries and rejected ideas.** It was best in 99% of resamples, so by the rule above it is clear.
+
+![Three charts: right answers against overhead, net value for each level, and the best level for other assumptions](results/detail.png)
+
+| Level | Right | Overhead for each task | Net value |
+|---|---|---|---|
+| 0 nothing | 20% | 0 | 4,000 |
+| 1 fix | 53% | 3,900 | 6,800 |
+| 2 + cause | 58% | 3,800 | 7,800 |
+| 3 + failed tries | 87% | 4,600 | 12,800 |
+| **4 + rejected ideas** | **98%** | **4,700** | **14,900** |
+| 5 whole conversation | 95% | 6,100 | 12,900 |
+| perfect records | 100% | 2,900, saving not counted | |
+
+Both conditions for the test to count were met: perfect records got 100%, and level 0 only the unknown bugs.
+
+| Step | Right answers | Overhead |
+|---|---|---|
+| Nothing to fix | +33 points (+25 to +42) | +3,900 (+3,700 to +4,100) |
+| + cause | +5 (-6 to +16) | 0 (-300 to +300) |
+| + failed tries | +28 (+20 to +36) | +700 (+300 to +1,100) |
+| + rejected ideas | +12 (+7 to +16) | +200 (-300 to +700) |
+| Whole conversation instead | -3 (-12 to +5) | +1,400 (+400 to +2,400) |
+
+- **Saving anything at all is most of the overhead.** Going from nothing to a fix costs 3,900 tokens a task. All the detail after it adds about 900.
+- **So detail is cheap.** Failed tries are worth saving if 1 task in 27 needs them, and rejected ideas if 1 in 81 does.
+- **The cause added little that can be shown.** The fix alone gave it away in 8 of 12 tasks that asked for it, as the plan warned. It cost nothing measurable either.
+- **The whole conversation cost more and wasn't better**, though it needs no work from Claude to save.
+- **Claude saves well when told exactly what goes where:** 98% against 100% with perfect records.
+
+### How far to trust it
+
+- **The curve never flattened within finch's fields.** Level 4 is the most detail that finch has fields for, so more fields might still pay. What didn't pay was everything.
+- **The 99% is only about which projects were drawn**, not about the assumptions. Half the 10 tasks need a detail that was put in the test for them. Shares like "1 in 27" don't depend on that mix.
+- **Few uses change the answer.** Worked out afterwards: at 20,000 tokens a right answer, saving at level 4 pays off over saving nothing once a bug is used about 0.35 times, or one use for every three bugs saved.
+- **Don't read "whole conversation" in the right-hand chart as advice.** It wins there for rarely used bugs because these conversations are only about 6,000 characters. Worked out afterwards: at 5 times that length, it never wins.
+- The leak check found the reason for a rejected idea in 4 of 24 records at level 3. That makes level 3 look slightly better than it is.
+- The other limits above still hold: made-up conversations, one small model, 6 projects.
+
+### Changes of plan
+
+- The run stopped after 375 tasks, when Claude Code updated itself, and went on with the other 45. All sessions used version 2.1.358.
+- The chart was designed after saving had started, on practice data.
+
+### What it means for finch
+
+- Keep every field, and have Claude fill them all in.
+- `save_debug` describes `attempts` but says nothing about `notes`. It should ask for rejected ideas and why, as this test did.
+- Say what doesn't belong in each field. Without that, Claude put everything in `error` and `fix`.
+- To check: in practice, Claude's calls failed when `attempts` was a list followed by another field, as it is in finch. The test used plain text for it.
+- **Next:** the same on real conversations.
 
 **Added on 2026-12-25, after saving had started but before any task had run:** the chart, `chart_detail.py`, designed on practice data alone. It shows score against overhead, net value for each level, and the best level for other assumptions. If the rule above finds no clear sweet spot, the chart says so.

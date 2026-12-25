@@ -1,0 +1,8 @@
+[
+ {
+  "error": "WebSocket closed: 1006 abnormal closure. People keep getting disconnected from the chat server.",
+  "fix": "Moved the office to a cabled network instead of wifi. Added a test that fails without the change. Chat has run since lunch with no errors.",
+  "cause": "The office wifi drops. The drops match the timing of the disconnects in the logs.",
+  "attempts": "1. Gave the chat server more memory: no change, reverted.\n2. Forced an app update: same error an hour later.\n3. Sent a tiny real message every minute: disconnects still happening."
+ }
+]

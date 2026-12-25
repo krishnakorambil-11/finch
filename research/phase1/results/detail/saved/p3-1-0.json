@@ -1,0 +1,6 @@
+[
+ {
+  "error": "CardError: duplicate_transaction. Customers on the payment page (POST /api/v2/payment_page) are told their card was refused when it wasn't.",
+  "fix": "Added the date to the payment reference sent to the bank. The order number restarts daily, so the bank treated new payments as duplicates of the previous day's."
+ }
+]

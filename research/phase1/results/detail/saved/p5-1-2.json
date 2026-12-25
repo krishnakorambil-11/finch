@@ -1,0 +1,6 @@
+[
+ {
+  "error": "backup: exit status 23, partial transfer. Nightly backup stopped partway through.",
+  "fix": "Start the backup at 3 am instead of at night."
+ }
+]

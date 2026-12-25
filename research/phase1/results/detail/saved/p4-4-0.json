@@ -1,0 +1,9 @@
+[
+ {
+  "error": "AssertionError: stock below zero: -2. Stock counts going negative again in the stock_count step.",
+  "fix": "Hold a return until its matching sale has arrived. Added a test that fails without the change; 196 passed.",
+  "cause": "When the store is offline, returns are booked before the sale they belong to.",
+  "attempts": "1) Recounting from the full list of movements: no change. 2) Locking the item while it is sold: same error an hour later. 3) Ignoring repeated scans within one second: error still happened the next morning.",
+  "notes": "Refusing sales while offline would stop the error, but it was rejected because the old office runs a version that depends on offline sales."
+ }
+]

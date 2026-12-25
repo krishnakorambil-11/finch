@@ -1,0 +1,7 @@
+[
+ {
+  "error": "403 invalid state parameter; a few users bounced back to the login page",
+  "fix": "Synced the server clocks. Added a test that fails without it.",
+  "cause": "Server clocks were out of step with each other."
+ }
+]

@@ -1,0 +1,16 @@
+[
+ {
+  "error": "JobTimeout: heartbeat missed for 30s. Video jobs are being started twice.",
+  "fix": "Send the heartbeat from a separate process. Added a test that fails without it (383 passed). No errors reported since.",
+  "cause": "The encoder holds the interpreter lock, so the heartbeat thread cannot run.",
+  "attempts": "1. Encode videos in short pieces: no change. 2. Move the queue server restart to the weekend: same error an hour later. 3. Move the queue server next to the workers: still happening.",
+  "notes": "Raising the timeout to an hour was turned down because the school project we support depends on the current timeout."
+ },
+ {
+  "error": "unused",
+  "fix": "unused",
+  "cause": "unused",
+  "attempts": "unused",
+  "notes": "unused"
+ }
+]

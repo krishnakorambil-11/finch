@@ -1,0 +1,8 @@
+[
+ {
+  "error": "Error: migration 0042 already applied (deploy script stops at migrations)",
+  "fix": "Rebuild the migration table after each staging restore. Added a test that fails without it (178 passed).",
+  "cause": "The staging copy is restored with production's migration table, so migration 0042 is already marked as applied on staging.",
+  "attempts": "Locking the deploy so only one runs (no change). Passing the config file by its full path (same error an hour later). Skipping migrations whose changes are already present (still failing). Stopping restores of staging from production (ruled out: the warehouse hardware can't handle it)."
+ }
+]

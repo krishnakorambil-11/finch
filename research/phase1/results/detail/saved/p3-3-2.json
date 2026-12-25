@@ -1,0 +1,8 @@
+[
+ {
+  "error": "TimeoutError: page.goto: 30000ms exceeded in browser tests on build server; fails at random. Log shows normal activity around the failure with no obvious errors.",
+  "fix": "Moved the tests to a bigger build server with more processor time. Also added a test that fails without the larger server.",
+  "cause": "The build server was short of processor time, which made page.goto exceed its 30s timeout. Timing in the logs matched this.",
+  "attempts": "Updated the test browser (no change). Signed up through the API in tests instead of the UI (still failed an hour later). Gave each test its own mailbox (still failed). Stopped checking the welcome mail (rejected: the partner in Japan checks it daily). Added logging, which identified CPU starvation."
+ }
+]

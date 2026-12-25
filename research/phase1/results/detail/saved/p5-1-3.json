@@ -1,0 +1,6 @@
+[
+ {
+  "error": "SMTPDataError: 552 message size exceeds fixed limit. Some users don't get the weekly email digest. Seen in email_digest sending.",
+  "fix": "Cleaned up the address list, removing old addresses the digest was being sent to."
+ }
+]

@@ -1,0 +1,7 @@
+[
+ {
+  "error": "ENOSPC: no space left on device (log viewer disk full, though few logs present)",
+  "fix": "Added deletion of logs older than one week, with a test that fails without it.",
+  "cause": "Old logs were never deleted, so they accumulated and filled the disk."
+ }
+]

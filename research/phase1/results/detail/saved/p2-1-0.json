@@ -1,0 +1,6 @@
+[
+ {
+  "error": "NotReadableError: could not start video source. Camera stays black when joining a second video call.",
+  "fix": "Ask for camera permission on every call instead of relying on the earlier grant."
+ }
+]

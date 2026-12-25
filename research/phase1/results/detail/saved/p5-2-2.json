@@ -1,0 +1,7 @@
+[
+ {
+  "error": "backup: exit status 23, partial transfer (nightly backup stopped partway)",
+  "fix": "Start the backup at 3 am instead of overnight around midnight. Added a test that fails without the change.",
+  "cause": "The network drops around midnight, which interrupts the nightly backup transfer."
+ }
+]

@@ -1,0 +1,8 @@
+[
+ {
+  "error": "TypeError: cannot read properties of null (reading 'hits'). Search box crashes for some people when they type fast.",
+  "fix": "Run the page's script in an isolated frame. Added a test that fails without it.",
+  "cause": "A browser extension changes the page.",
+  "attempts": "1. Keep the last good results on screen until new ones arrive (no change). 2. Ignore answers whose query isn't the current one (same error an hour later). 3. Build the new search index next to the old one and swap them (still happening)."
+ }
+]

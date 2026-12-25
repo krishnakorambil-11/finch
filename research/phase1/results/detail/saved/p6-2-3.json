@@ -1,0 +1,7 @@
+[
+ {
+  "error": "InvoiceError: total off by 0.01 (on some invoices, in /api/v2/tax_calculation)",
+  "fix": "Fetch the exchange rate hourly instead of using the previous day's rate. Added a test that fails without the change.",
+  "cause": "Currency conversion used yesterday's exchange rate."
+ }
+]

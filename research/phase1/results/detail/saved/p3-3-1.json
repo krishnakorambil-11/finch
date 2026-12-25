@@ -1,0 +1,8 @@
+[
+ {
+  "error": "RangeError: maximum call stack size exceeded. Chart page freezes, then crashes for the biggest customer.",
+  "fix": "Moved to the new chart library. Added a test that fails without the change (392 passed). No errors reported since.",
+  "cause": "The chart library leaks memory. Stated as the finding; the timing in both logs fit it.",
+  "attempts": "1. Capped chart drawing at 5,000 points: no change. 2. Built the legend on the server: same error an hour later. 3. Stopped following report links after the first repeat: still happening. 4. Forbidding links between reports would stop the error, but was rejected because auditors signed off on the current behavior."
+ }
+]

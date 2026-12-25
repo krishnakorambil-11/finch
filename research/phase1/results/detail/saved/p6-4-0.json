@@ -1,0 +1,9 @@
+[
+ {
+  "error": "ExportError: row count mismatch, expected 1200 got 1187. Invoice export intermittently missing a few rows.",
+  "fix": "Filled in a dummy address where the address is blank. Added a test that fails without it.",
+  "cause": "Rows with a blank address were skipped during export.",
+  "attempts": "Started the export after the nightly import finished: no change. Raised the cursor timeout to 10 minutes: same error an hour later. Wrote the export from a database snapshot: still failing.",
+  "notes": "Making invoice numbers unique in the database would have hidden the error, but it was rejected because legal is in a dispute over invoice numbers."
+ }
+]

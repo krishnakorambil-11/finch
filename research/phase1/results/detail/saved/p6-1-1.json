@@ -1,0 +1,6 @@
+[
+ {
+  "error": "403 invalid state parameter on login page; some users bounced back to login page. Logs showed timestamps out of order across server entries.",
+  "fix": "Synced the server clocks. Added a test that fails without the sync (105 passed). Earlier attempts (server-side state, bigger session store, per-tab cookie names) did not fix it."
+ }
+]

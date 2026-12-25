@@ -1,0 +1,6 @@
+[
+ {
+  "error": "AssertionError: stock below zero: -2 (stock_count, recurring; occurs when store is offline)",
+  "fix": "Returns are booked before the sale they belong to when offline. Fixed by holding a return until its sale has arrived; added a test that fails without the change (196 passed). Verified: no errors since."
+ }
+]

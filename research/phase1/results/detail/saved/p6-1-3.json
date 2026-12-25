@@ -1,0 +1,6 @@
+[
+ {
+  "error": "InvoiceError: total off by 0.01. Totals a cent off on some invoices in the tax calculation (POST /api/v2/tax_calculation).",
+  "fix": "Fetch the exchange rate hourly instead of using yesterday's rate. Added a test that fails without the change."
+ }
+]

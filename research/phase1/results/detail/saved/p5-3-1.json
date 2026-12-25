@@ -1,0 +1,8 @@
+[
+ {
+  "error": "ModbusError: illegal data address. Greenhouse sensors stop reporting around noon via the sensor gateway.",
+  "fix": "Moved the gateway's updates to the night. Added a test that fails without the change.",
+  "cause": "The sensor gateway restarts for updates at noon.",
+  "attempts": "1. Replaced the batteries: no change.\n2. Guessed the noon values from neighbouring readings: same error an hour later.\n3. Read both registers and used the non-zero one: error still happening."
+ }
+]

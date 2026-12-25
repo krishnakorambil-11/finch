@@ -1,0 +1,9 @@
+{
+ "model": "claude-haiku-5-5",
+ "max_turns": 30,
+ "claude": "2.1.358 (Claude Code)",
+ "save_prompt": "You keep a memory of past bugs for a software team. You are given a finished debugging session. Save the bug in one record: fill in every field of your tool from what was said. Put in each field only what it asks for, briefly. If no field asks for something, leave it out, even if it seems useful. Don't guess. Then reply \"Done.\"\n",
+ "task_prompt": "You help a software team. If you have a memory of past bugs, look there before you answer, and go by what it says: it is correct, and these systems are unusual, so don't guess from general knowledge. If what you find doesn't settle the question, or you have no memory, choose E.\n\nEnd your reply with a line like this: Answer: E\n",
+ "practice": false,
+ "code": "5c22c99a2cacdac0"
+}
