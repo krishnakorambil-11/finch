@@ -18,15 +18,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import anyio.to_thread
 import finch_engine
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecurityMiddleware, TransportSecuritySettings
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, BeforeValidator, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -37,6 +38,33 @@ TEXT_FIELDS = ("error", "status", "cause", "fix", "repo", "appeared_in", "fixed_
 
 # A bug is open until it is fixed.
 Status = Literal["open", "fixed"]
+
+# How a line of a list written as text starts: "1. ", "2) ", "- " or "* ".
+BULLET = re.compile(r"\s*(?:\d+[.)]|[-*])\s+")
+
+
+def to_list(value: Any) -> Any:
+    """Claude sometimes writes a list as text. Take it, one item to a line, or
+    to a bullet if there are any."""
+    if not isinstance(value, str):
+        return value
+    if "<parameter name=" in value:
+        raise ValueError("another field ran into this one: send each field "
+                         "separately, and this one as a list of strings")
+    lines = [line for line in value.splitlines() if line.strip()]
+    bullets = any(BULLET.match(line) for line in lines)
+    items: list[str] = []
+    for line in lines:
+        text = BULLET.sub("", line, count=1).strip()
+        if items and bullets and not BULLET.match(line):
+            items[-1] += "\n" + text
+        else:
+            items.append(text)
+    return items
+
+
+# Claude is still told to send a list.
+TextList = Annotated[list[str], BeforeValidator(to_list)]
 
 # Only programs on this computer may connect, under these names. This stops a
 # website open in the user's browser from reaching the server (DNS rebinding).
@@ -52,7 +80,8 @@ finch keeps a history of bugs you have debugged with the user.
 
 Search it when you hit an error: the same bug may have been solved before.
 Save a record for a real bug, and update it as you learn more, through to
-the fix: then mark it fixed.
+the fix: then mark it fixed. Include what didn't work, and ideas that were
+turned down and why: they are what a later session can't work out by itself.
 Every version of a record is kept, so updates and deletes can be undone.
 
 Commits the user imported can be searched too, to find where a bug came in
@@ -103,20 +132,25 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         status: Status = "open",
         cause: str = "",
         fix: str = "",
-        attempts: list[str] | None = None,
+        attempts: TextList | None = None,
         repo: str = "",
-        files: list[str] | None = None,
+        files: TextList | None = None,
         appeared_in: str = "",
         fixed_in: str = "",
         notes: str = "",
     ) -> dict[str, Any]:
         """Save a new debug record and return its id.
 
+        Fill in every field you know, each with only what belongs in it.
+
         error: the error message or symptom, as seen.
         status: open until the bug is fixed.
         cause: what was actually wrong.
-        fix: what fixed it.
-        attempts: things tried that did not work, in order.
+        fix: the change that fixed it.
+        attempts: changes that were tried and did not work, in order: a list,
+        one string each.
+        notes: ideas that were turned down without trying them, and why, so
+        that nobody suggests them again. Also anything else worth knowing.
         repo, files: where the bug lives.
         appeared_in, fixed_in: the commits that brought the bug in (if known)
         and that fixed it.
@@ -135,14 +169,17 @@ def build_server(db: finch_engine.Database) -> MCPServer:
         status: Status | None = None,
         cause: str | None = None,
         fix: str | None = None,
-        attempts: list[str] | None = None,
+        attempts: TextList | None = None,
         repo: str | None = None,
-        files: list[str] | None = None,
+        files: TextList | None = None,
         appeared_in: str | None = None,
         fixed_in: str | None = None,
         notes: str | None = None,
     ) -> dict[str, Any]:
         """Change some fields of a record; the others stay as they are.
+
+        The fields are those of save_debug. A new value replaces the old one,
+        so to add to attempts or notes, send what was there too.
 
         Give a field as empty to remove it. The old version is kept, so
         read_debug_versions and restore_debug can bring it back.

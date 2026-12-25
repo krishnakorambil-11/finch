@@ -56,8 +56,8 @@ The finch MCP server keeps a history of bugs from all my projects.
 - For a real bug, save it with `save_debug` once you know the error. Skip
   typos and other slips fixed in a minute.
 - Update the same record with `update_debug` as you go: what you tried that
-  didn't work, the cause, the fix, and the commit that fixed it. Then set its
-  status to fixed.
+  didn't work, ideas we turned down and why, the cause, the fix, and the
+  commit that fixed it. Then set its status to fixed.
 - Never save passwords, API keys, tokens or personal data. Replace them with
   `<removed>` in error text.
 - If finch isn't running, mention it once and carry on without it.

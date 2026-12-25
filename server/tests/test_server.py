@@ -90,6 +90,49 @@ async def test_update_changes_only_the_fields_given(claude):
     assert versions[0]["sequence"] > versions[1]["sequence"]
 
 
+@pytest.mark.parametrize("text, items", [
+    ("1. Wider paper: no change.\n2. Smaller logo:\n   same error.\n\n3) New cable.",
+     ["Wider paper: no change.", "Smaller logo:\nsame error.", "New cable."]),
+    ("- wider paper\n* smaller logo", ["wider paper", "smaller logo"]),
+    ("wider paper\nsmaller logo", ["wider paper", "smaller logo"]),
+    ("3.5 mm cable", ["3.5 mm cable"]),
+    ('["wider paper", "smaller logo"]', ["wider paper", "smaller logo"]),
+])
+async def test_takes_a_list_written_as_text(claude, text, items):
+    # Claude sometimes writes a list this way, and the save used to fail.
+    id = (await call(claude, "save_debug", error="buffer overrun", attempts=text,
+                     files=text))["id"]
+    record = await call(claude, "read_debug", id=id)
+    assert (record["attempts"], record["files"]) == (items, items)
+
+    await call(claude, "update_debug", id=id, attempts="", files="a.py")
+    record = await call(claude, "read_debug", id=id)
+    assert "attempts" not in record and record["files"] == ["a.py"]
+    await call(claude, "update_debug", id=id, attempts=text)
+    assert (await call(claude, "read_debug", id=id))["attempts"] == items
+
+
+async def test_refuses_fields_that_ran_together(claude):
+    # Seen from Claude: notes ended up inside attempts.
+    text = '1. Wider paper.</attempts>\n<parameter name="notes">Rejected: no logo.'
+    assert "ran into this one" in await call_error(
+        claude, "save_debug", error="buffer overrun", attempts=text)
+    assert await call(claude, "search_debug", query="overrun") == []
+
+
+async def test_says_what_goes_in_each_field(claude):
+    tools = {tool.name: tool for tool in (await claude.list_tools()).tools}
+    doc = tools["save_debug"].description
+    for name in tools["save_debug"].input_schema["properties"]:
+        assert name in doc, f"{name} is not explained"
+    assert "turned down" in doc
+    # Claude is still asked for lists.
+    for tool in ("save_debug", "update_debug"):
+        for name in ("attempts", "files"):
+            kinds = tools[tool].input_schema["properties"][name]["anyOf"]
+            assert [kind["type"] for kind in kinds] == ["array", "null"]
+
+
 async def test_follows_a_bug_through_to_its_fix(claude):
     id = (await call(claude, "save_debug", error="tests hang on windows",
                      appeared_in="1efdc90"))["id"]
