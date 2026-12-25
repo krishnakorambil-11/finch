@@ -4,8 +4,8 @@
     python research/causal/sweet_spot.py research/data/recording-3
 
 Takes the folder of projects used in the recording test, which
-phase1/RECORDING.md says how to make. Writes
-research/phase1/results/sweet_spot.png, and prints the numbers in it.
+phase1/RECORDING.md says how to make. Writes to research/phase1/charts, and
+prints the numbers.
 """
 
 from __future__ import annotations
@@ -16,11 +16,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-
-from charts import BLUE, GRAY, INK, MUTED, ORANGE, RESULTS, clean
+from charts import BLUE, GRAY, INK, MUTED, ORANGE, RESULTS, clean, draw
 from report_recording import analyse
 from run import read_results
 from score import score
@@ -105,18 +101,19 @@ def payback(ax, recording: list[dict], answers) -> None:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    plt.rcParams["font.family"] = ["Segoe UI", "DejaVu Sans"]
     lines = (RESULTS / "recording" / "recording.jsonl").read_text(encoding="utf-8").splitlines()
     _, answers = analyse(Path(sys.argv[1]), RESULTS / "recording")
-    figure, axes = plt.subplots(1, 2, figsize=(14, 6.6), facecolor="white")
-    budgets(axes[0], read_results(RESULTS / "pilot"))
-    payback(axes[1], [json.loads(line) for line in lines], answers)
-    for ax in axes:
-        ax.legend(frameon=False, fontsize=9.5, ncols=3, loc="upper center",
-                  bbox_to_anchor=(0.5, -0.14), labelcolor=MUTED)
-    figure.text(0.04, 0.955, "How much overhead is worth it?", fontsize=15, color=INK)
-    figure.subplots_adjust(left=0.04, right=0.98, top=0.8, bottom=0.2, wspace=0.14)
-    figure.savefig(RESULTS / "sweet_spot.png", dpi=130)
+    recording = [json.loads(line) for line in lines]
+
+    def with_legend(chart):
+        def both(ax) -> None:
+            chart(ax)
+            ax.legend(frameon=False, fontsize=9.5, ncols=3, loc="upper center",
+                      bbox_to_anchor=(0.5, -0.14), labelcolor=MUTED)
+        return both
+
+    draw("graph-3-token-limit", with_legend(lambda ax: budgets(ax, read_results(RESULTS / "pilot"))))
+    draw("recording-3-payback", with_legend(lambda ax: payback(ax, recording, answers)))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@
     python research/causal/charts.py research/data/recording-3
 
 Takes the folder of projects used in the recording test, which
-phase1/RECORDING.md says how to make. Writes research/phase1/results/phase1.png.
+phase1/RECORDING.md says how to make. Writes to
+research/phase1/charts.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from run import read_results
 from score import score
 
 RESULTS = Path(__file__).resolve().parents[1] / "phase1" / "results"
+CHARTS = RESULTS.parent / "charts"
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 BLUE, ORANGE, GRAY = "#257de0", "#f47230", "#a3a3a3"
 
@@ -35,6 +37,17 @@ def clean(ax, title: str, note: str, grid: str) -> None:
     ax.tick_params(length=0, colors=MUTED, labelsize=9.5)
     ax.grid(axis=grid, color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
+
+
+def draw(name: str, chart, size: tuple[float, float] = (8, 5.5)) -> None:
+    """Each chart is an image of its own."""
+    plt.rcParams["font.family"] = ["Segoe UI", "DejaVu Sans"]
+    figure, ax = plt.subplots(figsize=size, facecolor="white")
+    chart(ax)
+    CHARTS.mkdir(exist_ok=True)
+    figure.savefig(CHARTS / f"{name}.png", dpi=130, bbox_inches="tight", pad_inches=0.3)
+    plt.close(figure)
+    print(CHARTS / f"{name}.png")
 
 
 def pilot_scores(ax, rows) -> None:
@@ -122,20 +135,12 @@ def recorded_scores(ax, answers) -> None:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    plt.rcParams["font.family"] = ["Segoe UI", "DejaVu Sans"]
     pilot = read_results(RESULTS / "pilot")
     recorded, answers = analyse(Path(sys.argv[1]), RESULTS / "recording")
-    figure, axes = plt.subplots(2, 2, figsize=(14, 11), facecolor="white")
-    pilot_scores(axes[0, 0], pilot)
-    pilot_tokens(axes[0, 1], pilot)
-    causes_found(axes[1, 0], recorded)
-    recorded_scores(axes[1, 1], answers)
-    figure.text(0.01, 0.975, "Test 1: with perfect records, does a cause graph beat text?",
-                fontsize=15, color=INK)
-    figure.text(0.01, 0.485, "Test 2: can Claude keep those records itself?", fontsize=15, color=INK)
-    figure.subplots_adjust(left=0.115, right=0.98, top=0.885, bottom=0.06, hspace=0.62, wspace=0.42)
-    figure.savefig(RESULTS / "phase1.png", dpi=130)
-    print(RESULTS / "phase1.png")
+    draw("graph-1-score", lambda ax: pilot_scores(ax, pilot))
+    draw("graph-2-tokens", lambda ax: pilot_tokens(ax, pilot))
+    draw("recording-1-causes", lambda ax: causes_found(ax, recorded))
+    draw("recording-2-score", lambda ax: recorded_scores(ax, answers))
 
 
 if __name__ == "__main__":

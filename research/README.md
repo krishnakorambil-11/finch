@@ -11,7 +11,7 @@ Phase 1 is done on made-up conversations. Real ones are still to be tested.
 
 ## Layout
 
-- `phase1/`: the phase's plan, data and results. Each phase gets its own folder.
+- `phase1/`: the phase's plan, data, results and [graphs](phase1/charts/README.md). Each phase gets its own folder.
 - `causal/`: the code that makes test projects, runs Claude sessions and scores answers. Phases share it.
 - `tests/`: tests of that code. They start no Claude sessions, and need `pip install -r server/requirements.txt`:
 

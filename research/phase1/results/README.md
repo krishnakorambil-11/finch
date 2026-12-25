@@ -7,11 +7,15 @@ The main test came later: [how much detail is worth saving](../PLAN.md#results).
 1. **A cause graph didn't give better answers than the same causes written as text.** It took less work.
 2. **On our made-up conversations, Claude didn't record causes well enough for either to be relied on.** They differ from real ones in ways that change the score, so 68% isn't an estimate for real use: see [How realistic is this?](#how-realistic-is-this)
 
-![Four charts: scores and tokens for graph and text, and how well Claude records causes](phase1.png)
+[The graphs, and how to read each one](../charts/README.md).
 
 ## Test 1: graph against text, with perfect records
 
 In [the pilot](pilot/README.md), Text scored 0.97 and Graph 1.00. On questions 2 or more hops deep both got all 12 right, against a target of a 10-point lead. Graph used 3.4 times fewer tokens on those.
+
+![Scores with no causes, text and graph](../charts/graph-1-score.png)
+
+![Tokens used by text and graph for each kind of question](../charts/graph-2-tokens.png)
 
 ## Test 2: Claude keeps the records
 
@@ -25,6 +29,10 @@ In [the pilot](pilot/README.md), Text scored 0.97 and Graph 1.00. On questions 2
 | False reasons recorded | | 0 | |
 | Score on the questions | at least 0.90 | **0.69** | **0.69** |
 
+![Share of causes that Claude linked correctly](../charts/recording-1-causes.png)
+
+![Scores with perfect records and with Claude's records](../charts/recording-2-score.png)
+
 With perfect records, the same questions scored 1.00. Causes found ranged from 59% to 79% between projects.
 
 **What went wrong.** All 30 wrong links had a duplicate fact at one end. Claude had saved "The tag editor keeps logs until the disk fills". When someone later said "the tag editor's log setting", it often didn't see that they were the same, saved a second fact and linked to that. Of the 46 causes missed, 32 were saved this way and 14 were not saved at all. That count comes from matching words, then reading each one.
@@ -37,9 +45,9 @@ One likely reason is that search matches whole words, as in finch: "log setting"
 
 ## How much overhead is worth it?
 
-![Two charts: score against a token limit, with the sweet spot marked, and when recording links pays off](sweet_spot.png)
+![Score by how many tokens a question may use](../charts/graph-3-token-limit.png)
 
-**Left, asking (Test 1).** The sweet spot is the smallest token limit that gives 90% of a setup's full score. A question that needed more counts as 0.
+**Asking (Test 1).** The sweet spot is the smallest token limit that gives 90% of a setup's full score. A question that needed more counts as 0.
 
 | | Sweet spot | Score there | Full score |
 |---|---|---|---|
@@ -47,9 +55,11 @@ One likely reason is that search matches whole words, as in finch: "log setting"
 | Text | about 50,000 tokens | 0.90 | 0.97 |
 | No causes | about 12,000 tokens | 0.35 | 0.38 |
 
-**Right, recording (Test 2).** Saving causes as links took 66% more tokens than saving them in words, and each question then took 48% fewer. So links pay off after about 8 questions about a project of 30 facts, and after 5 to 21 in single projects.
+![Total tokens by number of questions asked, for links and words](../charts/recording-3-payback.png)
 
-- **Two different tests.** Links had only search and read, not the graph tools, so the right chart isn't about Graph.
+**Recording (Test 2).** Saving causes as links took 66% more tokens than saving them in words, and each question then took 48% fewer. So links pay off after about 8 questions about a project of 30 facts, and after 5 to 21 in single projects.
+
+- **Two different tests.** Links had only search and read, not the graph tools, so the second chart isn't about Graph.
 - **The 90% was chosen after seeing the data.** For shares from 80% to 95%, Graph stays at 8,000 to 9,000 tokens, but Text moves between 27,000 and 74,000.
 - **The limit is worked out afterwards.** Claude wasn't told about one, and might answer differently if it were.
 - **What recording causes costs at all wasn't measured.** That needs a setup which records facts without causes.

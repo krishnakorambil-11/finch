@@ -1,6 +1,6 @@
 """Draw how much detail is worth saving.
 
-    python research/causal/chart_detail.py research/phase1/results/detail research/phase1/results/detail.png
+    python research/causal/chart_detail.py research/phase1/results/detail
 """
 
 from __future__ import annotations
@@ -8,12 +8,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from bug_memory import LEVELS, NAMES
-from charts import BLUE, GRAY, INK, MUTED, ORANGE, clean
+from charts import BLUE, GRAY, INK, MUTED, ORANGE, clean, draw
 from report_detail import USES, WORTH, Results
 
 def mark(level: int, best: int, running: list[int]) -> str:
@@ -64,7 +62,7 @@ def curve(ax, results: Results, best: int, running: list[int]) -> None:
     ax.set_ylim(0, 1.22)
     ax.set_yticks([0, 0.5, 1], ["0%", "50%", "100%"])
     ax.set_xlabel("Overhead for each task, in thousands of tokens", fontsize=9.5, color=MUTED)
-    clean(ax, "What more detail buys", "Right answers against overhead. Bars: 95% intervals. Above the dashes: a better deal", "y")
+    clean(ax, "More detail gives more right answers, for little more overhead", "Right answers against overhead. Bars: 95% intervals. Above the dashes: a better deal", "y")
 
 
 def net(ax, results: Results, best: int, running: list[int]) -> None:
@@ -81,10 +79,10 @@ def net(ax, results: Results, best: int, running: list[int]) -> None:
     wrapped = ("nothing\n", "fix\n", "+ cause\n", "+ failed\ntries", "+ rejected\nideas", "whole\nconversation")
     ax.set_xticks(LEVELS, [f"{level}\n{name}\n\n{won[level]:.0%}" for level, name in zip(LEVELS, wrapped, strict=True)])
     ax.set_ylim(min(-2, *(results.by_project[p, str(n)].net() / 1000 - 1 for p in results.projects for n in LEVELS)), None)
-    ax.text(-0.01, -0.3, "The last row: how often the level is best when the projects are drawn again", transform=ax.transAxes,
+    ax.text(-0.01, -0.3, "Last row: how often the level is best when the projects are drawn again", transform=ax.transAxes,
             fontsize=9.5, color=MUTED)
     ax.axhline(0, color=GRAY, linewidth=1)
-    clean(ax, "What is left after paying for it" if len(running) == 1 else "What is left after paying: no clear winner",
+    clean(ax, "The sweet spot: what is left after paying the overhead" if len(running) == 1 else "What is left after paying the overhead: no clear winner",
           f"Value of right answers minus overhead, thousands of tokens. Dots are the {len(results.projects)} projects", "y")
 
 
@@ -105,24 +103,18 @@ def grid(ax, results: Results) -> None:
     ax.set_yticks(range(len(uses)), [f"{u:g}" for u in uses])
     ax.set_xlabel("What one right answer is worth, in tokens", fontsize=9.5, color=MUTED)
     ax.set_ylabel("Times each saved bug is used", fontsize=9.5, color=MUTED)
-    clean(ax, "Which level to pick", "The best level for your case. Boxed: the one used in the other charts", "y")
+    clean(ax, "Which level to pick, for other assumptions", "The level with the most value left. Boxed: the assumptions behind the sweet spot", "y")
     ax.grid(False)
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 2:
         sys.exit(__doc__)
-    plt.rcParams["font.family"] = ["Segoe UI", "DejaVu Sans"]
     results = Results(Path(sys.argv[1]))
-    best = results.best()
-    figure, axes = plt.subplots(1, 3, figsize=(19, 6.9), facecolor="white", width_ratios=(1.25, 1.1, 1))
-    _, running = results.pick()
-    curve(axes[0], results, best, running)
-    net(axes[1], results, best, running)
-    grid(axes[2], results)
-    figure.text(0.03, 0.945, "How much detail is worth saving about a bug?", fontsize=16, color=INK)
-    figure.subplots_adjust(left=0.03, right=0.985, top=0.77, bottom=0.25, wspace=0.17)
-    figure.savefig(sys.argv[2], dpi=120)
+    best, (_, running) = results.best(), results.pick()
+    draw("detail-1-score-and-overhead", lambda ax: curve(ax, results, best, running), (9.5, 6))
+    draw("detail-2-sweet-spot", lambda ax: net(ax, results, best, running), (8.5, 5.5))
+    draw("detail-3-which-level", lambda ax: grid(ax, results), (8, 5.2))
 
 
 if __name__ == "__main__":
