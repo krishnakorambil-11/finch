@@ -122,3 +122,14 @@ def test_the_sweet_spot_weighs_score_against_overhead():
     assert results.best(worth=100_000) == 3
     assert results.best(uses=0.01) == 0  # Saving is wasted if nobody asks.
     assert results.certainty() == {0: 0, 1: 0, 2: 1, 3: 0, 4: 0, 5: 0}
+    assert results.pick() == (2, [2])
+
+
+def test_no_winner_is_named_when_the_projects_disagree():
+    results = Results.__new__(Results)
+    results.projects = ["a", "b"]
+    results.by_project = {(p, str(level)): Point(0, 0, 0) for p in "ab" for level in range(6)}
+    results.by_project |= {("a", "1"): Point(0.9, 1000, 0), ("b", "1"): Point(0.5, 1000, 0),
+                           ("a", "3"): Point(0.5, 3000, 0), ("b", "3"): Point(1, 3000, 0)}
+    assert results.best() == 3 or results.best() == 1
+    assert results.pick() == (1, [1, 3])  # The cheaper one is preferred.

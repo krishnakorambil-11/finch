@@ -86,6 +86,20 @@ class Results:
             wins[max(nets, key=nets.get)] += 1
         return {level: n / RESAMPLES for level, n in wins.items()}
 
+    def pick(self) -> tuple[int, list[int]]:
+        """The plan's rule: the level to prefer, and every level still in the
+        running. Only one is, if it is best in at least 90% of resamples."""
+        won = self.certainty()
+        if won[self.best()] >= 0.9:
+            return self.best(), [self.best()]
+        running = [level for level in LEVELS if won[level] >= 0.1]
+        return min(running, key=lambda level: self.point(str(level)).overhead()), running
+
+    def interval(self, setup: str, of) -> tuple[float, float]:
+        """An average over projects, and half its 95% t interval."""
+        each = [of(self.by_project[p, setup]) for p in self.projects]
+        return mean(each), T95[len(each) - 1] * stdev(each) / len(each) ** 0.5 if len(each) > 1 else 0
+
     def share(self, setup: str, kind: str) -> float:
         return mean(r["chosen"] == r["answer"] for r in self.rows if (r["setup"], r["kind"]) == (setup, kind))
 
@@ -154,6 +168,9 @@ def main() -> None:
     print(f"\nSweet spot: level {results.best()} ({NAMES[results.best()]}), if a right answer is worth {WORTH} "
           f"tokens and a bug is used {USES} times")
     print("How sure:", ", ".join(f"level {n} {share:.0%}" for n, share in results.certainty().items() if share))
+    chosen, running = results.pick()
+    print("Clear." if len(running) == 1 else
+          f"Not clear: levels {running} are all in the running. The cheapest is {chosen}.")
     worths = (1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000)
     print("\nSweet spot by what a right answer is worth (across) and uses of each bug (down)")
     print(f"{'':6}" + "".join(f"{w:>8}" for w in worths))

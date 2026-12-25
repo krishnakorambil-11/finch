@@ -71,3 +71,5 @@ Net value = right answers × what one is worth − overhead. This is the net ben
 ## Results
 
 Not run yet.
+
+**Added on 2026-12-25, after saving had started but before any task had run:** the chart, `chart_detail.py`, designed on practice data alone. It shows score against overhead, net value for each level, and the best level for other assumptions. If the rule above finds no clear sweet spot, the chart says so.
