@@ -39,15 +39,15 @@ def clean(ax, title: str, note: str, grid: str) -> None:
     ax.set_axisbelow(True)
 
 
-def draw(name: str, chart, size: tuple[float, float] = (8, 5.5)) -> None:
+def draw(name: str, chart, size: tuple[float, float] = (8, 5.5), folder: Path = CHARTS) -> None:
     """Each chart is an image of its own."""
     plt.rcParams["font.family"] = ["Segoe UI", "DejaVu Sans"]
     figure, ax = plt.subplots(figsize=size, facecolor="white")
     chart(ax)
-    CHARTS.mkdir(exist_ok=True)
-    figure.savefig(CHARTS / f"{name}.png", dpi=130, bbox_inches="tight", pad_inches=0.3)
+    folder.mkdir(exist_ok=True)
+    figure.savefig(folder / f"{name}.png", dpi=130, bbox_inches="tight", pad_inches=0.3)
     plt.close(figure)
-    print(CHARTS / f"{name}.png")
+    print(folder / f"{name}.png")
 
 
 def pilot_scores(ax, rows) -> None:

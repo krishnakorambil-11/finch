@@ -133,3 +133,5 @@ python research/causal/report_team.py research/data/team
 ## Results
 
 Not run yet.
+
+**Added on 2026-12-28, after the run had started but before anyone looked at a result:** the graphs, `chart_team.py`, drawn from practice data alone. "When sharing pays off" became two images, one for what a try costs and one for what a solved bug is worth. Both leave out bugs that the same agent had met before.

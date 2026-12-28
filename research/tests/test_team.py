@@ -163,3 +163,12 @@ def test_agents_learn_only_from_the_memory_they_have(tmp_path, capsys, monkeypat
     assert "would start 0" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="max_turns changed"):
         runner.main([*arguments, "--yes", "--max-turns", "9"], FAKE)
+
+
+def test_the_best_setup_depends_on_how_common_repeats_are():
+    # Sharing costs more, and pays only for bugs that somebody has met.
+    results = report_team.Results([
+        row(t, s, n, s == "team" and n == 1, 5000 if s == "team" else 1000, "common" if n else "new", n)
+        for t in "ab" for s in runner.SETUPS for n in range(2)])
+    assert results.best_for(0) == "none" and results.best_for(1) == "team"
+    assert results.best_for(1, worth=3000) == "none"

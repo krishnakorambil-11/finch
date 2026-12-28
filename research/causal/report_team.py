@@ -64,6 +64,14 @@ class Results:
     def best(self, worth: float = WORTH) -> str:
         return max(REAL, key=lambda s: self.average(s, net(worth)))
 
+    def best_for(self, repeats: float, worth: float = WORTH, extra: float = 0) -> str:
+        """The best setup if this share of bugs were ones a teammate has met,
+        the rest new to everyone, and each try cost this many tokens more."""
+        def value(r):
+            return worth * r["solved"] - r["work"] - extra * len(r["tried"])
+        return max(REAL, key=lambda s: repeats * self.average(s, value, met_by_other)
+                   + (1 - repeats) * self.average(s, value, is_new))
+
     def certainty(self, worth: float = WORTH) -> dict[str, float]:
         """How often each setup is best when the teams are drawn again."""
         nets = {s: self.each(s, net(worth)) for s in REAL}
@@ -87,6 +95,11 @@ class Results:
 
 def work(row: dict) -> float:
     return row["work"]
+
+
+def is_new(row: dict) -> bool:
+    """Nobody met its cause before. Lookalikes are among these."""
+    return row["met_before"] == 0
 
 
 def solved(row: dict) -> float:
