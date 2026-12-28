@@ -1,13 +1,25 @@
 # Research
 
-What finch's design should be, tested rather than guessed. Nothing in `src/` or `server/` depends on this folder.
+How should an agent's memory work, to get the most right answers for the least overhead? Tested with finch. Nothing in `src/` or `server/` depends on this folder.
 
 | Phase | Question | Answer |
 |---|---|---|
 | [1: causal memory](phase1/PLAN.md) | How much detail is worth saving about a bug, given the overhead? | [Everything finch has a field for](phase1/PLAN.md#results): error, fix, cause, failed tries and rejected ideas. The whole conversation cost more and was no better |
 | 1, [first test](phase1/GRAPH.md) | Does Claude answer better when it can follow recorded causes as a graph, compared with the same causes as text? | [Not in our tests](phase1/results/README.md), though it takes less work. So the C++ graph layer is on hold |
+| 2: finch against Postgres, Redis and a vector database | None: we had no reason to expect a difference | [Dropped](#why-there-is-no-phase-2) |
+| [3: shared memory](phase3/PLAN.md) | Do agents that share a memory solve repeat bugs with less work than agents with their own? | Planned, not run yet |
 
 Phase 1 is done on made-up conversations. Real ones are still to be tested.
+
+## Why there is no phase 2
+
+It would have run the same work on finch, Postgres, Redis and a vector database. A comparison needs a reason to expect a difference, and there wasn't one:
+
+- **The engine was written to learn from and to show**, as [PLAN.md](../PLAN.md) says, not because it should beat other databases at this. For this job alone, SQLite or Postgres would probably do.
+- **It isn't about agents.** If two databases return the same records, Claude reads the same text.
+- **Its workload is gone.** It was to use the cause-graph questions from phase 1, and the graph wasn't built.
+
+Dropping it is not a claim that finch is as good or as fast as any of them. That is untested. The useful part, whether better search would help, is now a check inside [phase 3](phase3/PLAN.md#does-search-hold-sharing-back).
 
 ## Layout
 
@@ -23,6 +35,7 @@ python -m pytest -q research/tests
 
 ## Rules for every phase
 
+- **Start from a hypothesis.** Write down what we expect, why, why it might be wrong, and which result would prove it wrong. If there is no reason to expect a difference, don't run it.
 - Commit the question, limits and analysis alone, before any session runs. Add results below them, and list any change of plan.
 - Give an interval for each main result, with projects as the unit. Choose the number of projects from the smallest difference that would change a decision.
 - Look for the sweet spot: try one setting at four or more levels, starting from none, and chart score against overhead. Say beforehand how much extra score is worth how many tokens. Count the cost of recording as well as of asking.
@@ -30,4 +43,4 @@ python -m pytest -q research/tests
 - Keep some projects or conversations unopened until the method is final, and use them once.
 - Runs use Claude usage, so they are started by hand, never in CI.
 
-The first five came out of phase 1, which didn't follow them all.
+The first came from dropping phase 2, and the next five from phase 1, which didn't follow them all.
