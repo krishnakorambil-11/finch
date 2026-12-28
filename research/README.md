@@ -7,7 +7,7 @@ How should an agent's memory work, to get the most right answers for the least o
 | [1: causal memory](phase1/PLAN.md) | How much detail is worth saving about a bug, given the overhead? | [Everything finch has a field for](phase1/PLAN.md#results): error, fix, cause, failed tries and rejected ideas. The whole conversation cost more and was no better |
 | 1, [first test](phase1/GRAPH.md) | Does Claude answer better when it can follow recorded causes as a graph, compared with the same causes as text? | [Not in our tests](phase1/results/README.md), though it takes less work. So the C++ graph layer is on hold |
 | 2: finch against Postgres, Redis and a vector database | None: we had no reason to expect a difference | [Dropped](#why-there-is-no-phase-2) |
-| [3: shared memory](phase3/PLAN.md) | Do agents that share a memory solve repeat bugs with less work than agents with their own? | Planned, not run yet |
+| [3: shared memory](phase3/PLAN.md) | Do agents that share a memory solve repeat bugs with less work than agents with their own? | Built and practiced, not run yet |
 
 Phase 1 is done on made-up conversations. Real ones are still to be tested.
 
@@ -30,6 +30,8 @@ Dropping it is not a claim that finch is as good or as fast as any of them. That
 ```sh
 python -m pytest -q research/tests
 ```
+
+  One test of phase 3 runs finch itself. It is skipped unless `FINCH_FOLDER` names a folder with `finch_server.py` and the built `finch_engine`.
 
 - `data/`: working files, not in git.
 

@@ -27,7 +27,8 @@ from stories import KINDS, conversation, projects
 WORTH = 20_000  # What one more right answer is worth, in tokens.
 USES = 2.5  # How often a saved bug is used, as in the test: 10 tasks for 4 bugs.
 WRITTEN, AGAIN = 5, 0.1
-T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365}
+T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+       11: 2.201}
 RESAMPLES = 10_000
 
 
