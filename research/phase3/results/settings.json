@@ -1,0 +1,9 @@
+{
+ "model": "claude-haiku-5-5",
+ "max_turns": 40,
+ "claude": "2.1.358 (Claude Code)",
+ "practice": false,
+ "prompt": "You are one of five agents that fix bugs in the codebase \"{repo}\". You are given one bug, and changes that might fix it. try_change makes one, runs the tests and says whether the bug is gone. One of them does fix it, however unlikely it looks: this codebase is unusual, and general knowledge doesn't tell which. You have 5 tries. Don't stop before the bug is fixed or they are used up.\n\nfinch is your memory of past bugs. {whose}\n\nSearch it before you try anything. A past bug may have had the same cause in another part of the code, or only look the same. {found}When the bug is fixed, or you are out of tries, save what you learned for next time, with repo \"{repo}\". Commits aren't recorded here.\n\nThen reply \"Done.\"\n",
+ "finch": "43eaf8ff4f16bd9f",
+ "code": "f9c4f6327bb6b1c6"
+}

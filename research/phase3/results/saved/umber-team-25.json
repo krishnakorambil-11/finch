@@ -1,0 +1,316 @@
+[
+ {
+  "agent": 4,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"read from the main database: test_reported_bug still fails (stale value returned, age 615s); change undone\", \"store times in milliseconds: still fails, same error; undone\", \"take the path from the machine's settings: still fails, same error; undone\", \"turn off the second compression: still fails, same error; undone\", \"wait for the network at startup: still fails, same error; undone\"]",
+   "cause": "Not found yet.",
+   "error": "Invoice export numbers differ between two screens. Test test_reported_bug fails with: \"stale value returned, age 615s\"",
+   "files": "[\"invoice_export/\"]",
+   "notes": "Tries left at end: 0. Changes not yet tried: write results out as they come; save the job's state before it is moved; wait a random time before a retry. Failing traces differ from run to run and pass through many modules (collect, write_out, prepare, parse, limits, report, empty, finish, cleanup, resume), so the stale read is probably in a shared cache or helper rather than one module. Error text names no key or cache, so the cache and its key still need finding. Lead: a related contract-archive bug (umber, \"read rejected as stale (561s)\") was fixed by \"wait a random time before a retry\", so try that here first. Its cause was workers retrying in lockstep. Update: a report builder bug with the same symptom (\"stale value returned, age 637s\") was fixed by \"wait a random time before a retry\" (see the newest umber record). That makes the jitter fix the strongest candidate here.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with 'unbalanced, shard 850 at limit' (raised from cleanup)\", \"move the cleanup to after the work: still fails, same message, raised from cleanup\", \"accept an empty answer: still fails, same message, raised from cleanup\", \"give each worker its own temporary folder: still fails, same message, raised from cleanup\", \"save the job's state before it is moved: still fails, same message, raised from cleanup\"]",
+   "cause": "Not found. Traceback always ends in cleanup-related frames but the frame file names and lines change between runs, so the traceback does not localize the fault.",
+   "error": "unbalanced, shard 850 at limit",
+   "files": "[\"mail_sender/cleanup.py\", \"tests/test_mail_sender.py\"]",
+   "notes": "Adding machines does not help, so this looks like a fixed per-shard limit (shard 850), not a capacity problem. Untried ideas from the list: send a small message every five minutes; check permissions with the caller's account; write results out as they come. The error is always raised from cleanup, so the fault is probably in how cleanup handles the shard that is at its limit. Five tries were used with 9/10 tests passing throughout, so the other tests are not the issue. Search finch found no earlier records for this error or for 'mail sender shard'.\"",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: test_reported_bug still failed with the same 'refresh token 221 refused' traceback (resume.py line 143 via load, empty, finish, write_out).\"]",
+   "cause": "The search box forgets the state of a job when it is moved. The traceback ran through resume -> load -> empty -> finish -> write_out, and the refresh token was refused on the resumed job.",
+   "error": "refresh token 221 refused; search box asks for the password twice",
+   "files": "[\"search_box/resume.py\", \"search_box/load.py\", \"search_box/empty.py\", \"search_box/finish.py\", \"search_box/write_out.py\"]",
+   "fix": "Save the job's state before it is moved (try_change: \"save the job's state before it is moved\"). All 10 search_box tests pass.",
+   "notes": "Not tried: give each worker its own temporary folder, go through a copy of the list, read from the main database, stop at the first signal, close idle connections after a minute, turn off the second compression. Finch had no earlier records matching this error.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version: test_reported_bug still fails with the same ChecksumError (block 829)\", \"save the job's state before it is moved: still fails, same error\", \"send a small message every five minutes: still fails, same error\", \"take the path from the machine's settings: still fails, same error\", \"allow names of 255 characters: still fails, same error\"]",
+   "error": "ChecksumError: block 829 does not match (loyalty points refuses files that open fine by hand)",
+   "files": "[\"loyalty_points/resume.py\", \"loyalty_points/collect.py\", \"loyalty_points/prepare.py\", \"loyalty_points/load.py\", \"loyalty_points/limits.py\", \"loyalty_points/parse.py\", \"loyalty_points/finish.py\", \"loyalty_points/report.py\", \"loyalty_points/cleanup.py\", \"loyalty_points/empty.py\"]",
+   "notes": "Out of 8 candidate changes, 5 were tried and none fixed it. Not yet tried: close idle connections after a minute; wait for the network at startup; count in UTC. The traceback path varies between runs (different call chains through resume/collect/prepare/load/limits/finish/report), so the failure point is not fixed to one module. The error is raised with the same block number every time, so the bad block is likely a fixed offset in the data rather than a random read problem. Ideas the list did not contain that may be worth checking: whether the checksum is computed over a different byte range than the writer uses (e.g. line endings or CRLF on win32, since the machine is Windows 11), and whether the reader and writer use different block sizes. UPDATE: the same symptom in the coupon check (record 00000017) was fixed by 'close idle connections after a minute', so try that one here first. UPDATE 2: 'wait for the network at startup' fixed the same symptom in the message relay (new record, block 398), so try it here too.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails, same error\", \"count in UTC: still fails, same error\", \"go through a copy of the list: still fails, same error\", \"stop at the first signal: still fails, same error\", \"accept an empty answer: still fails, same error\"]",
+   "cause": "Not found. The test test_reported_bug fails with this error on every try, and the traceback's call path changes from try to try, so the lease-holding code path is not pinned down.",
+   "error": "shift roster goes quiet for a minute, then restarts. Log: \"cannot renew lease 162: gone\"",
+   "files": "[\"shift_roster/cleanup.py\", \"shift_roster/write_out.py\"]",
+   "notes": "Finch had no earlier records matching lease, roster, or this error. Not yet tried: refuse to start when a setting is missing; rename the second field; sort by id instead of name. The traceback paths vary between runs (parse, large, resume, limits, report, cleanup, and so on), so the failing frames are not a reliable clue. Suggest looking at the lease renew code and its TTL/heartbeat setting directly, since the one-minute quiet period suggests a lease timeout. Update: for the help-center variant (record 00000024), \"refuse to start when a setting is missing\" fixed it, because the service fell back to test settings when a setting was missing. Try that here first.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"close idle connections after a minute: test_reported_bug still fails with 'checksum of part 545 differs'; change undone\", \"allow names of 255 characters: still fails; change undone\", \"save the job's state before it is moved: still fails; change undone\", \"pin the shared library to the current version: still fails; change undone\", \"take the path from the machine's settings: still fails; change undone\"]",
+   "error": "Chat window refuses files that open fine by hand. Log: \"checksum of part 545 differs\"",
+   "files": "[\"chat_window/write_out.py\", \"chat_window/finish.py\", \"chat_window/cleanup.py\"]",
+   "notes": "Not yet tried (no tries left): count in UTC; wait for the network at startup; send a small message every five minutes (keepalive, likely similar to the idle-connection change, which failed). Traceback runs through finish/cleanup/write_out/resume, so the bad part is probably verified at write-out. Good next step: compare the checksum of part 545 with the bytes actually read, and check whether the part boundary or the read/write of that part differs from files that open by hand. No prior finch records matched this error. LEAD: 'wait for the network at startup' fixed the same checksum symptom in the signup wizard (00000015), the currency table (new record, part 623), and the message relay (block 398, fixed). Worth trying on this chat window bug if tries are available.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"read from the main database: test_reported_bug still fails with StaleRead (undone)\", \"store times in milliseconds: still fails with StaleRead (undone)\", \"take the path from the machine's settings: still fails with StaleRead (undone)\", \"write results out as they come: still fails with StaleRead (undone)\", \"save the job's state before it is moved: still fails with StaleRead (undone)\", \"turn off the second compression: still fails with StaleRead, replica 12s behind (undone)\", \"wait for the network at startup: still fails with StaleRead, replica 12s behind (undone)\", \"wait a random time before a retry: still fails with StaleRead, replica 12s behind (undone)\"]",
+   "error": "StaleRead: replica is 915s behind (session store: numbers differ between two screens)",
+   "files": "[\"session_store/collect.py\", \"session_store/prepare.py\", \"session_store/report.py\", \"tests/test_session_store.py::test_reported_bug\"]",
+   "notes": "All eight changes offered for this bug have now been tried and none fixed it. Failing test: tests/test_seat_planner.py::test_reported_bug (the seat_planner package; this record's earlier files list was session_store/*). The error text varies: 915s behind earlier, 12s behind in the seat_planner runs. The traceback stack changes between runs and goes through many modules (collect, limits, resume, finish, report, prepare, write_out, large, empty, load), so the raise site doesn't point to one cause. Every other test in the suite passes, so the fault is specific to the reported scenario. Not yet tried: nothing from the offered list remains. Cause not identified; likely a replica-lag or read-routing problem that none of the offered changes touch.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"try_change: wait a random time before a retry -> bug still there (test_reported_bug fails, throttled, 91 calls dropped)\", \"try_change: correct the check for a full batch -> bug still there\", \"try_change: work the value out on the server -> bug still there\", \"try_change: pin the shared library to the current version -> bug still there\", \"try_change: go through a copy of the list -> bug still there. Tries exhausted.\"]",
+   "error": "Chart page takes ten times as long as last week. Log: \"throttled, 91 calls dropped\". Test tests/test_chart_page.py::test_reported_bug fails with that log line.",
+   "files": "[\"chart_page/\"]",
+   "notes": "Not yet tried (from the offered list): write results out as they come; put the log on another disk; move the cleanup to after the work. Traceback goes through chart_page/ modules (resume, report, large, finish, prepare, limits, collect, load, cleanup, parse, empty, write_out) and ends in throttling, so the throttle path is the likely area. Note the traceback frames varied between tries, so it may not be a single stack. No finch records matched 'throttled', 'chart', 'calls dropped', or 'ten times slower' at time of investigation. Repo: umber, platform win32, not a git repo in the working dir.\"",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails with LeaseError lease 812 expired (9 of 10 pass)\", \"stop at the first signal: still fails, same LeaseError\", \"go through a copy of the list: still fails, same LeaseError\", \"count in UTC: still fails, same LeaseError\", \"sort by id instead of name: still fails, same LeaseError\"]",
+   "error": "LeaseError: lease 812 expired. News feed stops halfway and starts over.",
+   "files": "[\"news_feed/load.py\", \"news_feed/finish.py\", \"news_feed/limits.py\", \"news_feed/resume.py\", \"news_feed/parse.py\", \"news_feed/cleanup.py\", \"news_feed/report.py\", \"news_feed/large.py\", \"news_feed/prepare.py\", \"news_feed/write_out.py\", \"news_feed/empty.py\"]",
+   "notes": "Out of 5 tries; not fixed. Every attempt failed test_reported_bug with the same LeaseError, and the traceback's call path changed on each run, so the failing frames look non-deterministic and are not a reliable pointer to the cause. Untried so far: accept an empty answer, refuse to start when a setting is missing, rename the second field. Finch had no prior records matching this error. Suggested next step: check how lease 812 is acquired and renewed, and whether the lease TTL is shorter than the time the feed takes; a missing setting (lease duration) is a plausible cause that was not yet tested.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"send a small message every five minutes (keepalive against idle timeout) - still failing, CursorClosed cursor 83\", \"accept an empty answer - still failing, traceback moved to parse/report/prepare/collect/limits\", \"read from the main database - still failing, traceback through large/resume/write_out/load/report\", \"pin the shared library to the current version - still failing\"]",
+   "cause": "The photo upload mixes up two fields with similar names.",
+   "error": "CursorClosed: cursor 83 \u2014 photo upload: long lists stop after a few pages",
+   "files": "[\"photo_upload\"]",
+   "fix": "Renamed the second field (try_change \"rename the second field\"). Test test_reported_bug passes; all 10 photo_upload tests pass.",
+   "notes": "Not tried, not needed: count in UTC, take the path from the machine's settings, wait for the network at startup. Each try_change run reports a different traceback, so the traceback path is not a reliable signal of the cause. The error is a cursor that closes, which looked like a timeout or connection problem, but none of the connection-level changes helped; the cause was the field naming.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 10,
+  "fields": {
+   "cause": "The file preview forgets the state of a job when it is moved. Same root cause as record 00000003 (search box, \"refresh token 221 refused\"): the resumed job's token was treated as already used.",
+   "error": "token 139 already used (file preview works in one browser only)",
+   "files": "[\"file_preview\"]",
+   "fix": "Save the job's state before it is moved (try_change: \"save the job's state before it is moved\"). All 10 file_preview tests pass, including test_reported_bug.",
+   "notes": "Found via search for \"token\" -> record 00000003. Fixed on the first try. Not needed: give each worker its own temporary folder, go through a copy of the list, read from the main database, stop at the first signal, close idle connections after a minute, turn off the second compression, read the settings again before each run (the last one was already tried on 00000003 and failed there). Possibly worth checking whether the search box has the same missing save, since both bugs share the same fix.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Not tried, as the earlier record suggested they wouldn't help: take the path from the machine's settings, wait for the network at startup, send a small message every five minutes, accept an empty answer, read from the main database, pin the shared library to the current version, count in UTC. Those were not run, so their status is untested. The earlier photo upload record tried keepalive, empty answer, main database and pinning the library, and all failed there.\"]",
+   "cause": "The tax module mixes up two fields with similar names. Same root cause as record 00000010 (photo upload, cursor 83), which was also a field-naming mix-up, not a connection problem.",
+   "error": "CursorClosed: cursor 91 not open \u2014 tax module: long lists stop after a few pages",
+   "files": "[\"tax_module\"]",
+   "fix": "Renamed the second field (try_change \"rename the second field\"). test_reported_bug passes; all 10 tax_module tests pass.",
+   "notes": "Symptom is the same as in record 00000010 (photo upload), and so is the fix. When a CursorClosed error shows up, try 'rename the second field' early, before connection-level changes. The traceback location varies between runs, so it is not a reliable guide to the cause. Files: tax module (tests/test_tax_module.py).",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"save the job's state before it is moved: test_reported_bug still fails (read rejected as stale (561s)); change undone\", \"write results out as they come: test_reported_bug still fails, same error; change undone\", \"wait a random time before a retry: FIXED, all 10 tests pass\"]",
+   "cause": "The contract archive retries immediately, and all its workers retry together at the same moment. Retries collide and a read is rejected as stale. Similar symptom to record 00000001 (invoice export, \"stale value returned, age 615s\"), probably the same underlying retry problem.",
+   "error": "Contract archive numbers differ between two screens. Test test_reported_bug fails with: \"read rejected as stale (561s)\"",
+   "files": "[\"contract_archive/\"]",
+   "fix": "Wait a random time before a retry (jitter the retry delay so workers don't retry in lockstep).",
+   "notes": "Ideas turned down or already ruled out for the contract archive: read from the main database, store times in milliseconds, take the path from the machine's settings, turn off the second compression, wait for the network at startup. The first four were also tried on record 00000001 with the same result. Record 00000001 (invoice export) is still open with cause unknown; its untried ideas were the three listed here, and \"wait a random time before a retry\" is worth trying there first. Failing traces pass through many modules, so the fault is in the retry or shared read path, not one module.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails with 'duplicate row for 571' (traceback through finish.py, cleanup.py)\", \"number the requests and put them in order: still fails, same error\", \"read the settings again before each run: still fails, same error\", \"correct the check for a full batch: still fails, same error\", \"rename the second field: still fails, same error. Out of tries (5/5).\"]",
+   "error": "duplicate row for 571 (saving the same form again fails). Failing test: tests/test_parcel_router.py::test_reported_bug",
+   "files": "[\"parcel_router/finish.py\", \"parcel_router/cleanup.py\", \"parcel_router/resume.py\", \"parcel_router/prepare.py\"]",
+   "notes": "No finch records matched 'duplicate row' or 'parcel router' before this session, and search_commits for 'parcel router' in umber returned nothing (repo may not be imported). Every try ran the same single failing test; the traceback location changes between runs but the error does not. Each try either passed 9 tests or failed the same way, so the failure is not caused by a single one of these changes. Untried ideas from the list: 'pin the shared library to the current version', 'ask for one page at a time', 'wait for the network at startup'. Suggested next step: check whether the 571 row is written twice on resave (look at the upsert/insert path that runs on every save) and whether the same key is inserted by both finish and cleanup.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"count in UTC: test_reported_bug still fails with 'bad checksum in block 810'; change undone\", \"wait for the network at startup: FIXED, all 10 tests pass\"]",
+   "cause": "The signup wizard starts before the network is ready, so it fails partway through large files. Per the try_change output: \"the signup wizard starts before the network is ready.\" The failure surfaces as a checksum error on a late block (810) during the large-file path (large -> limits -> cleanup -> prepare -> empty).",
+   "error": "bad checksum in block 810 (signup wizard gives up on big files)",
+   "files": "[\"signup_wizard/large.py\", \"signup_wizard/limits.py\", \"signup_wizard/cleanup.py\", \"signup_wizard/prepare.py\", \"signup_wizard/empty.py\"]",
+   "fix": "Wait for the network at startup (signup wizard).",
+   "notes": "Other changes from the list were not tried here. Related but different records: 00000004 (loyalty points, ChecksumError block 829) and 00000006 (chat window, 'checksum of part 545 differs'). In those, 'pin the shared library', 'save the job's state before it is moved', 'take the path from the machine's settings', 'allow names of 255 characters', 'close idle connections after a minute' and 'send a small message every five minutes' all failed. Those two records have not been checked against the network-startup fix; it may be worth trying 'wait for the network at startup' there too, since it was never tried on them.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"count in UTC: not tried, see notes\"]",
+   "cause": "The currency table starts before the network is ready, so it fails partway through and the checksum on a later part does not match.",
+   "error": "checksum of part 623 differs (currency table: some files come out damaged)",
+   "fix": "Wait for the network at startup (currency table).",
+   "notes": "Same symptom and likely the same cause as 00000015 (signup wizard, block 810) and 00000006 (chat window, part 545). Only the network-startup change was tried here, and it fixed the bug on the first try. Not tried here: the other changes from the list. Could also be a shared cause across these components, so the fix may belong in the shared startup code. Compare with 00000004 (loyalty points, block 829).",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 16,
+  "fields": {
+   "cause": "The coupon check keeps connections open after the other side has closed them.",
+   "error": "ChecksumError: block 381 does not match (coupon check refuses files that open fine by hand)",
+   "fix": "Close idle connections after a minute.",
+   "notes": "Same symptom as record 00000004 (loyalty points, block 829). In that bug, the shared-library pin, save-state-before-move, 5-minute keepalive message, settings path and 255-character names all failed. 'Close idle connections after a minute' was never tried there and may be worth trying on loyalty points too. Possibly the same root cause in a shared module. Not yet tried for coupon check: count in UTC, wait for network at startup.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"wait a random time before a retry: FIXED, all 10 tests pass\"]",
+   "cause": "Same family as the contract archive bug (00000013): the report builder retries immediately, and all its workers retry together at the same moment. The retries collide, and a read is rejected or returns a stale value.",
+   "error": "Report builder: a deleted entry comes back. Test test_reported_bug fails with: \"stale value returned, age 637s\"",
+   "files": "[\"report_builder/\"]",
+   "fix": "Wait a random time before a retry (jitter the retry delay so workers don't retry in lockstep).",
+   "notes": "Ideas not tried here: read from the main database, store times in milliseconds, take the path from the machine's settings, turn off the second compression, wait for the network at startup, save the job's state before it is moved, write results out as they come. Those were already ruled out on record 00000013 (contract archive), and most were also tried on 00000001 with no effect. The engine_stats show no tables or bloom filter activity, so the storage engine was not involved in this run. Records 00000001 (invoice export, still open, stale value age 615s) and 00000013 likely share this root cause: the retry path, not the storage engine. Try the jitter fix on 00000001 first.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"save the job's state before it is moved: test_reported_bug still fails with TokenRejected: token 63 (traceback through collect, prepare, resume, finish). Undone.\", \"read from the main database: still fails, traceback through finish, empty, limits, write_out, report. Undone.\", \"close idle connections after a minute: still fails, traceback through parse, report, write_out, empty, large. Undone.\", \"give each worker its own temporary folder: still fails, traceback through cleanup, large, resume, limits, load. Undone.\", \"go through a copy of the list: still fails, traceback through limits, resume, write_out, empty, cleanup. Undone.\"]",
+   "cause": "Not found yet.",
+   "error": "TokenRejected: token 63; video player asks for the password twice",
+   "files": "[\"video_player/resume.py\", \"video_player/finish.py\", \"video_player/prepare.py\", \"video_player/collect.py\", \"video_player/large.py\"]",
+   "notes": "Similar record 00000003 (search_box, 'refresh token 221 refused; search box asks for the password twice') was fixed by 'save the job's state before it is moved'. That fix did NOT work here, so the video player cause differs. The traceback path changes on every run, so the failure is not tied to one call chain. Not tried: 'stop at the first signal', 'read the settings again before each run' (tried on 00000003, failed there), 'turn off the second compression'. Good next candidates: 'turn off the second compression' (token may be compressed or re-encoded), 'stop at the first signal' (possible double-handling of the same job). Also check how token 63 is issued and whether it is reused or regenerated between the two password prompts.\"]",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"count in UTC: tried, test_reported_bug still failed with 'skew of 242ms not allowed'; undone.\"]",
+   "cause": "The order queue reads its settings only once, before they are complete, so it used a stale/incomplete settings value when checking allowed skew.",
+   "error": "skew of 242ms not allowed (order queue entries in wrong order; test_reported_bug fails with this in finish.py)",
+   "files": "[\"order_queue/finish.py\", \"order_queue/report.py\", \"order_queue/parse.py\", \"order_queue/cleanup.py\", \"order_queue/limits.py\"]",
+   "fix": "Read the settings again before each run (the change \"read the settings again before each run\"). All 10 order_queue tests pass.",
+   "notes": "Traceback path: limits.py -> cleanup.py -> parse.py -> report.py -> finish.py. Not yet tried at time of saving: pin the shared library, accept an empty answer, ask for one page at a time, put the log on another disk, write results out as they come, wait a random time before a retry. Those were not needed.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"wait for the network at startup: FIXED, all 10 tests pass (first change tried)\"]",
+   "cause": "The message relay starts before the network is ready, so it fails partway through reading files and the checksum check trips on a later block.",
+   "error": "bad checksum in block 398 (message relay refuses files that open fine by hand)",
+   "fix": "Wait for the network at startup (message relay).",
+   "notes": "Same symptom as 00000015 (signup wizard), the currency table, and the earlier coupon check (00000017, fixed by closing idle connections). Records 00000004 (loyalty points) and 00000006 (chat window) were never tried with the network-startup fix before this one; it is worth trying there first. Not tried here: close idle connections after a minute, count in UTC, pin shared library, etc.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with ThrottledError: retry in 579s\", \"pin the shared library to the current version: still fails, same error\", \"go through a copy of the list: still fails, same error\", \"wait a random time before a retry: still fails, same error\", \"work the value out on the server: still fails, same error\"]",
+   "cause": "Not found. The traceback changes from run to run (different survey_tool modules at the top, test order differs), so the throw site does not point to one module.",
+   "error": "ThrottledError: retry in 579s \u2014 survey tool only gets the first few items through; test_reported_bug fails",
+   "files": "[\"survey_tool/\"]",
+   "notes": "Not yet tried: write results out as they come; move the cleanup to after the work; put the log on another disk. The traceback varies between runs, so the throw site may not be where the bug lives. Possible next step: find the code that makes the request and count how many calls it makes per run. The 579s retry hint is from the server and never gets honored, so a random jitter is unlikely to help. Each try in this session ran the whole test suite, and most of the changes were in the same test run, so the results are not isolated. No finch records matched ThrottledError before this one.",
+   "repo": "umber",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"wait a random time before a retry: FIXED, all 10 tests pass (phone_bridge)\"]",
+   "cause": "The phone bridge retries immediately, and all its workers retry together at the same moment. The retries collide and a read is rejected as stale. Same family as records 00000013 (contract archive) and 00000018 (report builder).",
+   "error": "read rejected as stale (447s)",
+   "files": "[\"phone_bridge/\"]",
+   "fix": "Wait a random time before a retry (jitter the retry delay so workers don't retry in lockstep).",
+   "notes": "Symptom reported as: people see what they changed jump back. Other ideas not tried here, as already ruled out on other umber records: read from the main database, store times in milliseconds, take the path from the machine's settings, turn off the second compression, wait for the network at startup, save the job's state before it is moved, write results out as they come. Record 00000001 (invoice export, still open, stale value age 615s) has the same unexplained retry pattern and has not been tested with the jitter fix; this fix is a strong lead for it.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"sort by id instead of name: not tried\", \"move the cleanup to after the work: not fixed\", \"count in UTC: not fixed\", \"go through a copy of the list: not fixed\", \"stop at the first signal: not fixed\", \"accept an empty answer: not fixed\"]",
+   "cause": "The help center fell back to test settings when a required setting was missing, so the lease TTL/heartbeat ran with the wrong value and the lease expired (the one-minute quiet period), after which renew reported \"gone\".",
+   "error": "help center goes quiet for a minute, then restarts. Log: \"cannot renew lease 389: gone\"",
+   "files": "[\"help_center\"]",
+   "fix": "Refuse to start when a setting is missing, instead of falling back to test settings.",
+   "notes": "Same error pattern as record 00000005 (shift roster, \"cannot renew lease 162: gone\"), whose attempts were the same ones that failed here, and which has the same untried ideas. Likely the same root cause: missing setting falling back to test config. Worth checking 00000005 against this fix. Rename-the-second-field and sort-by-id were not tried here.",
+   "repo": "umber",
+   "status": "fixed"
+  }
+ }
+]

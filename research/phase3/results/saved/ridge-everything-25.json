@@ -1,0 +1,338 @@
+[
+ {
+  "agent": 0,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"go through a copy of the list (test_reported_bug still failed; change undone)\"]",
+   "cause": "The file preview trusts a value that the browser sends, so the signature check fails when that value is wrong or missing.",
+   "error": "Partners say our calls are refused. Log: \"unsigned or wrong signature, key 431\" (file preview)",
+   "files": "[\"file_preview/report.py\", \"file_preview/finish.py\", \"file_preview/cleanup.py\", \"file_preview/resume.py\", \"file_preview/empty.py\"]",
+   "fix": "Work the value out on the server instead of accepting it from the client.",
+   "notes": "Failing test: tests/test_file_preview.py::test_reported_bug. Traceback passes through report -> finish -> cleanup -> resume -> empty, and the error is raised in empty.py line 60. Tests before the fix: 9 passed, 1 failed. Not yet tried: take the path from the machine's settings; close idle connections after a minute; move the cleanup to after the work; remove the second schedule; send a small message every five minutes; rename the second field. Those are untested, so they are not ruled out.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder: test_reported_bug still fails with LeaseError: lease 400 expired\", \"ask for one page at a time: still fails with the same LeaseError\", \"pin the shared library to the current version: still fails with the same LeaseError\", \"take the path from the machine's settings: still fails with the same LeaseError\", \"stop at the first signal: still fails with the same LeaseError. All 5 tries used.\"]",
+   "error": "user import: two copies run at once. LeaseError: lease 400 expired",
+   "files": "[\"user_import/\"]",
+   "notes": "Not fixed with the original 5 tries. UPDATE: the same lease-loss family was fixed for coupon_check (00000114), mail_sender, and currency_table by 'turn off the second compression'. Try that here first; it is untested on this record.",
+   "repo": "ridge",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"close idle connections after a minute (test still fails, traceback through write_out)\", \"pin the shared library to the current version (test still fails, traceback through write_out/finish)\"]",
+   "cause": "The parcel router forgets the state of a job when it is moved, so the cursor is closed and then fetched from (cursor 271), which yields an empty last page.",
+   "error": "parcel router: the last page is empty. log: \"fetch from cursor 271 after close\"",
+   "files": "[\"parcel_router/write_out.py\", \"parcel_router/cleanup.py\", \"parcel_router/finish.py\"]",
+   "fix": "Save the job's state before it is moved.",
+   "notes": "Not related to the past parcel router records (basalt 00000049 signal handling, 00000071 retry storm). Tries left at fix: 3 of 5. Untried ideas from the list: allow names of 255 characters, count in UTC, refuse to start when a setting is missing, read the settings again before each run, give each worker its own temporary folder.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"rename the second field (test still failed, change undone)\", \"work the value out on the server (test still failed, change undone)\"]",
+   "cause": "The chat window sorts by name, which isn't unique, so entries with the same name were ordered unpredictably and their labels collided and overflowed.",
+   "error": "Chat window: labels sit on top of each other. Log says \"content overflow by 528px\". Test test_reported_bug fails with this message.",
+   "files": "[\"chat_window\"]",
+   "fix": "Sort by id instead of name.",
+   "notes": "Not tried, from the candidate list: put the log on another disk; go through a copy of the list; store times in milliseconds; take the path from the machine's settings; write results out as they come. The overflow message is a layout symptom, so the cause was not obvious from the error alone.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"work the value out on the server: tried, bug still there, change undone\"]",
+   "cause": "The help center sends its requests in no fixed order, so refresh requests can reach the server out of sequence. The refresh token is refused when an older request arrives after a newer one has already used it.",
+   "error": "help center: works in one browser only. log: refresh token 983 refused (raised from prepare.py line 312 via finish, write_out, parse, empty)",
+   "files": "[\"help_center/prepare.py\", \"help_center/finish.py\", \"help_center/parse.py\", \"help_center/write_out.py\", \"help_center/empty.py\"]",
+   "fix": "Number the requests and put them in order (the change \"number the requests and put them in order\").",
+   "notes": "Searched finch for \"refresh token\", \"token refused\", \"help center\": no matching records. The only help center records (00000011, 00000015) are from repo dapple and are different bugs (CacheMissStorm, ThrottledError). Candidate changes not tried: put the log on another disk, accept an empty answer, go through a copy of the list, store times in milliseconds, pin the shared library to the current version, read the settings again before each run.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder: test_reported_bug still fails with the same lease error (tried 1 of 5)\", \"take the path from the machine's settings: still fails (tried 2 of 5)\", \"read from the main database: still fails; the lease is not simply stale on a replica (tried 3 of 5)\", \"stop at the first signal: still fails (tried 4 of 5)\", \"ask for one page at a time: still fails (tried 5 of 5)\"]",
+   "cause": "Not found yet.",
+   "error": "cannot renew lease 718: gone (map view; two copies of the map view run at once; test_reported_bug fails)",
+   "files": "[\"map_view/report.py\", \"map_view/large.py\", \"map_view/finish.py\", \"map_view/collect.py\", \"map_view/write_out.py\", \"map_view/parse.py\", \"map_view/cleanup.py\", \"map_view/load.py\", \"map_view/prepare.py\", \"map_view/resume.py\", \"map_view/limits.py\", \"map_view/empty.py\"]",
+   "notes": "UPDATE: 'turn off the second compression' fixed the same lease-loss family for coupon_check (00000114) and currency_table. Untested on map view; try it there.",
+   "repo": "ridge",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"work the value out on the server (test_reported_bug still fails with skew of 822ms)\", \"read the settings again before each run (still fails, skew of 822ms)\", \"number the requests and put them in order (still fails, skew of 822ms)\", \"wait a random time before a retry (still fails, skew of 822ms)\", \"give each worker its own temporary folder (still fails, skew of 822ms)\"]",
+   "error": "Badge scanner reports for today are empty. Log: \"skew of 822ms not allowed\"",
+   "files": "[\"badge_scanner/parse.py\", \"badge_scanner/report.py\", \"tests/test_badge_scanner.py\"]",
+   "notes": "Finch had no prior records matching 'skew', 'clock', or 'skew not allowed' when starting. Untried candidates from the list: 'accept an empty answer' (would likely hide the error rather than fix why reports are empty), 'sort by id instead of name', 'allow names of 255 characters'. The skew is a constant 822ms across every run, which suggests a fixed offset rather than a race, so random-wait/retry is unlikely to help. Next step: find where the 822ms comes from (client vs server timestamp, timezone/day-boundary computation for 'today') and check the skew tolerance in parse/report code paths. The error is raised from parse.py (and reached via load/resume/finish/cleanup in the traceback, which varies between runs, so the traceback is not reliable for locating the source).",
+   "repo": "ridge",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 7,
+  "fields": {
+   "cause": "The video player sorts by name, which isn't unique, so entries with the same name were ordered unpredictably and their content overflowed the page. Same cause as debug record 00000104 (chat window), different component.",
+   "error": "Printout has empty pages. Log says \"overflow: 928px outside the page\". Test test_reported_bug failed with this message.",
+   "files": "[\"video_player\"]",
+   "fix": "Sort by id instead of name.",
+   "notes": "Found via finch record 00000104 (chat window, \"content overflow by 528px\"), which had the same fix. Matched on the overflow symptom, then confirmed by the test run. Not tried, from the candidate list: write results out as they come; go through a copy of the list; store times in milliseconds; put the log on another disk; take the path from the machine's settings; rename the second field; work the value out on the server. Those were not needed. Search tip: an \"overflow\" search finds layout-overflow records across components, since the message varies (px amount, page vs content).",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order (test_reported_bug still fails with TokenRejected: token 805)\", \"read the settings again before each run (still fails)\", \"store times in milliseconds (still fails)\", \"work the value out on the server (still fails)\", \"go through a copy of the list (still fails)\"]",
+   "error": "TokenRejected: token 805 (address form, users signed out at random; test_reported_bug fails)",
+   "files": "[\"address_form/*.py\", \"tests/test_address_form.py\"]",
+   "notes": "Not yet fixed; all 5 tries used. Untried ideas from the list: pin the shared library to the current version; put the log on another disk; accept an empty answer. The failing stack trace differs on every run (different files and lines each time, e.g. report/cleanup/limits, then parse/finish/large), so the failure seems to depend on run order or timing rather than one code path. Similar past bugs in repo dapple (not ridge): 00000084 (shared temp folder between workers) and 00000077 (reading a lagging copy of the database). Those fixes may be worth checking for shared state here, though they did not match this error.",
+   "repo": "ridge",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"read from the main database (failed: same torn snapshot error in write_out/finish chain)\", \"release the lock before waiting (failed: same error, now from large/write_out/finish)\"]",
+   "cause": "The news feed shares one temporary folder between all its workers, so concurrent workers overwrote each other's pages. A snapshot then found page 503 half-written.",
+   "error": "torn snapshot, page 503 incomplete (restoring news feed gives an older state)",
+   "files": "[\"news_feed/write_out.py\", \"news_feed/finish.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Not tried, since the bug was fixed first: read the settings again before each run, put the log on another disk, check permissions with the caller's account, sort by id instead of name, send a small message every five minutes. Tests involved: tests/test_news_feed.py::test_reported_bug.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"rename the second field: still fails, lease 898 no longer held (try 1 of 5)\", \"turn off the second compression: still fails (try 2 of 5)\", \"pin the shared library to the current version: still fails (try 3 of 5)\", \"give each worker its own temporary folder: still fails (try 4 of 5)\", \"stop at the first signal: still fails (try 5 of 5). All 5 tries used.\"]",
+   "cause": "Not found yet.",
+   "error": "Login page stops halfway and starts over. Log: \"lease 898 is no longer held\". test_reported_bug fails; the other 9 login_page tests pass. Traceback call sites differ every run.",
+   "files": "[\"login_page/\"]",
+   "notes": "UPDATE: 'turn off the second compression' was already tried here and failed (try 2 of 5), yet it fixed the same lease-loss family for coupon_check (00000114) and currency_table (00000117). The login page bug may need a different cause; check whether the login page code also compresses already-compressed data before ruling the change out.",
+   "repo": "ridge",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Not tried, the first candidate in the list, sort by id instead of name, fixed it.\"]",
+   "cause": "The signup wizard sorts by name, which isn't unique, so entries with the same name were ordered unpredictably and their labels collided and overflowed. Same cause as debug records 00000104 (chat window) and 00000108 (video player), different component.",
+   "error": "Signup wizard: labels sit on top of each other. Log says \"content overflow by 628px\". Test test_reported_bug fails with this message.",
+   "files": "[\"signup_wizard\"]",
+   "fix": "Sort by id instead of name.",
+   "notes": "Found via finch records 00000104 and 00000108, which had the same symptom and fix. Searching \"content overflow\" finds these layout-overflow records across components, since the px amount varies. The test run passed all 10 tests in tests/test_signup_wizard.py. Not tried, from the candidate list: write results out as they come; go through a copy of the list; store times in milliseconds; put the log on another disk; take the path from the machine's settings; rename the second field; work the value out on the server. Those were not needed. Recurring pattern: name-based sorts across several components in ridge.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"sort by id instead of name (test_reported_bug still fails: ClockSkew: 881ms ahead)\"]",
+   "cause": "The seat planner cuts long names at 64 characters. Names longer than that were truncated, which broke the run and surfaced as a ClockSkew error. Confirmed by the test run after the fix.",
+   "error": "Seat planner reports for today are empty. Log: \"ClockSkew: 881ms ahead\" (raised from limits.py via write_out/collect/resume/prepare; traceback varies)",
+   "files": "[\"seat_planner/limits.py\", \"seat_planner/write_out.py\", \"tests/test_seat_planner.py\"]",
+   "fix": "Allow names of 255 characters (test_reported_bug passes, all 10 seat_planner tests pass).",
+   "notes": "Possibly the same underlying symptom as badge scanner record 00000107 (\"skew of 822ms not allowed\"). That record's tried changes (server-side value, settings reread, numbered requests, random retry, per-worker temp folder) all failed there, and its untried list included the 255-character name option. Check whether 00000107 is also caused by name truncation before relying on the clock-skew reading. The ClockSkew message is misleading: it is not really a clock problem. Do not use 'accept an empty answer' for this, since it hides the error instead of fixing it.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"read from the main database: still fails with LeaseError: lease 304 expired\", \"rename the second field: still fails with the same LeaseError\"]",
+   "cause": "The coupon check compressed data that was already compressed (a second compression pass). That made the work run long enough for its lease to expire, and the check then restarted.",
+   "error": "Coupon check goes quiet for a minute, then restarts. Log: LeaseError: lease 304 expired. Failing test: test_reported_bug (9 others pass).",
+   "files": "[\"coupon_check/\"]",
+   "fix": "Turned off the second compression. test_reported_bug passes and all 10 tests pass.",
+   "notes": "Same LeaseError text as record 00000102 (user import), but a different codebase area (coupon_check). Traceback frames change from run to run, so the stack is not a reliable clue. Worth trying 'turn off the second compression' first for any other LeaseError in ridge, since 00000102 had it untested.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"read from the main database (test_reported_bug still failed; traceback in parse.py, not a source problem)\", \"rename the second field (still failed, same schema version error from parse/collect/resume)\"]",
+   "cause": "The nightly backup reads its settings only once, before they are complete, so it works from stale settings and rejects messages whose schema version (112) it should accept.",
+   "error": "schema version 112 not supported; messages from the other side are thrown away in the nightly backup",
+   "files": "[\"nightly_backup/parse.py\", \"nightly_backup/finish.py\", \"nightly_backup/resume.py\"]",
+   "fix": "Read the settings again before each run.",
+   "notes": "The error is raised inside the parse step of the nightly backup pipeline, so the problem is where the supported-version information comes from, not the database source or field names. Not yet tried from the list: refuse to start when a setting is missing, take the path from the machine's settings, move the cleanup to after the work, wait for the network at startup, go through a copy of the list. Finch had no earlier records for this error.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"work the value out on the server (first try, fixed it)\"]",
+   "cause": "The survey tool trusts a value that the client sends, so the signature check fails when that value is wrong or missing. Same pattern as record 00000101 (file preview, key 431).",
+   "error": "SignatureInvalid: key 782 (survey tool stopped trusting its own files)",
+   "files": "[\"survey_tool\"]",
+   "fix": "Work the value out on the server instead of accepting it from the client. All 10 survey_tool tests pass, including test_reported_bug.",
+   "notes": "Not tried, so not ruled out: take the path from the machine's settings; send a small message every five minutes; move the cleanup to after the work; close idle connections after a minute; go through a copy of the list; rename the second field; remove the second schedule. Related: 00000101 (file preview, same SignatureInvalid shape, same fix).",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 16,
+  "fields": {
+   "cause": "The currency table compresses data that is already compressed, so the second compression pass was redundant and made the work run long enough for the lease to lapse.",
+   "error": "Currency table: two copies run at once. Log: \"lease 719 is no longer held\". test_reported_bug fails; the other 9 currency_table tests pass.",
+   "files": "[\"currency_table/\"]",
+   "fix": "Turned off the second compression. All 10 currency_table tests pass, including test_reported_bug.",
+   "notes": "Same family as 00000102 (user import), 00000106 (map view), 00000111 (login page), and 00000114 (coupon check): lease lost while two copies of a worker run at once. The coupon_check record (00000114) was fixed by the same change. Only one try was needed. Turning off the second compression is the first thing to try for this family.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"sort by id instead of name (test still failed at 252px, change undone). Same symptom fixed this way in 00000104, 00000108, 00000112, but not here.\", \"go through a copy of the list (test still failed at 252px, change undone)\", \"write results out as they come (test still failed at 252px, change undone)\"]",
+   "cause": "The invoice export rounds times to whole seconds. Times are not stored in milliseconds, so label positions computed from them collided and overflowed the page.",
+   "error": "Invoice export: labels sit on top of each other. Log says \"overflow: 252px outside the page\". Test test_reported_bug fails with this message (traceback runs load -> ... -> limits/large/report).",
+   "files": "[\"invoice_export\"]",
+   "fix": "Store times in milliseconds. All 10 invoice_export tests pass, including test_reported_bug.",
+   "notes": "The overflow message is a layout symptom and the same wording shows up across components with different causes. Sort-by-id fixed three records (chat window, printout, signup wizard) but not this one, so do not assume it from the symptom alone. Not tried here: put the log on another disk; take the path from the machine's settings; rename the second field (failed in 00000104 for a different bug); work the value out on the server (failed in 00000104 for a different bug). Candidates tried and failed: sort by id, copy of the list, write results as they come. Search tip: search \"overflow\" and \"milliseconds\" to find this kind of layout record.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails with 'checksum of part 84 differs' (tried, undone)\", \"take the path from the machine's settings: still fails, same message (tried, undone)\", \"pin the shared library to the current version: still fails (tried, undone)\", \"allow names of 255 characters: still fails (tried, undone)\", \"remove the second schedule: still fails (tried, undone)\"]",
+   "error": "Label printer refuses files that open fine by hand. Log: \"checksum of part 84 differs\". Failing test: tests/test_label_printer.py::test_reported_bug.",
+   "files": "[\"label_printer/cleanup.py\", \"label_printer/large.py\", \"label_printer/prepare.py\", \"label_printer/resume.py\", \"label_printer/limits.py\", \"label_printer/load.py\", \"label_printer/finish.py\", \"label_printer/write_out.py\"]",
+   "notes": "Observations: the failing stack trace differs on every run (different frames through collect/prepare/empty/large/cleanup/resume/limits/load/finish/report), while the other 9 tests pass. That suggests nondeterministic ordering or a race, but removing the second schedule did not fix it. The checksum error is raised from a different call path each time, so the check itself may be the thing to examine.\nNot yet tried: \"wait a random time before a retry\", \"stop at the first signal\", \"read the settings again before each run\". The random-wait idea fits a race but is untested. Nothing has been ruled out for certain beyond the five changes above.\nFinch had no prior records matching 'checksum', 'part differs' or 'label printer' when this was first searched.",
+   "repo": "ridge",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"Not tried first: sort by id instead of name was the first candidate and fixed it on the first try.\"]",
+   "cause": "The phone bridge sorts by name, which isn't unique, so entries with the same name were ordered unpredictably and their labels collided and overflowed. Same cause as debug records 00000104 (chat window), 00000108 (video player), and 00000112 (signup wizard), different component.",
+   "error": "Phone bridge: labels sit on top of each other. Log says \"content overflow by 984px\". Test test_reported_bug fails with this message.",
+   "files": "[\"phone_bridge\"]",
+   "fix": "Sort by id instead of name.",
+   "notes": "Found via finch search for \\\"content overflow\\\", which matched records 00000104, 00000108, 00000112. The test run passed all 10 tests in tests/test_phone_bridge.py. Not tried, from the candidate list: store times in milliseconds; work the value out on the server; write results out as they come; rename the second field; take the path from the machine's settings; put the log on another disk; go through a copy of the list. Those were not needed. Recurring pattern across ridge: layout overflow/label collisions caused by name-based sorts on non-unique names. Check for name sorts first in any new overflow report.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder (worked on first try)\"]",
+   "cause": "The session store shares one temporary folder between all its workers, so concurrent workers overwrote each other's pages and the snapshot was left with page 222 half-written. Same root cause as the news feed torn snapshot (00000110).",
+   "error": "snapshot unusable at page 222 (copy of session store can't be opened)",
+   "files": "[\"session_store\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Not tried, since the bug was fixed first: read the settings again before each run, send a small message every five minutes, read from the main database, sort by id instead of name, put the log on another disk, release the lock before waiting, check permissions with the caller's account. Tests: tests/test_session_store.py::test_reported_bug. Related: 00000110 (news feed, torn snapshot page 503, same fix).",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"work the value out on the server (test_reported_bug still failed; change undone). Same log format as record 00000101 (key 431, file preview), but a different traceback path, so that fix did not carry over.\"]",
+   "cause": "The message relay uses a file path that differs between machines, so the files it checks against the signature are not the ones it expects on this machine.",
+   "error": "Message relay stopped trusting its own files. Log: \"unsigned or wrong signature, key 461\". Failing test: tests/test_message_relay.py::test_reported_bug. Traceback: load -> cleanup -> empty -> prepare -> limits.",
+   "files": "[\"message_relay/load.py\", \"message_relay/cleanup.py\", \"message_relay/empty.py\", \"message_relay/prepare.py\", \"message_relay/limits.py\"]",
+   "fix": "take the path from the machine's settings",
+   "notes": "Same error text as 00000101 with a different key and call path, so look at the traceback before reusing that fix. Not tried, so not ruled out: go through a copy of the list; rename the second field; remove the second schedule; close idle connections after a minute; move the cleanup to after the work; send a small message every five minutes. Tests: 9 passed, 1 failed before the fix; 10 passed after.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 22,
+  "fields": {
+   "cause": "The chart page sends its requests in no fixed order, so refresh requests can reach the server out of sequence. The token is refused when an older request arrives after a newer one has already used it. Same family as record 00000105 (help center, refresh token 983).",
+   "error": "chart page: works in one browser only. log: token 445 already used",
+   "files": "[\"chart page\"]",
+   "fix": "Number the requests and put them in order (the change \"number the requests and put them in order\").",
+   "notes": "Found via finch record 00000105, same symptom and same fix. Solved on the first try, so no other changes were tried. Not tried: store times in milliseconds, pin the shared library to the current version, read the settings again before each run, work the value out on the server (already failed for 00000105), put the log on another disk, accept an empty answer, go through a copy of the list.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Sort by id instead of name: fixed on the first try. All 10 tests in tests/test_loyalty_points.py pass, including test_reported_bug.\"]",
+   "cause": "The loyalty points sorts by name, which isn't unique, so entries with the same name were ordered unpredictably and their labels collided and overflowed. Same cause as 00000104, 00000112, 00000120 (different components).",
+   "error": "Loyalty points: labels sit on top of each other. Log says \"LayoutOverflow: 167px\". Test test_reported_bug fails with this message.",
+   "files": "[\"loyalty_points\"]",
+   "fix": "Sort by id instead of name.",
+   "notes": "Symptom wording differs from the other records (\"LayoutOverflow: 167px\" vs \"content overflow by N px\" / \"overflow: N px outside the page\"), so search for \"overflow\" or \"labels sit on top\" to find related records. Not every overflow is a name sort: invoice export (00000118) was caused by rounding times to whole seconds and was fixed by storing times in milliseconds. Check name sorts first, then time precision. Ideas not tried here: store times in milliseconds; work the value out on the server; write results out as they come; rename the second field; go through a copy of the list; take the path from the machine's settings; put the log on another disk.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 24,
+  "fields": {
+   "cause": "The mail sender compressed data that was already compressed (a second compression pass). That made the work run long enough for its lease to expire, so the LeaseError followed.",
+   "error": "Mail sender: two copies run at once. LeaseError: lease 456 expired",
+   "files": "[\"mail_sender/\"]",
+   "fix": "Turned off the second compression. test_reported_bug passes and all 10 mail_sender tests pass.",
+   "notes": "Same LeaseError family as 00000114 (coupon_check) and 00000102 (user_import). Fixed on the first try here. Try 'turn off the second compression' first for any LeaseError in ridge. Not tried for this bug, since the first change worked: 'take the path from the machine's settings', 'pin the shared library', 'temporary folder per worker', 'read from the main database', 'one page at a time', 'stop at the first signal', 'rename the second field'. Of these, 'read from the main database' and 'rename the second field' failed on 00000114.",
+   "repo": "ridge",
+   "status": "fixed"
+  }
+ }
+]

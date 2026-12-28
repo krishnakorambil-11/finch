@@ -1,0 +1,333 @@
+[
+ {
+  "agent": 1,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder: tests still failed (trace through limits.py, report.py, finish.py, collect.py)\", \"correct the check for a full batch: tests still failed (trace through parse.py, cleanup.py, write_out.py, resume.py, prepare.py)\"]",
+   "cause": "The video player runs twice, because it is scheduled in two places. The two runs overlap and one lost partition 606 during a move, so some customers got no updates.",
+   "error": "lost partition 606 during move \u2014 some customers get no updates (video player)",
+   "files": "[\"video_player/\"]",
+   "fix": "Removed the second schedule.",
+   "notes": "Stack traces differed between runs, which pointed to a race rather than a single bad code path. Not tried, since the fix was found first: put the log on another disk; allow names of 255 characters; take the path from the machine's settings; wait for the network at startup; read the settings again before each run.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"Pin the shared library to the current version: did not fix it; failure still in collect/parse path.\", \"Move the cleanup to after the work: did not fix it; failure still in the report/load path.\"]",
+   "cause": "The image resizer rounds times to whole seconds, so the payload did not match the schema (625).",
+   "error": "payload does not fit schema 625 \u2014 messages from the other side are thrown away by the image resizer",
+   "files": "[\"image_resizer/\"]",
+   "fix": "Store times in milliseconds.",
+   "notes": "Traceback runs through write_out, cleanup, limits, parse, collect (or load, report on the second run), ending in the schema error. Test that reproduces it: tests/test_image_resizer.py::test_reported_bug. Not tried: wait a random time before a retry, close idle connections after a minute, put the log on another disk, send a small message every five minutes, save the job's state before it is moved. Those were not tried because the time-precision fix was found first.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"ask for one page at a time (fixed it; first try)\"]",
+   "cause": "The chat window asked for all pages at once, so the whole result set for the largest customer was held in memory in one allocation (947 MB), which exhausted the heap.",
+   "error": "allocation of 947 MB failed, heap full (chat window crashes on the largest customer)",
+   "files": "[\"chat window\"]",
+   "fix": "Ask for one page at a time, so only one page is held in memory at once.",
+   "notes": "Not yet tried, and not needed: sort by id instead of name, number the requests and put them in order, wait for the network at startup, stop at the first signal, give each worker its own temporary folder, read from the main database, write results out as they come. Other options for the same symptom could be tried if this regresses, e.g. writing results out as they come, but that was not tested here.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"send a small message every five minutes (keepalive) - bug still there, undone\", \"give each worker its own temporary folder - bug still there, undone\", \"ask for one page at a time - bug still there, undone\", \"correct the check for a full batch - bug still there, undone\", \"number the requests and put them in order - bug still there, undone\"]",
+   "error": "peer closed during handshake 226 (map view works on second attempt, fails on first)",
+   "files": "[\"map_view/\"]",
+   "notes": "Failing test: tests/test_map_view.py::test_reported_bug. Traceback varies run to run (different map_view frames each time), so the traceback location is not a reliable clue. Five ideas were tried and none fixed it. Not yet tried: put the log on another disk; count in UTC; stop at the first signal. Keepalive alone did not fix it, so an idle-timeout explanation is less likely. LEAD: a news feed bug with the same symptom was fixed by 'count in UTC' (servers in two time zones, local-time window differed between attempts). Try that on map view first.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"sort by id instead of name: test_reported_bug still fails with 'offset 492 not found, starting over'\", \"save the job's state before it is moved: still fails, same log line\", \"give each worker its own temporary folder: still fails, same log line\", \"accept an empty answer: still fails, same log line\", \"send a small message every five minutes: still fails, same log line\"]",
+   "error": "offset 492 not found, starting over (invoice export falls further and further behind)",
+   "files": "[\"invoice_export/load.py\", \"invoice_export/collect.py\", \"invoice_export/parse.py\", \"invoice_export/prepare.py\", \"invoice_export/report.py\", \"invoice_export/finish.py\", \"invoice_export/resume.py\", \"invoice_export/write_out.py\", \"invoice_export/large.py\", \"invoice_export/empty.py\", \"invoice_export/limits.py\"]",
+   "notes": "Not yet tried (no tries left in this session): count in UTC; take the path from the machine's settings; refuse to start when a setting is missing. Reasoning so far: the error is an offset-based cursor lookup that misses and restarts the export, so the export keeps reprocessing. Sorting, state saving, per-worker temp folders, empty-answer handling and keepalive each failed on the reported test. The failing traceback passes through different modules on each run (load, collect, parse, prepare, report, finish, resume, write_out, large, empty, limits), so the stack trace is not a reliable signal of where the bug lives. No finch records existed for this error or the invoice export before this session. Suggested next step: check whether the cursor is computed in local time rather than UTC, and whether a missing setting silently falls back to a default path that differs between machines. UPDATE: on the survey tool (same symptom, OffsetOutOfRange: offset 263), \"count in UTC\" and \"take the path from the machine's settings\" did not fix it, but \"refuse to start when a setting is missing\" did, because the tool was silently falling back to test settings. Worth trying that change here first.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"go through a copy of the list: test_reported_bug still failed with the same error (traceback through write_out/load/cleanup).\", \"accept an empty answer: test_reported_bug still failed with the same error (traceback through prepare/write_out/limits/report/resume).\"]",
+   "cause": "The photo upload compresses data that is already compressed (a second compression step). The output of the second pass is not readable as expected by the encoding detector, which fails on byte 398 for the affected country's data.",
+   "error": "Photo upload fails for one country only. Log: \"cannot detect encoding, byte 398\"",
+   "files": "[\"photo_upload\"]",
+   "fix": "Turned off the second compression in the photo upload path. All 10 photo_upload tests pass, including test_reported_bug.",
+   "notes": "Tests run with run-tests photo_upload. Not tried yet and left untested: number the requests and put them in order, close idle connections after a minute, remove the second schedule, put the log on another disk, read from the main database. Finch had no earlier records for this error or for photo upload encoding failures when this was debugged.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 6,
+  "fields": {
+   "cause": "The tax module held a lock while it waited for an answer, so after a burst it stalled for a while and calls were dropped as throttled.",
+   "error": "throttled, 142 calls dropped",
+   "files": "[\"tax module\"]",
+   "fix": "Release the lock before waiting.",
+   "notes": "Fixed on the first try. Other changes offered for this bug were not tried: correct the check for a full batch, send a small message every five minutes, read the settings again before each run, work the value out on the server, number the requests and put them in order, read from the main database, go through a copy of the list.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"wait a random time before a retry: test still fails with token 256 already used (traceback through large.py)\", \"correct the check for a full batch: still fails, traceback moved to empty.py/large.py/report.py\", \"accept an empty answer: still fails, traceback through load.py/resume.py/large.py\", \"read the settings again before each run: still fails, traceback through limits.py/report.py/finish.py\", \"close idle connections after a minute: still fails, traceback through large.py/cleanup.py/parse.py\"]",
+   "error": "Calendar feed asks for the password twice. Log: \"token 256 already used\". Failing test: tests/test_calendar_feed.py::test_reported_bug.",
+   "files": "[\"calendar_feed/write_out.py\", \"calendar_feed/prepare.py\", \"calendar_feed/collect.py\", \"calendar_feed/cleanup.py\", \"calendar_feed/large.py\", \"calendar_feed/empty.py\", \"calendar_feed/load.py\", \"calendar_feed/resume.py\", \"calendar_feed/report.py\", \"calendar_feed/limits.py\", \"calendar_feed/finish.py\", \"calendar_feed/parse.py\"]",
+   "notes": "Not yet tried (no tries left in this session): check permissions with the caller's account; take the path from the machine's settings; put the log on another disk. Observations: the error always reports token 256, which may be a batch/limit boundary and worth checking in large.py. The traceback path changes on every run, so the failing call site is not fixed. Finch had no prior records matching \"token already used\" or \"calendar feed password twice\" when this was started. Cause not yet identified.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 8,
+  "fields": {
+   "cause": "The news feed counted in local time, and the servers are in two time zones, so the first attempt and the retry disagreed about the time window.",
+   "error": "tls handshake aborted, code 53 (news feed works on second attempt, fails on first)",
+   "files": "[\"news_feed/\"]",
+   "fix": "Count in UTC.",
+   "notes": "Same symptom as map view record 00000002 (works on second attempt). Fixed by 'count in UTC' on the first try here. Ideas that failed on map view (00000002), so probably not needed for this kind of bug: keepalive, separate temp folder per worker, one page at a time, full-batch check, ordered requests. Not tried here: stop at the first signal, put the log on another disk. Try 'count in UTC' first on map view too.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"count in UTC: still fails, OffsetOutOfRange: offset 263\", \"take the path from the machine's settings: still fails, OffsetOutOfRange: offset 263\"]",
+   "cause": "The survey tool falls back to test settings when a setting is missing, so the offset lookup runs against the wrong data and misses.",
+   "error": "OffsetOutOfRange: offset 263 (survey tool falls further and further behind)",
+   "files": "[\"survey_tool/empty.py\", \"survey_tool/write_out.py\", \"survey_tool/load.py\", \"survey_tool/parse.py\", \"survey_tool/collect.py\", \"survey_tool/resume.py\", \"survey_tool/limits.py\", \"survey_tool/large.py\"]",
+   "fix": "Refuse to start when a setting is missing (fail loudly instead of silently falling back to test settings).",
+   "notes": "The traceback passes through different modules on each run (empty, write_out, load, parse, collect, resume, limits, large), so the stack trace does not point at the cause. Same symptom as finch record 00000002 (invoice export, offset 492 not found), which had the same untried-ideas list; the refuse-on-missing-setting change may fix that one too, but it has not been verified there. Tries used: 3 of 5 (UTC, machine path, refuse on missing setting).",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Not tried here: send a small message every five minutes, accept an empty answer, save the job's state before it is moved, give each worker its own temporary folder, count in UTC, take the path from the machine's settings, sort by id instead of name. (Found via record 00000004, same symptom; its tries of UTC and machine path failed there.)\"]",
+   "cause": "The stock counter falls back to test settings when a setting is missing, so the offset lookup runs against the wrong data and misses.",
+   "error": "offset 687 not found, starting over (stock counter falls further and further behind)",
+   "fix": "Refuse to start when a setting is missing (fail loudly instead of silently falling back to test settings).",
+   "notes": "Same symptom and same fix as finch record 00000004 (survey tool, OffsetOutOfRange: offset 263). Likely the same root cause: a missing setting silently falls back to test settings. Record 00000002 (map view, peer closed during handshake) may also be this, but is unverified. Only one try was used here (1 of 5). Hypothesis from 00000004: the traceback varies between runs, so do not chase the stack trace.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"check permissions with the caller's account (test_reported_bug still failed with TokenRejected: token 173)\", \"read the settings again before each run (still failed)\", \"close idle connections after a minute (still failed)\"]",
+   "cause": "The parcel router uses a path that differs between machines, so it was not taken from the machine's settings.",
+   "error": "TokenRejected: token 173 (parcel router works in one browser only)",
+   "files": "[\"parcel_router/\"]",
+   "fix": "Take the path from the machine's settings (test_reported_bug passes; all 10 parcel_router tests pass).",
+   "notes": "Ideas tried and failed, so don't repeat them without new evidence: caller's account permissions, re-reading settings per run, closing idle connections. Not tried: accept an empty answer, put the log on another disk, wait a random time before a retry. Files: parcel_router/ (collect.py, limits.py, large.py, report.py, finish.py, cleanup.py, write_out.py, prepare.py, load.py). The traceback location varied between runs, so it does not point to one file.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 12,
+  "fields": {
+   "cause": "The mail sender held a lock while it waited for an answer, so after a burst it stalled and later sends were rejected as throttled. Same cause as record 00000003 (tax module), which had the same symptom.",
+   "error": "too fast: throttled for 912s",
+   "files": "[\"mail sender\"]",
+   "fix": "Release the lock before waiting.",
+   "notes": "Fixed on the first try. Related to record 00000003 (throttled, 142 calls dropped, tax module), which had the same fix. Other changes offered for this bug were not tried: read the settings again before each run, go through a copy of the list, work the value out on the server, correct the check for a full batch, read from the main database, send a small message every five minutes, number the requests and put them in order.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder: tests still failed with the same error\", \"ask for one page at a time: tests still failed with the same error\", \"correct the check for a full batch: tests still failed with the same error\", \"send a small message every five minutes: tests still failed with the same error\"]",
+   "cause": "The nightly backup counts in local time, and the servers are in two time zones. The first attempt was off, which the second attempt happened to get right.",
+   "error": "peer closed during handshake 757",
+   "fix": "count in UTC",
+   "notes": "Symptom: the nightly backup works on the second attempt but fails on the first with 'peer closed during handshake 757'. The test test_reported_bug reproduces it. Not tried: number the requests and put them in order, stop at the first signal, put the log on another disk. The fix was found by trying changes, not by a known cause.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 14,
+  "fields": {
+   "cause": "The chart page asked for all pages at once, so the whole result set was held in memory and the heap ran out.",
+   "error": "HeapExhausted: 281 MB requested. Chart page has to be restarted each morning.",
+   "files": "[\"chart page\"]",
+   "fix": "Ask for one page at a time.",
+   "notes": "Other changes were offered but not tried, since this one fixed it: wait for the network at startup, read from the main database, sort by id instead of name, write results out as they come, number the requests and put them in order, give each worker its own temporary folder, stop at the first signal. Finch had no earlier records of HeapExhausted or the chart page.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version (test_reported_bug still failed with SchemaMismatch: field 883 unknown)\", \"save the job's state before it is moved (still failed)\", \"move the cleanup to after the work (still failed)\"]",
+   "cause": "The refund job rounds times to whole seconds. Changing it to store times in milliseconds fixed the mismatch.",
+   "error": "SchemaMismatch: field 883 unknown (refund job rejects what it wrote yesterday)",
+   "files": "[\"refund_job/prepare.py\", \"refund_job/limits.py\", \"refund_job/large.py\"]",
+   "fix": "Store times in milliseconds.",
+   "notes": "Not tried: wait a random time before a retry, close idle connections after a minute, send a small message every five minutes, put the log on another disk. None were tested, as the fix was found first. Pinning the shared library did not help, so the schema library is not the cause.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version: test_reported_bug still fails with 'payload does not fit schema 946' (traceback through limits/finish/large/parse/collect)\", \"store times in milliseconds: still fails (traceback through collect/report/parse/empty/load)\", \"send a small message every five minutes: still fails (traceback through resume/finish/load/prepare/limits)\", \"close idle connections after a minute: still fails (traceback through cleanup/limits/prepare/load/write_out)\", \"move the cleanup to after the work: still fails (traceback through prepare/write_out/load/finish/cleanup)\"]",
+   "error": "payload does not fit schema 946 \u2014 inbound messages from the other side are thrown away in the audit trail (test_reported_bug fails)",
+   "files": "[\"audit_trail/parse.py\", \"audit_trail/collect.py\", \"audit_trail/cleanup.py\", \"tests/test_audit_trail.py\"]",
+   "notes": "Tried 5 of 8 suggested changes, none fixed it; the failing traceback path changes between runs, so the frame order in the output is not a reliable clue. Not yet tried: wait a random time before a retry; save the job's state before it is moved; put the log on another disk. Ideas considered but not in the list: none. Finch had no prior records matching this error or 'audit trail' / 'schema' when searched. No git history was searchable for 'schema' in repo willow.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with SocketReset after 175 bytes; change undone\", \"write results out as they come: still fails; undone\", \"number the requests and put them in order: still fails; undone\", \"stop at the first signal: still fails; undone\", \"accept an empty answer: still fails; undone. Tries exhausted.\"]",
+   "cause": "Not found yet.",
+   "error": "SocketReset: after 175 bytes (downloads stop near the end; test_reported_bug fails)",
+   "files": "[\"session_store/\"]",
+   "notes": "Not yet tried: sort by id instead of name; pin the shared library to the current version; store times in milliseconds. The failing traceback shows the same chain of calls (load, collect, finish, write_out, etc.) across runs, so the error is raised in whichever function runs last. Test suite is run-tests session_store, in tests/test_session_store.py. No prior finch records matched SocketReset.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"sort by id instead of name: test_reported_bug still fails with OffsetOutOfRange offset 492 (raised from write_out via report/cleanup)\", \"accept an empty answer: still fails at offset 492 (raised from load via collect/parse)\", \"save the job's state before it is moved: still fails at offset 492 (raised from finish via report/large)\", \"give each worker its own temporary folder: still fails at offset 492 (raised from empty via parse/prepare)\", \"count in UTC: still fails at offset 492 (raised from limits via load/resume)\"]",
+   "error": "OffsetOutOfRange: offset 492 (currency table skipped a batch)",
+   "files": "[\"currency_table/\"]",
+   "notes": "Not yet tried (ideas from the candidate list, not tested): take the path from the machine's settings; refuse to start when a setting is missing; send a small message every five minutes (heartbeat). Finch had no prior records matching OffsetOutOfRange, offset, or batch skipped, and search_commits for 'currency' in repo willow returned nothing (repo may not be imported). The traceback location varies between runs, so the failing frame is not a reliable clue. Each attempt moved the failing frame, which suggests the error is raised from a shared pagination or offset path rather than any single caller, so the fix probably sits in that shared path.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"count in UTC (fixed it; first try)\"]",
+   "cause": "The contract archive counted in local time, and the servers are in two time zones, so requests disagreed about the time window. Same root cause as news feed record 00000004 (code 53).",
+   "error": "tls handshake aborted, code 826 (connections fail in bursts) in contract archive",
+   "files": "[\"contract archive\"]",
+   "fix": "Count in UTC.",
+   "notes": "Not tried, and not needed for this bug: ask for one page at a time, give each worker its own temporary folder, stop at the first signal, send a small message every five minutes, correct the check for a full batch, number the requests and put them in order, put the log on another disk. Pattern: 'tls handshake aborted' with a numeric code has so far been caused by local-time counting across two time zones (records 00000004 and this one). Check time handling first for this symptom. Note: record 00000004 cites 'map view record 00000002' as a failed-ideas source, but 00000002 is a different bug (chat window heap exhaustion), so that cross-reference is wrong.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"count in UTC: fixed it, tests all pass (test_reported_bug included). Chosen first because record 00000006 had the same error text and cause.\"]",
+   "cause": "The file preview counts in local time, and the servers are in two time zones. The first attempt was off, which the second attempt happened to get right. Same cause as record 00000006 (nightly backup, error 757).",
+   "error": "file preview works on the second attempt; log says: peer closed during handshake 901",
+   "files": "[\"tests/test_file_preview.py\"]",
+   "fix": "count in UTC",
+   "notes": "Same error signature as 00000006 but different component and number (901 vs 757). The fix transfers: the 'count in UTC' change fixed both. Changes not tried here and not needed: send a small message every five minutes, correct the check for a full batch, stop at the first signal, put the log on another disk, number the requests and put them in order, give each worker its own temporary folder, ask for one page at a time. Those were already tried and failed in 00000006 (except the last three, which were not tried in either case). Worth checking whether the error text 'peer closed during handshake' hides a time-zone bug elsewhere.",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"refuse to start when a setting is missing: still fails (offset 514 not found), undone\", \"sort by id instead of name: still fails, undone\", \"save the job's state before it is moved: still fails, undone\", \"count in UTC: still fails, undone\", \"accept an empty answer: still fails, undone. Tries used: 5 of 5.\"]",
+   "cause": "Not found. Ruled out for this symptom: missing-setting fallback, name vs id sort order, state lost on move, UTC counting, empty answer handling.",
+   "error": "offset 514 not found, starting over (delivery tracker skipped a batch)",
+   "files": "[\"delivery_tracker/\"]",
+   "notes": "Same symptom as finch 00000005 (stock counter, offset 687) and 00000004 (survey tool, offset 263), both fixed by 'refuse to start when a setting is missing'. That fix did NOT work here, so the shared symptom does not imply the shared cause. Do not assume the missing-setting cause for this one. Tracebacks vary between runs (collect, finish, prepare, large, load, resume, report, cleanup...), so they do not point at the cause. Not yet tried: 'send a small message every five minutes' (keepalive), 'give each worker its own temporary folder', 'take the path from the machine's settings'. Keepalive and temp folder failed on finch 00000002 (map view, different bug), and machine path failed on 00000004, so they are less likely but untested here. Commit search for 'offset' in willow returned nothing, so the repo may not be imported.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: test_reported_bug still fails with ThrottledError retry in 485s\", \"correct the check for a full batch: still fails\", \"read the settings again before each run: still fails\", \"work the value out on the server: still fails\", \"send a small message every five minutes: still fails\"]",
+   "cause": "Not found yet.",
+   "error": "ThrottledError: retry in 485s (coupon check stops for a while after a burst)",
+   "files": "[\"coupon_check/\"]",
+   "notes": "Not tried: number the requests and put them in order; read from the main database; go through a copy of the list. The failing traceback runs through many coupon_check modules (resume, large, write_out, finish, collect, etc.), and the traceback differs between runs, so the throttle may be raised from a shared helper rather than the check itself. Searches for ThrottledError and coupon found no earlier records.",
+   "repo": "willow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"count in UTC - bug still there, undone (tried first because records 00000009 and 00000006 were fixed by it; it did not transfer here)\", \"stop at the first signal - bug still there, undone\"]",
+   "cause": "The phone bridge writes its log and its data to the same disk. The new office setup made that a problem for the handshake, which is reported as code 328.",
+   "error": "tls handshake aborted, code 328 (phone bridge cannot connect from the new office)",
+   "files": "[\"phone_bridge/\", \"tests/test_phone_bridge.py\"]",
+   "fix": "put the log on another disk",
+   "notes": "Failing test: tests/test_phone_bridge.py::test_reported_bug. Traceback frames vary run to run, so they are not a reliable clue. The 'handshake' error text is shared with records 00000009 (fixed by count in UTC), 00000006 and 00000001 (open, map view). Do not assume 'count in UTC' for every 'handshake' error: check the disk/log location first. Record 00000001 has not yet tried 'put the log on another disk', so try that there too. Not tried here and not needed: number the requests and put them in order, send a small message every five minutes, correct the check for a full batch, give each worker its own temporary folder, ask for one page at a time (these were already tried and failed in 00000001 and 00000006).\"",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Refuse to start when a setting is missing: fixed it on the first try.\"]",
+   "cause": "The login page falls back to test settings when a setting is missing, so the offset lookup runs against the wrong data and the commit is refused, which makes the same work run again.",
+   "error": "commit of offset 242 refused (login page processes the same things twice)",
+   "files": "[\"login page\"]",
+   "fix": "Refuse to start when a setting is missing (fail loudly instead of silently falling back to test settings).",
+   "notes": "Same fix as finch 00000005 (stock counter, offset 687) and 00000004. But finch 00000009 (delivery tracker, offset 514) has the same offset symptom and this fix did NOT work there, so check for a missing-setting fallback before assuming it applies. Untried here: sort by id, save state before move, UTC, accept empty answer, own temp folder per worker, keepalive, machine path. Commit search found nothing for 'offset' in willow.\"]",
+   "repo": "willow",
+   "status": "fixed"
+  }
+ }
+]

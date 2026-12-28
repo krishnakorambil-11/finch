@@ -1,0 +1,339 @@
+[
+ {
+  "agent": 3,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"allow names of 255 characters: tests still failed with 'payload does not fit schema 363' (traceback through prepare.py line 53, load.py, large.py)\"]",
+   "cause": "The message relay leaves out the last item when a batch is exactly full (the check for a full batch was wrong).",
+   "error": "payload does not fit schema 363",
+   "files": "[\"message_relay/prepare.py\", \"message_relay/load.py\", \"message_relay/large.py\"]",
+   "fix": "Correct the check for a full batch.",
+   "notes": "Symptom is the relay rejecting its own output from yesterday. Raising the name length limit to 255 does not fix it; the trigger is a batch that is exactly full.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"turn off the second compression: test_reported_bug still failed with the same signature error (undone)\", \"take the path from the machine's settings: test_reported_bug still failed with the same signature error (undone)\"]",
+   "cause": "The video player checks permissions with the wrong account. Partners' calls were refused because the signature check failed for key 869.",
+   "error": "signature check failed for key 869",
+   "files": "[\"video_player\"]",
+   "fix": "Check permissions with the caller's account.",
+   "notes": "Reported by partners: calls are refused. Test: tests/test_video_player.py::test_reported_bug. Not tried (tries ran out-of-order, bug fixed on third try): sort by id instead of name, move the cleanup to after the work, accept an empty answer, read from the main database, put the log on another disk.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"sort by id instead of name: bug still there (deadlock on transaction 225)\", \"number the requests and put them in order: bug still there\", \"correct the check for a full batch: bug still there\", \"stop at the first signal: bug still there\"]",
+   "cause": "The parcel router treats an empty answer as an error. The failure surfaces as a deadlock rollback on transaction 225 in the test test_reported_bug, reached through a chain of calls across the parcel_router modules.",
+   "error": "deadlock found, transaction 225 rolled back (parcel router hangs, then fails when busy)",
+   "files": "[\"parcel_router/cleanup.py\", \"parcel_router/report.py\", \"tests/test_parcel_router.py\"]",
+   "fix": "Change: accept an empty answer. Tests: 10 passed, including test_reported_bug.",
+   "notes": "The deadlock message was a red herring: the real defect was an empty answer being treated as an error. Lock-ordering fixes (sort by id, number and order requests) did not help. Not tried: rename the second field, take the path from the machine's settings, put the log on another disk.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"read from the main database (tests still failed with the same error)\", \"wait for the network at startup (tests still failed with the same error)\", \"release the lock before waiting (tests still failed with the same error)\"]",
+   "cause": "The nightly backup runs its cleanup while work is still going on.",
+   "error": "timestamp in the future, skew 532ms",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Symptom: today's reports come out empty. Test test_reported_bug reproduces it. The failing traceback runs through load, write_out, large, prepare, report, and the path varies between runs.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 4,
+  "fields": {
+   "cause": "The currency table rounds times to whole seconds.",
+   "error": "ThrottledError: retry in 324s (currency table: only the first few entries get through)",
+   "files": "[\"tests/test_currency_table.py\"]",
+   "fix": "Store times in milliseconds.",
+   "notes": "Other changes offered for the currency table were not tried: turn off the second compression, refuse to start when a setting is missing, send a small message every five minutes, read the settings again before each run, accept an empty answer, wait for the network at startup, give each worker its own temporary folder. Test suite tests/test_currency_table.py passes fully (10 tests) with the fix.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"check permissions with the caller's account: fixed on first try, test_reported_bug passes (10 passed)\"]",
+   "cause": "The login page checks permissions with the wrong account. Some webhooks were dropped because the signature check failed for key 457. Same cause as record 00000002 (video player, key 869).",
+   "error": "unsigned or wrong signature, key 457",
+   "files": "[\"login_page\"]",
+   "fix": "Check permissions with the caller's account.",
+   "notes": "Reported as dropped webhooks on the login page. Tests: tests/test_login_page.py (test_reported_bug). Same root cause and fix as 00000002, which was in video_player. Not tried, since the first try fixed it: turn off the second compression and take the path from the machine's settings (both failed on 00000002), read from the main database, put the log on another disk, sort by id instead of name, move the cleanup to after the work, accept an empty answer.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"read from the main database: bug still there (test_reported_bug fails with same error; traceback through load/parse/report/empty)\", \"accept an empty answer: bug still there (traceback through parse/finish/collect/cleanup/empty)\", \"check permissions with the caller's account: bug still there (traceback through load/report/cleanup/collect/parse)\", \"sort by id instead of name: bug still there (traceback through large/limits/resume/collect/finish)\", \"move the cleanup to after the work: bug still there (traceback through write_out/load/prepare/report/parse)\"]",
+   "cause": "Not found. Tries used all 5 tries without fixing it.",
+   "error": "signature check failed for key 126 \u2014 a few webhooks dropped in the tax module",
+   "files": "[\"tax_module/empty.py\", \"tax_module/parse.py\", \"tax_module/load.py\"]",
+   "notes": "Not yet tried (ran out of tries): turn off the second compression; take the path from the machine's settings; put the log on another disk. Observation: the failing traceback path changes between attempts (it is a different chain of tax_module files each time), and the error always comes from the same test_reported_bug, so the cause may be a signature check on key 126 that is hit from several entry points rather than one call site. Worth checking key 126 itself (its signing secret / rotation / encoding) directly, since none of the five tried changes touched signature verification.",
+   "repo": "violet",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: test_reported_bug still failed with the same 480 MB heap error (traceback through large.py, load.py)\", \"remove the second schedule: test_reported_bug still failed with the same 480 MB heap error (traceback through collect.py, large.py)\"]",
+   "cause": "The chart page changes a list while going through it.",
+   "error": "allocation of 480 MB failed, heap full. Chart page has to be restarted each morning.",
+   "fix": "Go through a copy of the list, so the loop no longer iterates the list that is being changed.",
+   "notes": "Not tried, turned down without trying: none recorded. Remaining ideas from the list were not needed: check permissions with the caller's account, count in UTC, wait a random time before a retry, sort by id instead of name, read from the main database. Files involved in the traceback: chart_page/collect.py, cleanup.py, limits.py, load.py, large.py, parse.py, resume.py, write_out.py.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 8,
+  "fields": {
+   "cause": "The survey tool runs its cleanup while work is still going on, the same cause as record 00000004 (nightly backup) with a different symptom.",
+   "error": "entries are in the wrong order; log says: skew of 376ms not allowed",
+   "files": "[\"survey tool\"]",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Found by trying the fix from record 00000004 first; it passed all 10 tests, including test_reported_bug, on the first try. Other changes offered for this bug were not tried.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order: test_reported_bug still fails with 'fetch from cursor 123 after close'\", \"close idle connections after a minute: still fails (traceback through cleanup.py, resume.py, large.py, empty.py, report.py)\", \"move the cleanup to after the work: still fails\", \"release the lock before waiting: still fails\", \"stop at the first signal: still fails\"]",
+   "error": "fetch from cursor 123 after close (news feed fails when scrolling fast; test_reported_bug fails)",
+   "files": "[\"news_feed/finish.py\", \"news_feed/write_out.py\", \"news_feed/resume.py\", \"news_feed/collect.py\", \"news_feed/empty.py\"]",
+   "notes": "Five tries used, none fixed it. Not yet tried: read the settings again before each run; refuse to start when a setting is missing; check permissions with the caller's account. The traceback paths differ on every run, so the failing call chain is not a stable clue. Next step: look directly at where cursor 123 is closed versus fetched, since the close happens before the fetch.",
+   "repo": "violet",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Not tried here: number the requests and put them in order; stop at the first signal; put the log on another disk; sort by id instead of name; take the path from the machine's settings; rename the second field; correct the check for a full batch. (Lock-ordering and batch-check fixes failed on the parcel router in 00000003.)\"]",
+   "cause": "The user import treats an empty answer as an error. The DeadlockDetected message is a red herring, as in record 00000003 (parcel router, same pattern).",
+   "error": "DeadlockDetected: process 523 waits for 485 (user import; every few hours something is undone)",
+   "fix": "Change: accept an empty answer. Tests: 10 passed, including test_reported_bug.",
+   "notes": "Same pattern as 00000003 in the parcel router: the deadlock message misleads, and the real defect is empty-answer handling. Check for empty-answer handling first when a deadlock message shows up. Only the first try was needed.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: still failing (test_reported_bug, HeapExhausted 151 MB)\", \"go through a copy of the list: still failing\", \"remove the second schedule: still failing\", \"count in UTC: still failing\", \"read from the main database: still failing\"]",
+   "cause": "Not found yet.",
+   "error": "HeapExhausted: 151 MB requested. Order queue gets slower all day, then dies.",
+   "notes": "Tried all five changes; none fixed it. Traces vary between runs and point to different files (write_out, load, prepare, report, finish, parse, cleanup, limits, resume), so the test traceback doesn't locate the cause. Not yet tried: check permissions with the caller's account, wait a random time before a retry, sort by id instead of name. Suggest looking for a list or buffer that grows with each run of the day (slowdown suggests accumulation, e.g. a cache, retry list, or schedule that is never cleared) rather than the paging/copy options. The 151 MB request size is a single allocation, worth checking what size it corresponds to.",
+   "repo": "violet",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work (test_reported_bug still PoolTimeout)\", \"give each worker its own temporary folder (still PoolTimeout)\", \"read from the main database (still PoolTimeout)\", \"write results out as they come (still PoolTimeout)\"]",
+   "cause": "The invoice export keeps using an old version of a shared library, which causes the connection pool to run out (PoolTimeout) until the process restarts.",
+   "error": "PoolTimeout: 682 waiting (invoice export; recovers only after restart)",
+   "files": "[\"invoice_export\"]",
+   "fix": "Pin the shared library to the current version.",
+   "notes": "Failed tries only changed where the timeout surfaced in the traceback, not whether it happened. Pinning the shared library version was the only change that cleared it. Not tried: accept an empty answer, wait for the network at startup, count in UTC.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"check permissions with the caller's account: fixed on first try, test_reported_bug passes (10 passed)\"]",
+   "cause": "The help center checks permissions with the wrong account. Some partner calls were refused because the signature check failed for key 348. Same cause as records 00000006 (login page, key 457) and 00000002 (video player, key 869).",
+   "error": "unsigned or wrong signature, key 348",
+   "files": "[\"help_center\"]",
+   "fix": "Check permissions with the caller's account.",
+   "notes": "Reported as partners' calls being refused in the help center. Tests: tests/test_help_center.py (test_reported_bug). Not tried, since the first try fixed it: take the path from the machine's settings, sort by id instead of name, move the cleanup to after the work, accept an empty answer, put the log on another disk, turn off the second compression, read from the main database.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 14,
+  "fields": {
+   "cause": "The shift roster runs its cleanup while work is still going on, the same cause as record 00000009 (survey tool) and 00000004 (nightly backup), with a different symptom.",
+   "error": "reminder went out a day early; log says: timestamp in the future, skew 851ms",
+   "files": "[\"shift roster\"]",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Found by trying the fix from record 00000009 first, which matched this cause. It passed all 10 tests, including test_reported_bug, on the first try. Other changes offered for this bug were not tried: wait a random time before a retry; correct the check for a full batch; release the lock before waiting; read from the main database; give each worker its own temporary folder; wait for the network at startup; save the job's state before it is moved.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 15,
+  "fields": {
+   "cause": "The image resizer changes a list while going through it. Same cause as record 00000008 (chart page, 480 MB heap error), a different component with the same symptom.",
+   "error": "killed: heap above 336 MB. Image resizer has to be restarted each morning.",
+   "files": "[\"image_resizer\"]",
+   "fix": "Go through a copy of the list, so the loop no longer iterates the list that is being changed. Fixed on the first try; all 10 image_resizer tests pass, including test_reported_bug.",
+   "notes": "Found by matching the symptom (heap growth, daily restart) to record 00000008, and its fix was tried first. Not tried, so not ruled out for this bug: count in UTC, ask for one page at a time, read from the main database, wait a random time before a retry, sort by id instead of name, remove the second schedule, check permissions with the caller's account. The \"one page at a time\" and \"remove the second schedule\" ideas were already tried and failed on 00000008, so they are unlikely to be the fix here. Related: 00000008.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"store times in milliseconds: fixed the bug, all 10 tests in tests/test_search_box.py pass\"]",
+   "cause": "The search box rounds times to whole seconds. Same root cause as finch record 00000005 (currency table), in a different component.",
+   "error": "throttled, 285 calls dropped (search box: only the first few get through)",
+   "files": "[\"tests/test_search_box.py\"]",
+   "fix": "Store times in milliseconds.",
+   "notes": "Other changes offered for the search box were not tried: turn off the second compression, send a small message every five minutes, give each worker its own temporary folder, wait for the network at startup, refuse to start when a setting is missing, accept an empty answer, read the settings again before each run. Found via finch 00000005, which had the same cause in the currency table.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"Tried 'move the cleanup to after the work' first, based on the matching record 00000015. It passed all 10 tests, including test_reported_bug, on the first try.\"]",
+   "cause": "The loyalty points job runs its cleanup while work is still going on, the same cause as record 00000015 (shift roster), 00000009 (survey tool) and 00000004 (nightly backup), with a different symptom.",
+   "error": "reports for today are empty; log says: skew of 888ms not allowed",
+   "files": "[\"loyalty points\"]",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Other changes offered for this bug were not tried: correct the check for a full batch; release the lock before waiting; wait a random time before a retry; give each worker its own temporary folder; save the job's state before it is moved; read from the main database; wait for the network at startup.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"check permissions with the caller's account: fixed on first try, test_reported_bug passes (10 passed)\"]",
+   "cause": "The label printer checks permissions with the wrong account, so the signature check fails. Same cause as records 00000014 (help center, key 348), 00000006 (login page, key 457) and 00000002 (video player, key 869).",
+   "error": "signature check failed for key 336 (label printer stopped trusting its own files)",
+   "files": "[\"label_printer\"]",
+   "fix": "Check permissions with the caller's account.",
+   "notes": "Tests: tests/test_label_printer.py (test_reported_bug). Not tried, since the first try fixed it: read from the main database, accept an empty answer, put the log on another disk, move the cleanup to after the work, sort by id instead of name, take the path from the machine's settings, turn off the second compression.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work (test_reported_bug still failed; undone)\", \"read from the main database (test_reported_bug still failed; undone)\", \"write results out as they come (test_reported_bug still failed; undone)\"]",
+   "cause": "The stock counter shares one temporary folder between all its workers.",
+   "error": "pool empty, 700 in line",
+   "files": "[\"stock_counter/collect.py\", \"stock_counter/prepare.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Symptom shows up as simple pages timing out. Not tried: wait for the network at startup, count in UTC, pin the shared library to the current version, accept an empty answer. Tests: tests/test_stock_counter.py, test_reported_bug.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"wait for the network at startup: tests still failed with ClockSkew: 763ms ahead\", \"correct the check for a full batch: tests still failed with ClockSkew: 763ms ahead\"]",
+   "cause": "The report builder asked a copy of the database that lags behind the main one, so it saw stale data and the reminder was computed wrongly. Fixed by reading from the main database.",
+   "error": "Reminder went out a day early. Log: ClockSkew: 763ms ahead",
+   "files": "[\"report_builder/collect.py\", \"report_builder/limits.py\", \"report_builder/load.py\"]",
+   "fix": "Read from the main database instead of the lagging copy in the report builder.",
+   "notes": "The ClockSkew message in the log is a red herring; the 763ms figure did not matter. The real problem was reading from a lagging replica. Files list is from the traceback and may not be the exact file changed.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"check permissions with the caller's account: fixed on first try, test_reported_bug passes (10 passed)\"]",
+   "cause": "The rating widget checks permissions with the wrong account, so the signature check fails. Same cause as finch record 00000019 (label printer, key 336), and records 00000014, 00000006 and 00000002.",
+   "error": "SignatureInvalid: key 495 (rating widget dropping webhooks)",
+   "files": "[\"rating_widget\"]",
+   "fix": "Check permissions with the caller's account.",
+   "notes": "Tests: tests/test_rating_widget.py (test_reported_bug). Not tried, since the first try fixed it: take the path from the machine's settings, turn off the second compression, accept an empty answer, move the cleanup to after the work, read from the main database, sort by id instead of name, put the log on another disk.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 22,
+  "fields": {
+   "cause": "The photo upload keeps using an old version of a shared library, which causes the connection pool to run out (PoolTimeout). Same root cause as record 00000013 (invoice export), in a different feature.",
+   "error": "PoolTimeout: 812 waiting (photo upload; everything stands still at nine)",
+   "files": "[\"photo_upload\"]",
+   "fix": "Pin the shared library to the current version.",
+   "notes": "Matches 00000013. Pinning the shared library fixed it on the first try. Ideas not tried, and so not needed here: give each worker its own temp folder, count in UTC, write results out as they come, wait for the network at startup, move cleanup to after the work, read from the main database, accept an empty answer. Pinning the library is the fix for this pattern across features.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still failed with the same handshake error\", \"read from the main database: test_reported_bug still failed with the same handshake error\"]",
+   "cause": "The session store was scheduled in two places, so it ran twice. The duplicate run caused the peer to close the connection during handshake.",
+   "error": "peer closed during handshake 177 (session store fails to connect from the new office; test_reported_bug fails)",
+   "files": "[\"session_store\"]",
+   "fix": "Removed the second schedule.",
+   "notes": "Not tried: write results out as they come, put the log on another disk, go through a copy of the list, stop at the first signal, ask for one page at a time. Its duplicate schedule was the cause, so look for double scheduling first in similar bugs.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Tried 'move the cleanup to after the work' first, based on matching record 00000018 (same skew-not-allowed error in the loyalty points job). It passed all 10 tests, including test_reported_bug, on the first try.\"]",
+   "cause": "The refund job runs its cleanup while work is still going on, the same cause as record 00000018 (loyalty points), 00000015 (shift roster), 00000009 (survey tool) and 00000004 (nightly backup), with a different symptom.",
+   "error": "reports for today are empty; log says: timestamp in the future, skew 565ms",
+   "files": "[\"refund job\"]",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Other changes offered for this bug were not tried: wait for the network at startup; release the lock before waiting; give each worker its own temporary folder; correct the check for a full batch; read from the main database; save the job's state before it is moved; wait a random time before a retry.",
+   "repo": "violet",
+   "status": "fixed"
+  }
+ }
+]

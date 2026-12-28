@@ -1,0 +1,334 @@
+[
+ {
+  "agent": 1,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"count in UTC: test_reported_bug still fails with same error\", \"remove the second schedule: still fails\", \"correct the check for a full batch: still fails\", \"read the settings again before each run: still fails\", \"turn off the second compression: still fails\"]",
+   "cause": "Not found. The check raising the error is a timestamp-vs-now comparison with ~44ms skew. Stack traces differ on every run and point at different modules, so they do not identify the source.",
+   "error": "timestamp in the future, skew 44ms (file preview: reports for today are empty; test_reported_bug fails)",
+   "files": "[\"file_preview/*.py\", \"tests/test_file_preview.py\"]",
+   "notes": "Not yet tried: ask for one page at a time; take the path from the machine's settings; allow names of 255 characters. Finch had no prior records matching this error (searched 'timestamp in the future', 'skew', 'future timestamp', 'UTC', 'reports empty'). Suggest next: look at the check that compares record timestamps with now, and whether a small tolerance or a clock source mismatch (writer clock vs reader clock) causes records written just now to look 44ms ahead. Date when run: 2026-12-28. Update: a different bug in the search box (180ms skew message, see new pelican record) was fixed by allowing 255-character names. That is a separate bug, and the 'allow names of 255 characters' change for this one is still untested.",
+   "repo": "pelican",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: still fails\", \"go through a copy of the list: still fails\", \"count in UTC: still fails\", \"store times in milliseconds: still fails\", \"ask for one page at a time: still fails\"]",
+   "cause": "Not found. None of the 5 changes tried fixed it.",
+   "error": "schema version 238 not supported. Messages from the other side are thrown away in the calendar feed.",
+   "notes": "Tests run in shuffled order and the traceback changes each run, so the traces are noise and point to no particular file. The only stable signal is test_reported_bug failing with the message. Changes not yet tried: check permissions with the caller's account; turn off the second compression. Search finch and commits for 'schema version' found nothing. Next step: check the version check where 238 is compared against the supported list, and whether the feed sends a newer schema than the reader accepts. Possible lead: a similar 'payload does not fit schema 811' bug in the coupon check was fixed by 'close idle connections after a minute' (connections kept open after the other side closed). Try that change here. UPDATE: the same fix worked on the session store bug (schema 129, record fixed with idle-connection change), so it is a strong candidate here too.",
+   "repo": "pelican",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"work the value out on the server (still PartitionLost: partition 43)\", \"give each worker its own temporary folder (still PartitionLost: partition 43)\", \"number the requests and put them in order (still PartitionLost: partition 43)\"]",
+   "cause": "The address form writes its log and its data to the same disk. The log and data contend on that disk, and partition 43 was lost.",
+   "error": "PartitionLost: partition 43. Some customers get no updates from the address form.",
+   "files": "[\"address_form/write_out.py\", \"address_form/limits.py\"]",
+   "fix": "Put the log on another disk.",
+   "notes": "Test suite: tests/test_address_form.py::test_reported_bug. Run with run-tests address_form. Failing traceback passes through address_form/write_out.py and limits.py, so the bug shows up in the write path.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order (test_reported_bug still failed with DeadlockDetected)\", \"save the job's state before it is moved (test_reported_bug still failed with DeadlockDetected)\", \"check permissions with the caller's account (test_reported_bug still failed with DeadlockDetected)\"]",
+   "cause": "The login page shares one temporary folder between all its workers, so concurrent workers contend on it and deadlock.",
+   "error": "DeadlockDetected: process 418 waits for 781 (login page saving fails intermittently)",
+   "files": "[\"login_page\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Not yet tried from the list: accept an empty answer, read the settings again before each run, refuse to start when a setting is missing, store times in milliseconds. The deadlock traces pass through many different files (parse, resume, write_out, large, collect, load, finish, empty, cleanup, prepare, limits), so the trace locations do not point to the cause. Shared temp folder was the cause, not request ordering or permissions.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: still fails (test_reported_bug), undone\", \"correct the check for a full batch: still fails, undone\", \"write results out as they come: still fails, undone\", \"count in UTC: still fails, undone\", \"work the value out on the server: still fails, undone\"]",
+   "error": "key 786 exists, duplicate refused (customer charged twice)",
+   "files": "[\"mail_sender/\"]",
+   "notes": "Finch had no prior records matching 'duplicate refused', 'charged twice', or 'key exists duplicate'. Not yet tried (5 tries used up): turn off the second compression; wait for the network at startup; pin the shared library to the current version. The failing test is test_reported_bug; its traceback goes through resume/parse/empty/large/limits/write_out, so the duplicate check is reached from several paths, which may point to a shared helper rather than one call site. Each try showed a different traceback order, so the test output may not be deterministic.",
+   "repo": "pelican",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 5,
+  "fields": {
+   "cause": "The news feed asked for all pages at once, so a burst of simultaneous connections overwhelmed the peer and it closed connections during the handshake.",
+   "error": "peer closed during handshake 544 (connections to the news feed fail in bursts)",
+   "files": "[\"tests/test_news_feed.py\"]",
+   "fix": "Ask for one page at a time (change from the list: \"ask for one page at a time\"). Verified: tests/test_news_feed.py all 10 pass, including test_reported_bug.",
+   "notes": "Other changes offered for this bug were not tried, since the first one worked: take the path from the machine's settings; wait for the network at startup; read the settings again before each run; stop at the first signal; go through a copy of the list; number the requests and put them in order; read from the main database.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"go through a copy of the list (test_reported_bug still failed with ManifestMissing: build 23)\", \"give each worker its own temporary folder (still failed)\", \"take the path from the machine's settings (still failed)\", \"correct the check for a full batch (still failed)\"]",
+   "cause": "The video player compresses data that is already compressed (double compression).",
+   "error": "ManifestMissing: build 23 (video player; old versions keep coming back)",
+   "files": "[\"video_player/cleanup.py\", \"video_player/prepare.py\", \"video_player/load.py\", \"video_player/large.py\", \"video_player/finish.py\", \"video_player/write_out.py\"]",
+   "fix": "Turned off the second compression pass.",
+   "notes": "Not yet tried from the candidate list at time of fix: ask for one page at a time, put the log on another disk, rename the second field. Finch had no prior records for ManifestMissing or video player when this was debugged.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: bug still present (test_reported_bug fails, SchemaMismatch field 424 unknown), undone\", \"ask for one page at a time: bug still present, undone\", \"go through a copy of the list: bug still present, undone\", \"store times in milliseconds: bug still present, undone\", \"turn off the second compression: bug still present, undone\"]",
+   "error": "SchemaMismatch: field 424 unknown. Half of the parcel router records are missing a value.",
+   "files": "[\"parcel_router/\"]",
+   "notes": "No prior finch records matched 'SchemaMismatch field unknown' or 'parcel router missing value'. In every attempt the failing test test_reported_bug raised the same error, but the traceback stack went through a different set of parcel_router modules each time, so the throw site is not a single function. Not yet tried: 'count in UTC', 'close idle connections after a minute', 'check permissions with the caller's account'. UPDATE: 'close idle connections after a minute' fixed the coupon check (00000013) and the session store (schema 129) with the same symptom; try it here first.",
+   "repo": "pelican",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 8,
+  "fields": {
+   "cause": "The map view shares one temporary folder between all its workers, so concurrent workers contend on it and deadlock. Same root cause as record 00000004 (login page).",
+   "error": "gave up after deadlock 188 (map view: every few hours something is undone)",
+   "files": "[\"map_view\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Found via search for \"deadlock\" -> record 00000004 (login page, same fix). Fixed on the first try. tests/test_map_view.py::test_reported_bug passes after the change. Not tried, since the fix worked: number the requests and put them in order, save the job's state before it is moved, check permissions with the caller's account (all three failed on 00000004). Untried: accept an empty answer, read the settings again before each run, refuse to start when a setting is missing, store times in milliseconds.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder (test_reported_bug still failed with DeadlockDetected)\", \"accept an empty answer (test_reported_bug still failed with DeadlockDetected)\", \"store times in milliseconds (test_reported_bug still failed with DeadlockDetected)\", \"read the settings again before each run (test_reported_bug still failed with DeadlockDetected)\"]",
+   "cause": "The help center sends its requests in no fixed order, so workers can wait on each other in a cycle and deadlock.",
+   "error": "DeadlockDetected: process 197 waits for 390 (help center: every few hours something is undone)",
+   "files": "[\"help_center\"]",
+   "fix": "Number the requests and put them in order.",
+   "notes": "Same error signature as record 00000004 (login page, cause: shared temp folder), but the fix there does not apply here. The traces pass through many files (limits, finish, write_out, report, collect, empty, load, parse, cleanup, resume), so the trace locations do not point to the cause. Not tried here: refuse to start when a setting is missing, save the job's state before it is moved, check permissions with the caller's account (all were tried and failed on the login page bug in record 00000004, but that does not rule them out here). Symptom is intermittent (every few hours), which points to request ordering under concurrency.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"take the path from the machine's settings: test_reported_bug still fails with skew of 180ms\", \"ask for one page at a time: still fails with skew of 180ms\"]",
+   "cause": "The search box cut long names at 64 characters, so entries were stored and ordered by truncated names. The \"skew\" message in the log was a misleading symptom and was not a clock problem.",
+   "error": "skew of 180ms not allowed (search box entries in wrong order; test_reported_bug fails)",
+   "files": "[\"search_box/*.py\", \"tests/test_search_box.py\"]",
+   "fix": "Allow names of 255 characters (remove the 64-character limit).",
+   "notes": "Not the clock/timestamp problem that record 00000001 (file preview, 44ms skew) was chasing. The error text is misleading: the 'skew' line does not point at the cause. Tries that failed on 00000001 (count in UTC, remove second schedule, correct check for full batch, read settings again, turn off second compression) were not tried here, so they remain untested for this bug. Offered in the change list here: count in UTC, remove second schedule, correct the check for a full batch, read the settings again before each run, turn off the second compression.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"turn off the second compression (still failed, change undone; traceback through stock_counter/large.py, parse.py, cleanup.py, prepare.py, empty.py)\", \"ask for one page at a time (still failed; traceback through finish.py, large.py, write_out.py, cleanup.py, report.py)\", \"put the log on another disk (still failed; traceback through resume.py, load.py, limits.py, write_out.py, collect.py)\", \"rename the second field (still failed; traceback through large.py, load.py, limits.py, write_out.py, report.py)\", \"give each worker its own temporary folder (still failed; traceback through resume.py, large.py, finish.py, cleanup.py, collect.py)\"]",
+   "cause": "Not found. Same error family as record 00000007 (ManifestMissing: build 23, video player), but the fix that worked there (turn off second compression) did not work here.",
+   "error": "no manifest for build 426 (stock counter: page is blank after a release; test_reported_bug fails with \"no manifest for build 426\")",
+   "files": "[\"stock_counter/cleanup.py\", \"stock_counter/prepare.py\", \"stock_counter/empty.py\", \"stock_counter/parse.py\", \"stock_counter/large.py\", \"stock_counter/finish.py\", \"stock_counter/write_out.py\", \"stock_counter/report.py\", \"stock_counter/resume.py\", \"stock_counter/load.py\", \"stock_counter/limits.py\", \"stock_counter/collect.py\"]",
+   "notes": "Not tried on this bug (tries ran out): correct the check for a full batch; take the path from the machine's settings; go through a copy of the list. Each of these failed on record 00000007 (video player), a different bug, so that is not evidence against them here. The traceback location changes on every run, so the failing frame is not a reliable clue. Pattern: the error is the same on every run and the stack varies, which points to a missing build manifest lookup and not to the listed code paths. Next steps: check where build manifests are written and read (look for the code that keys manifests by build number, and for whether build 426 is ever registered), and check whether the release step writes the manifest before the counter reads it. Record 00000007 is the closest precedent; check whether its files (video_player/*) share any code with stock_counter. Update: turning off the second compression fixed the same ManifestMissing error in the contract archive (new record, build 429), but did not fix this one. So that fix is specific to the code, not to the error text.",
+   "repo": "pelican",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"turn off the second compression: still fails\"]",
+   "cause": "The coupon check kept connections open after the other side had closed them, so part of the data came back incomplete and did not fit schema 811.",
+   "error": "payload does not fit schema 811; half of the coupon check records are missing a value. Test test_reported_bug fails with the traceback ending in report.py line 356.",
+   "files": "[\"coupon_check/prepare.py\", \"coupon_check/finish.py\", \"coupon_check/large.py\", \"coupon_check/collect.py\", \"coupon_check/report.py\"]",
+   "fix": "Close idle connections after a minute.",
+   "notes": "Tests run in shuffled order and traces vary between runs, so the traceback is noise; the stable signal is test_reported_bug failing with the message. Changes that did not fix this bug, in order: turn off the second compression. Related open record 00000002 (schema version 238) has the same test pattern and the same untried-change list; the idle-connection fix may apply there too.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 13,
+  "fields": {
+   "cause": "The rating widget counted usage in local time, and the servers are in two time zones, so the quota day boundary differed between servers and usage was counted against the wrong day.",
+   "error": "over quota by 180 (rating widget refused, though hardly anyone uses it)",
+   "files": "[\"rating widget\"]",
+   "fix": "Count in UTC.",
+   "notes": "Candidates listed but not tried (fix was found first): close idle connections after a minute; save the job's state before it is moved; rename the second field; store times in milliseconds; pin the shared library to the current version; accept an empty answer; stop at the first signal. finch had no prior records for \"over quota\" or \"rating\" when searched.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 14,
+  "fields": {
+   "cause": "The loyalty points shares one temporary folder between all its workers, so concurrent workers contend on it and deadlock. Same root cause as records 00000004 (login page) and 00000009 (map view).",
+   "error": "deadlock found, transaction 636 rolled back (loyalty points: saving fails now and then)",
+   "files": "[\"loyalty_points\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Found by searching \"deadlock\" in finch; the shared-temp-folder fix worked on the first try (tests/test_loyalty_points.py, all 10 pass including test_reported_bug). Not tried since the fix worked: number the requests and put them in order, save the job's state before it is moved, check permissions with the caller's account, accept an empty answer, store times in milliseconds, read the settings again before each run, refuse to start when a setting is missing. Note: the same change failed on 00000010 (help center), which has a different cause (request ordering), so check the shared temp folder first, then ordering.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Give each worker its own temporary folder: fixed on the first try. tests/test_price_sync.py::test_reported_bug and the other 9 price_sync tests pass.\"]",
+   "cause": "The price sync shares one temporary folder between all its workers, so concurrent workers contend on it and deadlock. Same root cause as records 00000004, 00000009 and 00000015.",
+   "error": "gave up after deadlock 258 (price sync: saving fails now and then)",
+   "files": "[\"price_sync\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Found by searching \\\"deadlock\\\" in finch: records 00000004 (login page), 00000009 (map view), 00000015 (loyalty points) all share this cause and fix. Record 00000010 (help center) was fixed by numbering requests instead. Not tried, since the fix worked: number the requests and put them in order, accept an empty answer, read the settings again before each run, save the job's state before it is moved, store times in milliseconds, check permissions with the caller's account, refuse to start when a setting is missing. Note: on 00000004 numbering, saving job state, and caller-account permissions failed.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 16,
+  "fields": {
+   "cause": "The session store kept connections open after the other side had closed them, so part of the data came back incomplete and did not match schema 129. Same root cause as record 00000013 (coupon check).",
+   "error": "schema version 129 not supported. Half of the session store records are missing a value. test_reported_bug fails.",
+   "files": "[\"session_store/\"]",
+   "fix": "Close idle connections after a minute.",
+   "notes": "Tests run in shuffled order and tracebacks vary between runs; the stable signal is test_reported_bug failing with the message. Related: 00000013 (coupon check, schema 811) and open records 00000002 (schema 238) and 00000008 (parcel router, field 424) share the symptom and may have the same cause. Try the idle-connection fix there first.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 17,
+  "fields": {
+   "cause": "The report builder counted usage in local time, and the servers are in two time zones, so the quota day boundary differed between servers and usage was counted against the wrong day. Same cause as record 00000014 (rating widget), in a different component.",
+   "error": "request refused, quota 766 reached (report builder refused, though hardly anyone uses it)",
+   "files": "[\"report builder\"]",
+   "fix": "Count in UTC.",
+   "notes": "Found via search for \\\"quota\\\" which matched record 00000014. Untried candidates from the list (not tested, since the fix was found first): rename the second field; close idle connections after a minute; store times in milliseconds; pin the shared library to the current version; accept an empty answer; stop at the first signal; save the job's state before it is moved. Searching for \\\"request refused\\\" or \\\"report builder\\\" found nothing; searching for \\\"quota\\\" did. Worth checking the quota/time-zone code path for other components too.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"close idle connections after a minute: test_reported_bug still fails with SchemaMismatch field 498 unknown, undone\", \"count in UTC: still fails, undone\", \"check permissions with the caller's account: still fails, undone\", \"go through a copy of the list: still fails, undone\"]",
+   "cause": "The currency table read its settings only once, before they were complete, so the schema it used was stale and records were written against the wrong field layout.",
+   "error": "SchemaMismatch: field 498 unknown. Half of the currency table records are missing a value.",
+   "files": "[\"currency_table/\"]",
+   "fix": "Read the settings again before each run (\"read the settings again before each run\").",
+   "notes": "Tests run in shuffled order and tracebacks vary between runs; the stable signal is test_reported_bug failing with the SchemaMismatch message. Traceback sites were spread across currency_table modules (write_out, cleanup, finish, large, collect, report, empty, resume, prepare, load, parse), so the throw site is not a single function. Same symptom as open record 00000008 (parcel router, field 424), where \"read the settings again\" was also tried and did not fix it; that record's untried list included \"count in UTC\" and \"check permissions\", which here also failed. Record 00000008 may be worth re-checking with this fix in mind, since the settings-reread cause may apply there too, though its own attempt failed. Also, the idle-connection fix that worked on records 00000013 and the session store did not apply here.\"]",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder: test_reported_bug still fails with checksum of part 122 differs (traceback through collect.py line 340)\", \"close idle connections after a minute: still fails (traceback through collect.py line 23)\", \"read the settings again before each run: still fails (traceback through write_out.py line 29)\", \"read from the main database: still fails (traceback through collect.py line 44)\", \"count in UTC: still fails (traceback through limits.py line 293)\"]",
+   "error": "checksum of part 122 differs (phone bridge refuses files that open fine by hand; test_reported_bug fails)",
+   "files": "[\"phone_bridge/collect.py\", \"phone_bridge/write_out.py\"]",
+   "notes": "Every try left the same checksum error with a different traceback each time, so the traceback does not point to the cause. Not yet tried: release the lock before waiting, wait for the network at startup, rename the second field. Finch has no earlier record of this error text. Unrelated finch records (00000011, 00000019) also touch field names and settings, but they are different bugs.\"]",
+   "repo": "pelican",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 20,
+  "fields": {
+   "cause": "The chat window keeps connections open after the other side has closed them.",
+   "error": "schema version 324 not supported. Half of the chat window records are missing a value.",
+   "files": "[\"tests/test_chat_window.py\"]",
+   "fix": "Close idle connections after a minute.",
+   "notes": "Same symptom and same fix as records 00000013 and 00000017 (schema 811 and 129). Found in finch by searching \"schema version not supported\" and \"half records missing value\". Fixed on the first try, so the other candidate changes were not tried.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"turn off the second compression: fixed it on the first try; all 10 tests in tests/test_contract_archive.py pass, including test_reported_bug\"]",
+   "cause": "The contract archive compresses data that is already compressed (double compression).",
+   "error": "ManifestMissing: build 429 (contract archive cannot be installed on new machines)",
+   "files": "[\"contract_archive/\"]",
+   "fix": "Turned off the second compression pass.",
+   "notes": "Same error family as record 00000007 (video player, build 23), where the same fix worked. Record 00000012 (stock counter, build 426) has the same error and this fix did not work there, so the fix is not universal for ManifestMissing. Not tried here, since the fix worked first: correct the check for a full batch, take the path from the machine's settings, go through a copy of the list, put the log on another disk, ask for one page at a time, rename the second field, give each worker its own temporary folder. Source of the failing path is not recorded; check contract_archive/ for the second compression pass if it returns.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 22,
+  "fields": {
+   "cause": "The image resizer shares one temporary folder between all its workers, so concurrent workers contend on it and deadlock. Same root cause as records 00000004, 00000009, 00000015 and 00000016.",
+   "error": "deadlock found, transaction 345 rolled back (image resizer: every few hours something is undone)",
+   "files": "[\"image_resizer\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Found by searching \"deadlock\" in finch. Fixed on the first try: tests/test_image_resizer.py::test_reported_bug and the other 9 image_resizer tests pass. Not tried, since the fix worked: number the requests and put them in order, save the job's state before it is moved, check permissions with the caller's account, accept an empty answer, read the settings again before each run, store times in milliseconds, refuse to start when a setting is missing. Note: the help center bug (00000010) had the same symptom but was not fixed by a temp folder; it was fixed by numbering requests. If a deadlock with the same error text does not respond to the temp folder fix, try request ordering.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Count in UTC: did not fix it; test_reported_bug still failed with 'over quota by 479' (the change was undone). Same symptom as record 00000014, but its UTC fix does not carry over to the chart page.\"]",
+   "cause": "The chart page rounds times to whole seconds.",
+   "error": "over quota by 479 (chart page refused, though hardly anyone uses it)",
+   "files": "[\"chart page\", \"chart_page/load.py\", \"chart_page/report.py\", \"chart_page/empty.py\"]",
+   "fix": "Store times in milliseconds.",
+   "notes": "Same symptom as record 00000014 (rating widget, fixed by counting in UTC). Do not assume the UTC fix applies; check the cause in the module. Candidates not tried: pin the shared library to the current version; save the job's state before it is moved; stop at the first signal; rename the second field; close idle connections after a minute; accept an empty answer.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"rename the second field: still fails with bad checksum in block 886, undone\"]",
+   "cause": "The audit trail held a lock while it waited for an answer. Releasing the lock before the wait fixed the bad checksum on large files. The exact mechanism was not traced further.",
+   "error": "bad checksum in block 886 (audit trail gives up on big files; test_reported_bug fails)",
+   "files": "[\"audit_trail/\"]",
+   "fix": "release the lock before waiting",
+   "notes": "Options from the change list not tried here: give each worker its own temporary folder, read from the main database, close idle connections after a minute, read the settings again before each run, count in UTC, wait for the network at startup. The change list is shared with other bugs, so the outcomes on record 00000020 (checksum of part 122, phone bridge: all of its tries failed) and 00000019 (SchemaMismatch, fixed by reading settings again) don't transfer. Same error-text family as 00000020, but different bug. Its attempts were: give each worker its own temporary folder, close idle connections, read the settings again, read from the main database, count in UTC. Its untried ideas, release the lock before waiting and wait for the network at startup, were not tested there; the lock fix may be worth trying on 00000020, since it fixed this checksum bug.",
+   "repo": "pelican",
+   "status": "fixed"
+  }
+ }
+]

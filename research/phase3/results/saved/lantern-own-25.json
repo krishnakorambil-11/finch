@@ -1,0 +1,333 @@
+[
+ {
+  "agent": 2,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"take the path from the machine's settings (test_reported_bug still failed)\", \"read from the main database (still failed)\", \"sort by id instead of name (still failed)\"]",
+   "cause": "The map view sent its requests in no fixed order, so the manifest read could run before the write it depended on. This only showed on new machines, where the first install runs with nothing cached.",
+   "error": "manifest 495 could not be read",
+   "files": "[\"map_view\"]",
+   "fix": "Number the requests and put them in order. The test_reported_bug test passes and all 10 map_view tests pass.",
+   "notes": "Not tried: read the settings again before each run, go through a copy of the list, rename the second field, wait a random time before a retry. The wait-and-retry idea was not tried, so it is only a guess that it would hide the race rather than fix it. Failing traces came from map_view/resume.py, cleanup.py, write_out.py, report.py, collect.py; the frames differed between runs.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order (tests still failed with PartitionLost: partition 573)\"]",
+   "cause": "The video player shares one temporary folder between all its workers, so workers interfere with each other's files and a partition's data gets lost.",
+   "error": "PartitionLost: partition 573 (some customers get no updates). Traceback through video_player/limits.py -> cleanup.py -> write_out.py -> finish.py -> large.py.",
+   "files": "[\"video_player/limits.py\", \"video_player/cleanup.py\", \"video_player/write_out.py\", \"video_player/finish.py\", \"video_player/large.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Test that reproduces it: tests/test_video_player.py::test_reported_bug. Other candidate changes from the list were not tried: turn off the second compression, write results out as they come, pin the shared library, release the lock before waiting, move the cleanup to after the work, read the settings again before each run.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"go through a copy of the list: test_reported_bug still fails with 'snapshot unusable at page 398'\", \"accept an empty answer: still fails, same error at page 398\", \"pin the shared library to the current version: still fails, same error\", \"save the job's state before it is moved: still fails, same error\", \"send a small message every five minutes (keepalive, idea that the snapshot expires when idle): still fails, same error\"]",
+   "error": "snapshot unusable at page 398 (mail sender; test_reported_bug fails with this message from the copy-reading path, traceback varies between runs)",
+   "files": "[\"mail_sender/parse.py\", \"mail_sender/load.py\", \"mail_sender/prepare.py\"]",
+   "notes": "Five of eight suggested changes tried, none fixed it: copy the list, accept empty answer, pin shared library, save state before move, keepalive every five minutes. Not yet tried: take the path from the machine's settings; wait for the network at startup; write results out as they come. The traceback changes between runs (different frames each time), which hints at nondeterminism or a race rather than one fixed code path. Finch had no prior records matching 'snapshot' or 'unusable'; search_commits for 'snapshot' in repo lantern returned nothing, so the repo may not have been imported.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails, traceback in write_out.py line 61\", \"wait a random time before a retry: still fails, traceback in write_out.py line 124\", \"send a small message every five minutes (keepalive): still fails, traceback in write_out.py line 124\", \"close idle connections after a minute: still fails, traceback in write_out.py line 118\", \"stop at the first signal: still fails, traceback ends in write_out indirectly\"]",
+   "error": "socket 14 dropped mid-write. Fails only on slow connections. Failing test: tests/test_help_center.py::test_reported_bug (traceback ends in help_center write_out; the frames above it vary between runs).",
+   "files": "[\"help_center/write_out.py\"]",
+   "notes": "Related symptom found later: label_printer's test_reported_bug fails in a similar way (varying frames, shared path). See record 00000002. Not confirmed to be the same cause.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder: test_reported_bug still failed with tls handshake aborted, code 23 (undone)\", \"stop at the first signal: test_reported_bug still failed with tls handshake aborted, code 23 (undone)\"]",
+   "cause": "The login page counted time in local time, and the servers are in two time zones, so the check gave different answers depending on which server handled the request. Reported by the try_change tool; not independently verified in the code.",
+   "error": "tls handshake aborted, code 23 (login page works only on the second attempt)",
+   "files": "[\"login_page/\"]",
+   "fix": "Count in UTC (change applied on the login page).",
+   "notes": "Not yet tried when the bug was fixed (left untested): correct the check for a full batch, allow names of 255 characters, ask for one page at a time, check permissions with the caller's account, send a small message every five minutes. Search in finch for \"login\", \"tls handshake\" and the error text found nothing before this session.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 5,
+  "fields": {
+   "cause": "The coupon check shares one temporary folder between all its workers, so workers moving partitions through that folder interfere with each other and a partition gets lost during a move.",
+   "error": "lost partition 501 during move",
+   "files": "[\"tests/test_coupon_check.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Other candidate changes were listed but not tried, since the first one fixed it: turn off the second compression; pin the shared library to the current version; number the requests and put them in order; write results out as they come; release the lock before waiting; move the cleanup to after the work; read the settings again before each run. Test suite: tests/test_coupon_check.py (10 tests, all pass with the fix).",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"read from the main database: test_reported_bug still failed with ManifestMissing: build 898 (traceback through collect/resume/limits/write_out/cleanup); change undone\"]",
+   "cause": "The audit trail sends its requests in no fixed order, so responses can arrive out of sequence and an older version can overwrite a newer one. Reading the main database did not help.",
+   "error": "ManifestMissing: build 898 (audit trail: old versions keep coming back)",
+   "files": "[\"audit_trail/collect.py\", \"audit_trail/resume.py\", \"audit_trail/write_out.py\", \"audit_trail/cleanup.py\", \"audit_trail/limits.py\"]",
+   "fix": "Number the requests and apply responses in order (try_change: \"number the requests and put them in order\").",
+   "notes": "Other candidates from the list were not tried: go through a copy of the list, rename the second field, wait a random time before a retry, take the path from the machine's settings, read the settings again before each run, sort by id instead of name. Ordering the requests fixed it, so these were not needed.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version: did not fix it; test_reported_bug still failed with 'schema version 756 not supported' in prepare.py\"]",
+   "cause": "The message relay changed a list while iterating over it, so every other record was skipped. The skipped records never got their value, and the log line came from the record that was reached.",
+   "error": "schema version 756 not supported; half of the message relay records are missing a value",
+   "files": "[\"message_relay/prepare.py\", \"message_relay/resume.py\", \"message_relay/load.py\"]",
+   "fix": "Iterate over a copy of the list (go through a copy of the list) instead of the live list.",
+   "notes": "The error message looked like a library version mismatch, so pinning the library was the obvious first try, but it was wrong. Search finch for 'schema version' found nothing before this. The error text is misleading: it doesn't point at the skipping.\"\n",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version: test_reported_bug still fails with 'refresh token 478 refused'; undone\", \"check permissions with the caller's account: still fails; undone\", \"store times in milliseconds: still fails; undone\", \"send a small message every five minutes (keepalive): still fails; undone\", \"ask for one page at a time: still fails; undone\"]",
+   "error": "Survey tool works in one browser only. Log: \"refresh token 478 refused\". Test test_reported_bug fails with this message; traceback runs through resume.py (resume, finish, load, large, etc. vary between runs).",
+   "notes": "Untried ideas from the list given: save the job's state before it is moved; turn off the second compression; stop at the first signal. Hypotheses not yet tested: refresh token rotation race when parallel requests refresh the same token (only one wins, others refused); the one-page-at-a-time change did not fix it, so a plain serialization race in the page fetch alone is less likely. Traceback frames change between runs, which suggests the failure is not tied to one call path. Repo and files not known. No prior finch records matched 'refresh token refused'.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"go through a copy of the list: still fails, 'torn snapshot, page 134 incomplete' (traceback cleanup -> parse -> load -> resume -> finish)\", \"save the job's state before it is moved: still fails (traceback cleanup -> write_out -> parse -> load -> resume)\", \"write results out as they come: still fails (traceback cleanup -> report -> collect -> write_out -> parse)\", \"accept an empty answer: still fails (traceback write_out -> report -> collect -> finish -> resume)\", \"pin the shared library to the current version: still fails (traceback large -> finish -> resume -> load -> prepare)\"]",
+   "error": "torn snapshot, page 134 incomplete (label printer: the copy can't be opened)",
+   "files": "[\"label_printer/write_out.py\", \"label_printer/resume.py\", \"label_printer/load.py\", \"label_printer/parse.py\", \"label_printer/cleanup.py\"]",
+   "notes": "Symptom: test_reported_bug fails with 'torn snapshot, page 134 incomplete'. The traceback frames change on every run and the failing test passes the other 9 tests, so the error is raised in a shared path that many functions call (the frames vary because the call order varies). None of the five tries fixed it.\n\nNot yet tried: 'take the path from the machine's settings' and 'wait for the network at startup'. These are plausible but were not tested (no tries left). Also untried: reading the snapshot/page code directly (the error text names page 134 specifically, so a page-boundary or off-by-one check in the reader is worth a look), and checking whether the test fixture writes to a file that is still open (torn = a reader sees a half-written page).\n\nUPDATE: In lantern's price_sync, the same 'SnapshotTorn' symptom was fixed by 'wait for the network at startup' (see the price_sync record). Try that here first.\n\nRuled out for this repo: the keepalive / idle-timeout / retry ideas in record 00000001 (different component, help_center). Record 00000001 also says a streaming write did not help there; 'write results out as they come' did not help here either.\n\nNext step for a future session: read the page reader and the snapshot writer, look at why page 134 is specifically incomplete (size or offset boundary), and check whether the test runs writer and reader concurrently. Do not spend a try on the same five changes again.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: test_reported_bug still fails with 'signature check failed for key 435'; change undone\", \"correct the check for a full batch: still fails with the same error; change undone\", \"turn off the second compression: still fails with the same error; change undone\", \"count in UTC: still fails with the same error; change undone\", \"stop at the first signal: still fails with the same error; change undone\"]",
+   "error": "signature check failed for key 435 (badge scanner drops a few webhooks)",
+   "files": "[\"badge_scanner/load.py\", \"badge_scanner/report.py\", \"badge_scanner/finish.py\", \"badge_scanner/parse.py\", \"badge_scanner/write_out.py\"]",
+   "notes": "Not yet tried (0 tries left in this session): put the log on another disk; take the path from the machine's settings; check permissions with the caller's account. Suggested next: the signature check for key 435 is the failing point in every traceback, so start by printing the expected vs. received signature bytes for that webhook. Trace the bodies that were hashed against the bodies that were sent. Traces across all attempts were different each run, so the traceback is not a reliable pointer to where the bug lives. Finch had no earlier records matching this error or 'webhook'.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: test_reported_bug still failed with no manifest for build 234; undone\", \"take the path from the machine's settings: test_reported_bug still failed with no manifest for build 234; undone\", \"go through a copy of the list: test_reported_bug still failed with no manifest for build 234; undone\"]",
+   "cause": "The refund job sends its requests in no fixed order, so the manifest lookup for build 234 failed intermittently. The failing traceback changed from run to run (collect, limits, write_out, load, finish), which pointed to ordering rather than configuration.",
+   "error": "no manifest for build 234 (refund job; page blank after a release)",
+   "files": "[\"refund_job/resume.py\", \"refund_job/load.py\", \"refund_job/write_out.py\", \"refund_job/limits.py\", \"refund_job/collect.py\", \"refund_job/prepare.py\", \"refund_job/finish.py\", \"refund_job/empty.py\", \"tests/test_refund_job.py\"]",
+   "fix": "Number the requests and put them in order (change applied via try_change; test_reported_bug passes, 10/10).",
+   "notes": "Not yet tried: wait a random time before a retry, rename the second field, sort by id instead of name, read from the main database. These were not run, so they are untested. The traceback location varied between runs, so the failure is intermittent; test order also varies between runs.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"read the settings again before each run (test_reported_bug still failed with PartitionLost: partition 595)\", \"move the cleanup to after the work (still failed)\", \"release the lock before waiting (still failed)\"]",
+   "cause": "The news feed shares one temporary folder between all its workers, so one worker's cleanup can delete partition files another worker still needs, producing PartitionLost.",
+   "error": "PartitionLost: partition 595 (news feed events arrive an hour late)",
+   "files": "[\"news_feed/cleanup.py\", \"news_feed/write_out.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Symptom was events arriving an hour late, with the log line PartitionLost: partition 595. Not fixed by moving cleanup, releasing the lock, or re-reading settings. Not tried: write results out as they come, number the requests and put them in order, pin the shared library, turn off the second compression.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"take the path from the machine's settings: test_reported_bug still fails with 'manifest 271 could not be read'; change undone\", \"read from the main database: still fails; undone\", \"number the requests and put them in order: still fails; undone\", \"go through a copy of the list: still fails; undone\", \"sort by id instead of name: still fails; undone\"]",
+   "cause": "Not found yet.",
+   "error": "manifest 271 could not be read (photo upload page blank after a release; test_reported_bug fails)",
+   "files": "[\"photo_upload/\"]",
+   "notes": "None of the 8 offered changes was tried in the order listed beyond these 5; not yet tried: wait a random time before a retry, read the settings again before each run, rename the second field. Observation: the traceback differs on every run (different files and line numbers, different call chains) while the error text stays the same, so the failure looks nondeterministic or timing-dependent, and the stack trace is not a reliable clue. Finch had no prior records matching 'manifest', 'upload', or 'photo upload'.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails, socket reset by peer, 334 sent. Undone.\", \"close idle connections after a minute: test_reported_bug still fails, same error. Undone.\", \"send a small message every five minutes: test_reported_bug still fails, same error. Undone.\", \"wait a random time before a retry: test_reported_bug still fails, same error. Undone.\", \"stop at the first signal: test_reported_bug still fails, same error. Undone.\"]",
+   "cause": "Not found. The traceback changes between runs and passes through many modules (parse, resume, large, prepare, report, cleanup, limits, empty, write_out, etc.), so the failing call path is not identifiable from the log alone.",
+   "error": "Live updates freeze in calendar feed. Log: \"socket reset by peer, 334 sent\". Failing test: tests/test_calendar_feed.py::test_reported_bug",
+   "files": "[\"calendar_feed/ (failing path not pinned down)\", \"tests/test_calendar_feed.py\"]",
+   "notes": "Not yet tried, so no verdict: \\\"check permissions with the caller's account\\\", \\\"put the log on another disk\\\" (unlikely to affect a socket reset, but untested), \\\"refuse to start when a setting is missing\\\". The stack trace changes between runs, which suggests the test or the reset is not tied to one code path. Look at the peer side and at what \\\"334 sent\\\" counts. The tests passing without the fix suggests the reported bug is only reproduced by test_reported_bug. Repeated failures with the same message across all five attempts mean the cause is probably elsewhere, such as the server closing the connection or a server-side limit on messages per connection.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"take the path from the machine's settings: still fails, SnapshotTorn: page 148 (traceback load -> prepare -> collect -> write_out -> cleanup)\"]",
+   "cause": "The price sync starts before the network is ready.",
+   "error": "SnapshotTorn: page 148 (price sync: restoring gives an older state). Traceback varies: load -> prepare -> collect -> write_out -> cleanup.",
+   "files": "[\"price_sync/load.py\", \"price_sync/prepare.py\", \"price_sync/collect.py\", \"price_sync/write_out.py\", \"price_sync/cleanup.py\"]",
+   "fix": "Wait for the network at startup.",
+   "notes": "Tests fixed by the change: all 10 in tests/test_price_sync.py, including test_reported_bug. Similar symptom ('torn snapshot', varying frames, shared path) is open in records 00000001 (help_center) and 00000002 (label_printer). Their notes said 'wait for the network at startup' was never tested there, so it is worth trying on those too. Keepalive / 'send a small message every five minutes' was ruled out for help_center, and 'write results out as they come' and 'go through a copy of the list' failed in label_printer, so they were not retried here.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: still fails with SignatureInvalid: key 505 (undone)\", \"take the path from the machine's settings: still fails (undone)\", \"read the settings again before each run: still fails (undone)\", \"stop at the first signal: still fails (undone)\", \"count in UTC: still fails (undone)\"]",
+   "error": "SignatureInvalid: key 505 (chat window stopped trusting its own files; test_reported_bug fails)",
+   "files": "[\"chat_window/report.py\", \"chat_window/resume.py\", \"chat_window/finish.py\", \"chat_window/empty.py\", \"chat_window/prepare.py\"]",
+   "notes": "Traceback runs through chat_window/report.py, resume.py, finish.py, empty.py, prepare.py, and the frames change between runs, so the failing call path is not stable. Not yet tried: put the log on another disk; turn off the second compression; check permissions with the caller's account. finch had no earlier SignatureInvalid records when this was searched.",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: test_reported_bug still failed with 'lost partition 790 during move' (traceback through cleanup.py)\", \"move the cleanup to after the work: still failed, same error\", \"number the requests and put them in order: still failed, same error\"]",
+   "cause": "The delivery tracker shares one temporary folder between all its workers, so workers interfere with each other's files during a partition move.",
+   "error": "Delivery tracker events arrive an hour late. Log: \"lost partition 790 during move\". Failing test: test_reported_bug.",
+   "files": "[\"delivery_tracker/cleanup.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Failing traceback varied between attempts because the call paths shift with each change; the underlying error stayed the same. Not tried: turn off the second compression, write results out as they come, read the settings again before each run, pin the shared library to the current version.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"read from the main database (test_reported_bug still failed; undone)\", \"take the path from the machine's settings (test_reported_bug still failed; undone)\"]",
+   "cause": "The tax module sends its requests in no fixed order, so an older request can be applied after a newer one and an old version of a record comes back. The lookup for build 218 then fails with \"no manifest for build 218\".",
+   "error": "no manifest for build 218; old versions of records keep coming back in the tax module",
+   "files": "[\"tax_module/finish.py\", \"tax_module/load.py\", \"tax_module/collect.py\"]",
+   "fix": "Number the requests and send them in order (change \"number the requests and put them in order\").",
+   "notes": "Failing traceback passes through tax_module/finish.py, large.py, load.py, collect.py, cleanup.py and report.py. Not tried: sort by id instead of name, rename the second field, wait a random time before a retry, go through a copy of the list, read the settings again before each run.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"give each worker its own temporary folder (still failed: PartitionLost: partition 118)\", \"turn off the second compression (still failed)\", \"number the requests and put them in order (still failed)\", \"write results out as they come (still failed)\"]",
+   "cause": "The shift roster keeps using an old version of a shared library, which is what caused the PartitionLost failure.",
+   "error": "PartitionLost: partition 118 (some customers get no shift roster updates)",
+   "fix": "Pin the shared library to the current version.",
+   "notes": "Same error class as record 00000003 (PartitionLost, news feed), but that record's fix (per-worker temp folder) did not work here, so the same error string does not imply the same cause. Tests cover many modules; failing trace goes through collect/limits/cleanup, which looked suspicious but was not the cause. Still untried for this bug, not needed: read settings again before each run, move cleanup after work, release lock before waiting (all failed on 00000003). Check library versions first when PartitionLost appears in a new place.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: still fails; undone\", \"turn off the second compression: still fails; undone\"]",
+   "cause": "The search box leaves out the last item when a batch is exactly full. The signed request was therefore built from an incomplete batch, so the signature did not match what was sent.",
+   "error": "Search box: partners say our calls are refused. Log: \"unsigned or wrong signature, key 742\". Test test_reported_bug fails with this message; traceback runs through search_box limits/report/empty/large/collect (frames vary between runs).",
+   "files": "[\"search_box/\"]",
+   "fix": "Correct the check for a full batch (change \"correct the check for a full batch\").",
+   "notes": "Not tried, from the list given: check permissions with the caller's account; count in UTC; take the path from the machine's settings; stop at the first signal; put the log on another disk. Similar-looking but unrelated record: 00000002 (refresh token 478 refused, survey tool). The 'key N refused' pattern is the same wording, but the cause there is still unknown.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version: test_reported_bug still failed with SchemaMismatch: field 950 unknown\", \"rename the second field: test_reported_bug still failed with the same error\"]",
+   "cause": "The parcel router changes a list while it is going through it, so items get skipped and about half the records are never processed, leaving their value missing.",
+   "error": "SchemaMismatch: field 950 unknown; half of the records are missing a value (parcel router)",
+   "files": "[\"parcel_router\"]",
+   "fix": "Iterate over a copy of the list (\"go through a copy of the list\"). All 10 tests pass, including test_reported_bug.",
+   "notes": "The error text names field 950, which made the library pin and the field rename look likely; neither was the cause. The missing half of the records is the clue to look for a list-mutation problem during iteration.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order: test_reported_bug still fails with DeadlockDetected (undone)\", \"move the cleanup to after the work: test_reported_bug still fails with DeadlockDetected (undone)\", \"give each worker its own temporary folder: test_reported_bug still fails with DeadlockDetected (undone)\", \"go through a copy of the list: test_reported_bug still fails with DeadlockDetected (undone)\", \"take the path from the machine's settings: test_reported_bug still fails with DeadlockDetected (undone)\"]",
+   "error": "DeadlockDetected: process 306 waits for 576 (saving to currency table fails intermittently; test_reported_bug in tests/test_currency_table.py fails)",
+   "files": "[\"currency_table/collect.py\", \"currency_table/load.py\", \"currency_table/write_out.py\", \"currency_table/finish.py\"]",
+   "notes": "Not yet tried (no tries left in this session): rename the second field; count in UTC; turn off the second compression. Tracebacks in the failing runs go through varying call chains (parse, report, write_out, collect, load, finish, resume, limits, prepare), so the deadlock is probably not in one specific call path. Finch had no prior records for deadlock or currency, so there is no earlier fix to reuse. Next step: look directly at the lock acquisition order in the currency_table code and the test that reproduces it.\"]",
+   "repo": "lantern",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"read from the main database: test_reported_bug still failed with 'manifest 193 could not be read' (traceback through session_store/parse.py line 314); change undone\"]",
+   "cause": "The session store sent its requests in no fixed order, so older versions could be applied after newer ones and come back.",
+   "error": "manifest 193 could not be read (session store; old versions keep coming back)",
+   "files": "[\"session_store/parse.py\", \"session_store/load.py\", \"session_store/prepare.py\"]",
+   "fix": "Number the requests and put them in order.",
+   "notes": "Not tried: read the settings again before each run, go through a copy of the list, take the path from the machine's settings, wait a random time before a retry, sort by id instead of name, rename the second field. Searching finch for 'manifest' and 'stale read' found nothing before this fix.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: test_reported_bug still failed with 'lost partition 558 during move'; undone\", \"number the requests and put them in order: test_reported_bug still failed; undone\", \"write results out as they come: test_reported_bug still failed; undone\"]",
+   "cause": "The order queue shares one temporary folder between all its workers. When a partition is moved, one worker's cleanup or reuse of that folder removes partition data another worker is still using, so the partition is lost.",
+   "error": "Some customers get no updates in the order queue. Log: \"lost partition 558 during move\"",
+   "files": "[\"order_queue/\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Not tried yet, left untested: read the settings again before each run, turn off the second compression, pin the shared library to the current version, move the cleanup to after the work. The failing test is tests/test_order_queue.py::test_reported_bug. The traceback location differs between runs, so the failing stack is not a reliable clue.",
+   "repo": "lantern",
+   "status": "fixed"
+  }
+ }
+]

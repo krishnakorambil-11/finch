@@ -1,0 +1,331 @@
+[
+ {
+  "agent": 1,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order: test_reported_bug still fails with the same stale value, age 946s. Undone.\", \"pin the shared library to the current version: still fails, same error. Undone.\", \"release the lock before waiting: still fails, same error. Undone.\", \"rename the second field: still fails, same error. Undone.\", \"turn off the second compression: still fails, same error. Undone.\"]",
+   "cause": "Not found. Traceback runs through login_page/load.py, cleanup.py, limits.py, etc., so the stale read likely comes from shared load/cleanup code.",
+   "error": "Login page: numbers differ between two screens. Log: \"stale value returned, age 946s\". Failing test: tests/test_login_page.py::test_reported_bug",
+   "files": "[\"login_page/load.py\", \"login_page/cleanup.py\", \"login_page/limits.py\", \"tests/test_login_page.py\"]",
+   "notes": "Not yet tried from the list: stop at the first signal, wait a random time before a retry, refuse to start when a setting is missing. Tracebacks change between runs, so the failing call path is not stable. Staleness of 946s suggests a cache or TTL issue, which none of the attempted changes touched directly. Worth checking the cache TTL and invalidation on the login page's two screens.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: still fails, 'partition 413 has no owner' raised from cleanup.py line 88\", \"read from the main database: still fails, raised from write_out.py line 367 / finish.py\", \"go through a copy of the list: still fails, raised from resume.py line 241\", \"sort by id instead of name: still fails, raised from finish.py line 212\", \"accept an empty answer: still fails, raised from cleanup.py line 23\"]",
+   "error": "partition 413 has no owner (report builder: some customers get no updates; failing test test_reported_bug)",
+   "files": "[\"report_builder/report.py\", \"report_builder/resume.py\", \"report_builder/parse.py\", \"report_builder/write_out.py\", \"report_builder/cleanup.py\"]",
+   "notes": "Out of tries (5/5). The traceback location changes between runs of test_reported_bug (cleanup, resume, write_out, finish, limits, load all appeared), so the stack trace is not a reliable pointer to the cause; the error is raised wherever the owner lookup for partition 413 comes back empty. Not yet tried: write results out as they come; stop at the first signal; pin the shared library to the current version. Suggest checking how partition 413 gets its owner assignment (and whether it is ever assigned for those customers) before retrying the list above.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"rename the second field: bug still there, undone\", \"allow names of 255 characters: bug still there, undone\"]",
+   "cause": "The check for a full batch in the mail sender was wrong, so the last item was left out when a batch was exactly full. The layout then ran past the page edge.",
+   "error": "overflow: 394px outside the page (last column of mail sender cut off)",
+   "files": "[\"mail_sender\"]",
+   "fix": "Corrected the check for a full batch. Test test_reported_bug passes; all 10 tests pass.",
+   "notes": "The message says 'outside the page', which pointed to batch/page size rather than column width or name length. Name-length and field-rename changes do not fix it. Tried 3 of 5 tries; the fix was the third.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"store times in milliseconds: tests still failed with the same throttle trace\", \"count in UTC: tests still failed with the same throttle trace\", \"pin the shared library to the current version: tests still failed with the same throttle trace\"]",
+   "cause": "The order queue kept every result in memory until the end of the run instead of writing them out as they came. The throttle reacted to the resulting bursty pattern and held the queue for 331s.",
+   "error": "order queue takes ten times as long as last week; log: \"too fast: throttled for 331s\"",
+   "files": "[\"order_queue/collect.py\", \"order_queue/limits.py\", \"order_queue/write_out.py\"]",
+   "fix": "Write results out as they come (stream each result rather than buffering until the end).",
+   "notes": "Not tried: put the log on another disk, close idle connections after a minute, read from the main database, refuse to start when a setting is missing. Repo: harbor. Test: tests/test_order_queue.py::test_reported_bug. Trace went through order_queue/collect.py, limits.py, resume.py, etc.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 4,
+  "fields": {
+   "cause": "The currency table rounds times to whole seconds, so token expiry comparisons were off and valid tokens were rejected at random.",
+   "error": "TokenRejected: token 348 \u2014 users signed out at random (currency table)",
+   "files": "[\"currency table\"]",
+   "fix": "Store times in milliseconds (try_change \"store times in milliseconds\"). All 10 currency_table tests pass, including test_reported_bug.",
+   "notes": "Candidate changes offered but not tried: accept an empty answer, take the path from the machine's settings, correct the check for a full batch, put the log on another disk, pin the shared library to the current version, close idle connections after a minute, release the lock before waiting. Search finch for \"TokenRejected\" found nothing before this fix.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with 'lost partition 54 during move'\", \"write results out as they come: still fails\", \"read from the main database: still fails\", \"sort by id instead of name: still fails\", \"go through a copy of the list: still fails (tries exhausted)\"]",
+   "cause": "Not found. All 5 candidate changes were tried and none removed the failure in test_reported_bug; the traceback varied between runs (different call chains through image_resizer/*.py), which suggests the failure is not isolated to one call site.",
+   "error": "lost partition 54 during move",
+   "files": "[\"image_resizer/load.py\", \"image_resizer/report.py\", \"image_resizer/prepare.py\", \"image_resizer/limits.py\", \"image_resizer/cleanup.py\", \"image_resizer/parse.py\", \"tests/test_image_resizer.py\"]",
+   "notes": "Not yet tried: stop at the first signal; accept an empty answer; pin the shared library to the current version. Reported symptom: one worker does everything. Idea for next time: the test traceback alternates between image_resizer/cleanup.py, limits.py, load.py, report.py, parse.py, so instrumenting the partition-move code path may be more useful than guessing changes. No finch matches existed for this error before this session.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"wait a random time before a retry: still failing, quota 276 reached in test_reported_bug (load.py line 230). Undone.\"]",
+   "cause": "The loyalty points job sends its requests in no fixed order. Numbering the requests and putting them in order fixed the failure.",
+   "error": "request refused, quota 276 reached (loyalty points, fails near end of day)",
+   "files": "[\"loyalty_points/load.py\", \"loyalty_points/report.py\", \"loyalty_points/collect.py\", \"loyalty_points/write_out.py\", \"loyalty_points/large.py\"]",
+   "fix": "Number the requests and send them in order (try_change: \"number the requests and put them in order\").",
+   "notes": "Other changes offered for this bug, not tried: move the cleanup to after the work; allow names of 255 characters; go through a copy of the list; send a small message every five minutes; turn off the second compression; save the job's state before it is moved. Traceback passes through large.py, write_out.py, collect.py, report.py, load.py.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"count in UTC: did not fix it. test_reported_bug still failed with 'shard 376 is hot' in the traceback (prepare -> limits -> cleanup -> write_out -> large).\"]",
+   "cause": "The audit trail asked for all pages at once, so one large request loaded a single shard. Adding machines didn't help because the load stayed on that one shard.",
+   "error": "shard 376 is hot",
+   "files": "[\"audit_trail/large.py\", \"audit_trail/write_out.py\", \"audit_trail/cleanup.py\", \"audit_trail/limits.py\", \"audit_trail/prepare.py\"]",
+   "fix": "Ask for one page at a time in the audit trail. The tests pass (10 passed), including test_reported_bug.",
+   "notes": "Other changes offered for this bug and not tried: allow names of 255 characters, read from the main database, give each worker its own temporary folder, check permissions with the caller's account, put the log on another disk, save the job's state before it is moved. The fix was found on the second try, so these are untested.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"(none before the fix)\"]",
+   "cause": "Reported by try_change as: the help center leaves out the last item when a batch is exactly full. Note: this does not obviously explain a LayoutOverflow message, so the link to the log line is unconfirmed.",
+   "error": "Help center printout has empty pages. Log: LayoutOverflow: 838px",
+   "files": "[\"help_center\"]",
+   "fix": "Corrected the check for a full batch (try_change reported all 10 tests passing and the bug gone).",
+   "notes": "Finch had no prior records for LayoutOverflow or empty printout pages. Other candidate changes offered but not tried: save job state before move, check permissions with caller account, write results out as they come, wait for network at startup, take path from machine settings, rename second field, allow 255-character names. Worth re-checking the printout directly, since the cause text and the log line do not obviously match.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with overflow 19px (traceback through finish/parse/empty/prepare/report)\", \"allow names of 255 characters: still fails with overflow 19px (traceback through large/prepare/report/write_out/finish)\", \"rename the second field: still fails with overflow 19px (traceback through report/cleanup/write_out/resume/collect)\", \"take the path from the machine's settings: still fails with overflow 19px (traceback through collect/report/finish/cleanup/large)\", \"save the job's state before it is moved: still fails with overflow 19px (traceback through parse/resume/load/finish/report)\"]",
+   "error": "Photo upload printout has empty pages. Log: \"overflow: 19px outside the page\" (test_reported_bug fails in tests/test_photo_upload.py)",
+   "files": "[\"photo_upload/report.py\", \"photo_upload/prepare.py\", \"photo_upload/finish.py\"]",
+   "notes": "None of the five suggested changes fixed it; all were undone. Not yet tried: write results out as they come; wait for the network at startup; check permissions with the caller's account. The traceback paths differ on every try, so it is not a stable stack trace; do not rely on it to locate the fault. The 19px overflow is the real symptom and likely comes from page layout/size in report output, not from the listed changes. Suggest checking the page/margin size calculation in report.py and any content width limit before the page is written.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"allow names of 255 characters: test_reported_bug still failed with LayoutOverflow: 958px\", \"rename the second field: test_reported_bug still failed with LayoutOverflow: 958px\"]",
+   "cause": "The video player leaves out the last item when a batch is exactly full, so the final column is cut off in the layout.",
+   "error": "LayoutOverflow: 958px \u2014 the video player's last column is cut off",
+   "files": "[\"video_player\"]",
+   "fix": "Corrected the check for a full batch.",
+   "notes": "The overflow is a symptom of a batch-boundary bug, not of name length or field naming. Traceback passes through limits, collect, load, finish, cleanup, and resume. Tests: test_reported_bug in tests/test_video_player.py. Not tried and left untested: save job state before move, wait for network at startup, write results as they come, check permissions with caller's account, take path from machine settings.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with 'partition 245 has no owner'\", \"go through a copy of the list: still fails\", \"accept an empty answer: still fails\", \"read from the main database: still fails\", \"sort by id instead of name: still fails (5 tries used, 0 left at this point)\"]",
+   "error": "Events in the file preview arrive an hour late. Test test_reported_bug fails with: \"partition 245 has no owner\" (traceback runs through file_preview collect/cleanup/report/large/finish/load/parse etc., the call chain changes between runs).",
+   "files": "[\"file_preview\"]",
+   "notes": "Not yet tried: stop at the first signal; pin the shared library to the current version; write results out as they come. Reasoning for the untried ones: 'stop at the first signal' could cut short partition ownership handoff; 'pin the shared library' would rule out a library version mismatch in the ownership code. Finch had no prior records matching 'partition has no owner', 'partition owner', 'file preview', or 'events late hour' at the time of this session. Tracebacks change between runs, so the failing call path is not a reliable clue to the cause.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version: test_reported_bug still fails with SchemaMismatch: field 707 unknown (load.py line 388)\", \"rename the second field: still fails (load.py line 371)\", \"read the settings again before each run: still fails (limits/write_out/finish/large path)\", \"remove the second schedule: still fails (cleanup.py line 329, limits.py line 300)\", \"count in UTC: still fails (load.py line 272, cleanup.py line 389)\"]",
+   "error": "SchemaMismatch: field 707 unknown (tax module rejects what it wrote yesterday; test_reported_bug fails)",
+   "files": "[\"tax_module/load.py\", \"tax_module/cleanup.py\", \"tax_module/limits.py\"]",
+   "notes": "Not yet tried: ask for one page at a time; move the cleanup to after the work; close idle connections after a minute. Traceback always goes through load.py and cleanup.py, so the cleanup path is a reasonable next suspect. Error mentions field 707 while the writer's data is from yesterday, so look for a schema version or field id mismatch between the writer and the reader.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"Searched finch for 'cursor not open' and 'signup wizard scrolling': no prior records.\"]",
+   "cause": "The signup wizard held a lock while it waited for an answer, so the cursor was not open when it was needed.",
+   "error": "cursor 392 not open (signup wizard fails when scrolling fast)",
+   "files": "[\"signup wizard\"]",
+   "fix": "Release the lock before waiting.",
+   "notes": "Tried first: 'release the lock before waiting', which fixed it on the first try. Not tried: put the log on another disk, accept an empty answer, pin the shared library, write results out as they come, send a small message every five minutes, go through a copy of the list, wait a random time before a retry. Test suite: tests/test_signup_wizard.py (10 tests, all pass after fix).",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"Pin the shared library to the current version: did not fix it; test_reported_bug still failed with ThrottledError at write_out.\"]",
+   "cause": "The contract archive keeps every result in memory until the end, so the writes are held back and the throttle is hit on write_out. Per the try_change result: \"the contract archive keeps every result in memory until the end.\"",
+   "error": "ThrottledError: retry in 758s \u2014 contract archive only lets the first few through",
+   "files": "[\"contract_archive/write_out.py\", \"contract_archive/prepare.py\", \"contract_archive/finish.py\"]",
+   "fix": "Write results out as they come (incremental write-out) instead of buffering all results until the end.",
+   "notes": "Not tried: read from the main database, refuse to start when a setting is missing, count in UTC, close idle connections after a minute, store times in milliseconds, put the log on another disk. Traceback path: collect -> resume -> finish -> prepare -> write_out (contract_archive/write_out.py line 78).",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Searched finch for 'overflow px outside the page' and 'label printer labels overlap': no prior records.\"]",
+   "cause": "Reported by the try_change tool as: the label printer leaves out the last item when a batch is exactly full. I did not verify how this produces the 334px overflow or the stacked labels.",
+   "error": "overflow: 334px outside the page (label printer, labels sit on top of each other)",
+   "files": "[\"label_printer\"]",
+   "fix": "Corrected the check for a full batch (try_change \"correct the check for a full batch\"). Test suite for label_printer passes, including test_reported_bug.",
+   "notes": "Chosen first because it was the change most related to a page/batch capacity check. It was the first try, so no other changes were tested. The other candidates (rename second field, permissions, settings path, save job state, write results incrementally, 255-char names, wait for network) were not tried.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order (test_reported_bug still failed with StaleRead from resume)\", \"pin the shared library to the current version (test_reported_bug still failed with StaleRead from resume)\"]",
+   "cause": "The map view falls back to test settings when one is missing.",
+   "error": "StaleRead: replica is 435s behind (deleted entry comes back in map view)",
+   "files": "[\"map_view/resume.py\", \"map_view/prepare.py\", \"map_view/write_out.py\"]",
+   "fix": "Change: refuse to start when a setting is missing.",
+   "notes": "Symptom is a deleted entry reappearing, with the log line StaleRead: replica is 435s behind. Ordering and library pinning did not help. Did not try: release the lock before waiting, wait a random time before a retry, stop at the first signal, turn off the second compression, rename the second field.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"read from the main database: test_reported_bug still fails with PartitionLost: partition 965 (traceback through write_out, load, report, resume, parse)\", \"correct the check for a full batch: still fails with PartitionLost: partition 965 (traceback through resume, parse, limits, prepare, report)\", \"write results out as they come: still fails with PartitionLost: partition 965 (traceback through load, finish, limits, prepare, cleanup)\", \"pin the shared library to the current version: still fails with PartitionLost: partition 965 (traceback through collect, write_out, prepare, load, empty)\", \"accept an empty answer: still fails with PartitionLost: partition 965 (traceback through large, parse, cleanup, collect, report)\"]",
+   "error": "Chat window events arrive an hour late. Log: PartitionLost: partition 965. Failing test: tests/test_chat_window.py::test_reported_bug.",
+   "files": "[\"chat_window/\"]",
+   "notes": "Not yet tried: stop at the first signal, sort by id instead of name, go through a copy of the list. Each try_change run reports a different traceback order, so the stack trace alone doesn't point to one file. Finch had no prior record matching PartitionLost or the hour-late symptom when searched at the start. Tests run for these tries: 10 tests in tests/test_chat_window.py, 9 passing each time; the only failure is test_reported_bug.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"store times in milliseconds: test_reported_bug still fails with throttled, 140 calls dropped; undone\", \"count in UTC: still fails; undone\", \"pin the shared library to the current version: still fails; undone\", \"close idle connections after a minute: still fails; undone\", \"write results out as they come: still fails; undone\"]",
+   "cause": "Not found. Tried changes did not fix it.",
+   "error": "throttled, 140 calls dropped (survey tool stops for a while after a burst; test_reported_bug fails)",
+   "files": "[\"survey_tool/limits.py\", \"tests/test_survey_tool.py::test_reported_bug\"]",
+   "notes": "Not yet tried from the list: read from the main database; refuse to start when a setting is missing; put the log on another disk. Each try_change run gave a different traceback, so the failure path is not fixed by any one of these changes. The 5 tries were used up without a fix.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 19,
+  "fields": {
+   "cause": "The stock counter changes a list while going through it.",
+   "error": "lost partition 230 during move: some customers get no updates (stock counter)",
+   "files": "[\"stock counter\", \"tests/test_stock_counter.py\"]",
+   "fix": "Go through a copy of the list.",
+   "notes": "Found by trying changes; no earlier finch records matched \"lost partition\", \"partition\", \"customers\" or \"stock counter\". Not tried before the fix: sort by id, correct full-batch check, read from main database, accept empty answer, stop at first signal, pin shared library, write results as they come.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"accept an empty answer: test_reported_bug still fails with 'partition 261 has no owner' (traceback through limits/collect/report/load/resume). Undone.\", \"correct the check for a full batch: still fails, same error (traceback through report/resume/write_out/limits/large). Undone.\", \"read from the main database: still fails, same error (traceback through cleanup/load/resume/empty/finish). Undone.\", \"sort by id instead of name: still fails, same error (traceback through load/cleanup/limits/empty/resume). Undone.\", \"pin the shared library to the current version: still fails, same error (traceback through parse/limits/prepare/report/finish). Undone.\"]",
+   "error": "partition 261 has no owner",
+   "files": "[\"address_form/limits.py\", \"address_form/collect.py\", \"address_form/report.py\", \"address_form/load.py\", \"address_form/resume.py\"]",
+   "notes": "Out of tries with the bug unfixed. Not yet tried from the list: 'stop at the first signal' and 'go through a copy of the list' ('write results out as they come' also untried). Tracebacks vary between runs, so the failing call path is not a reliable clue. Reported symptom: some customers get no updates. Finch had no earlier records matching 'partition has no owner' or 'partition owner'. Likely area: partition-to-owner assignment, which is probably computed in the shared library or in the address form's partition lookup. The untried changes are the next candidates.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with 'token 371 already used' (raised from cleanup)\", \"release the lock before waiting: still fails (raised from write_out via limits/resume)\", \"take the path from the machine's settings: still fails (raised from report via load)\", \"close idle connections after a minute: still fails (raised from collect via large)\", \"accept an empty answer: still fails (raised from write_out via empty)\"]",
+   "error": "token 371 already used (refund job asks for the password twice). Failing test: tests/test_refund_job.py::test_reported_bug",
+   "files": "[\"refund_job/\"]",
+   "notes": "Finch had no prior records for this error or for 'refund' / 'token' before starting. Across all runs the traceback's call chain changed each time (different modules and line numbers), while the error stayed the same, so the stack trace doesn't point to a single place. Ideas not yet tried: store times in milliseconds (token expiry/ordering could be comparing seconds vs ms), pin the shared library to the current version, put the log on another disk (judged unlikely since the error is about token reuse, not I/O). Suspicion: a retry or re-auth path reuses a token already consumed by the first prompt; the fix likely lives where the token is marked used versus checked.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"go through a copy of the list: test_reported_bug still fails with QuotaExceeded 887 of 261 (undone)\", \"move the cleanup to after the work: still fails, same error (undone)\", \"wait a random time before a retry: still fails, same error (undone)\", \"save the job's state before it is moved: still fails, same error (undone)\", \"turn off the second compression: still fails, same error (undone)\"]",
+   "cause": "Not found.",
+   "error": "QuotaExceeded: 887 of 261 units used (phone bridge, fails near end of day). Test: tests/test_phone_bridge.py::test_reported_bug",
+   "files": "[\"phone_bridge/large.py\", \"phone_bridge/write_out.py\", \"phone_bridge/cleanup.py\", \"phone_bridge/report.py\", \"phone_bridge/limits.py\", \"phone_bridge/parse.py\", \"phone_bridge/prepare.py\", \"phone_bridge/resume.py\", \"phone_bridge/empty.py\", \"phone_bridge/load.py\", \"phone_bridge/collect.py\", \"phone_bridge/finish.py\"]",
+   "notes": "Not yet tried: send a small message every five minutes; number the requests and put them in order; allow names of 255 characters. Traceback frames vary between runs (different call chains each time), so the failing path is not pinned down by the trace. Symptom suggests units are being spent repeatedly (retry/re-processing loop or counting that inflates usage ~3.4x), but none of the five tried changes stopped it. Next session should start from the three untried options and look at what consumes units per request.",
+   "repo": "harbor",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"allow names of 255 characters: did not fix; test_reported_bug still failed with the same 455px overflow. Undone.\"]",
+   "cause": "The nightly backup leaves out the last item when a batch is exactly full, so the batch-full check was wrong.",
+   "error": "Nightly backup printout has empty pages. Log: \"content overflow by 455px\" (raised from parse.py line 236, via collect, load, write_out, resume).",
+   "files": "[\"nightly_backup/parse.py\", \"nightly_backup/collect.py\", \"nightly_backup/write_out.py\"]",
+   "fix": "Corrected the check for a full batch (in the parse path, nightly_backup/parse.py).",
+   "notes": "Candidate changes not tried (no tries left needed): write results out as they come, wait for the network at startup, check permissions with the caller's account, take the path from the machine's settings, rename the second field, save the job's state before it is moved. Not checked, since the fix was found first. No commit history for backup or overflow was found in harbor.",
+   "repo": "harbor",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order: test_reported_bug still fails (stale read, load.py line 358). Undone.\", \"release the lock before waiting: still fails (stale read, load.py line 295). Undone.\", \"pin the shared library to the current version: still fails (stale read, finish/resume/write_out path). Undone.\", \"turn off the second compression: still fails (stale read, parse/resume/large path). Undone.\", \"rename the second field: still fails (stale read, load.py line 330). Undone.\"]",
+   "cause": "Not found. The stale-read rejection fires on different call paths each run, which suggests the trigger is in the shared read/load path rather than any one chart_page module.",
+   "error": "Chart page: a deleted entry comes back. Log: \"read rejected as stale (78s)\". Failing test: tests/test_chart_page.py::test_reported_bug (9 other chart_page tests pass).",
+   "files": "[\"chart_page/load.py\", \"chart_page/limits.py\", \"chart_page/finish.py\", \"chart_page/report.py\"]",
+   "notes": "Not yet tried: wait a random time before a retry; refuse to start when a setting is missing; stop at the first signal. The 78s figure in the log suggests a timeout or lease window, so the lock/wait path is a good place to look next. Search finch for 'stale' and 'delete' returned nothing, so this has no prior record. The failing call path changes between runs, so the traces are not a reliable pointer to the cause. Every try_change run reported a different traceback for the same test, which may be noise rather than signal.\"]",
+   "repo": "harbor",
+   "status": "open"
+  }
+ }
+]

@@ -168,6 +168,16 @@ def main() -> None:
     print("Best in this share of resamples:", ", ".join(f"{s} {v:.0%}" for s, v in results.certainty().items() if v))
     print("Best by what a solved bug is worth:",
           ", ".join(f"{w}: {results.best(w)}" for w in (2000, 5000, 10_000, 20_000, 50_000, 100_000)))
+    print("\nNot in the plan, added after seeing the results")
+    show("Net value, Team minus Own", results.difference("team", "own", net()))
+    show("Net value, Everything minus Team", results.difference("everything", "team", net()))
+    show("Solved on bugs a teammate met, Team minus Own", results.difference("team", "own", solved, met_by_other), 2)
+    more = results.average("team", work) - results.average("none", work)
+    right = results.average("team", solved) - results.average("none", solved)
+    fewer = results.average("none", tries) - results.average("team", tries)
+    if right > 0 and fewer > 0:
+        print(f"Team equals None if a solved bug is worth {more / right:.0f} tokens, "
+              f"or if each try costs {(more - WORTH * right) / fewer:.0f} more")
 
 
 if __name__ == "__main__":

@@ -132,6 +132,77 @@ python research/causal/report_team.py research/data/team
 
 ## Results
 
-Not run yet.
+**Sharing helps, but in this test no memory at all was still the better deal.** Run on 2026-12-28: 12 teams, 1,800 sessions, $3.43. None failed or ran out of turns. [Graphs, each explained](charts/README.md).
 
-**Added on 2026-12-28, after the run had started but before anyone looked at a result:** the graphs, `chart_team.py`, drawn from practice data alone. "When sharing pays off" became two images, one for what a try costs and one for what a solved bug is worth. Both leave out bugs that the same agent had met before.
+| Setup | Bugs solved | Tries | Work for each bug | Value left at 20,000 a solved bug |
+|---|---|---|---|---|
+| **None** | 60% | 3.7 | 7,400 | **+4,500** |
+| Own | 63% | 3.6 | 19,500 | -6,900 |
+| Pair | 68% | 3.3 | 19,700 | -6,100 |
+| Team | 75% | 3.0 | 20,200 | -5,100 |
+| Everything | 77% | 2.9 | 21,300 | -5,900 |
+| Perfect search (not a real option) | 81% | 2.5 | 14,100 | +2,100 |
+
+### The hypothesis held, by a small margin
+
+Differences are Team minus Own, with 95% intervals:
+
+| | Difference | Would have proved it wrong |
+|---|---|---|
+| Work on bugs a teammate had met | -1,528 tokens (-2,667 to -390) | An interval that includes 0 |
+| Bugs solved overall | +12 points (+7 to +17) | More than 5 points fewer |
+
+- **The saving is small.** We had said that about 2,000 tokens would matter, and this is less, though the interval reaches past it.
+- **The gain in solved bugs is larger.** On bugs a teammate had met, Team solved 92% and Own 64%, with 1.7 fewer tries.
+- **Overall it isn't cheaper.** Over all bugs, Team's work was 655 tokens higher (-275 to +1,585), because sharing costs more on the other kinds of bug. Counting solved bugs too, it came out 1,745 ahead of Own, but that could be chance (-66 to +3,556).
+
+### The fifth agent does have it easier
+
+With a shared memory, the fifth agent to meet a bug did 3,258 tokens less work than the first (960 to 5,556 less). The fifth agents solved 24 of 24 in 1.4 tries on average, against 62% in 3.6 tries for the first. With no memory or a private one, the interval for the difference includes 0.
+
+### Sharing misleads a little
+
+On bugs that only look like an earlier one, Team took 4,631 tokens more than Own (1,356 to 7,906). There is no sign that it solved fewer (+2 points, -12 to +16). On new bugs it took 1,096 more (412 to 1,780).
+
+### The sweet spot is no memory, and it is clear
+
+None was best in all 10,000 resamples. Any real memory added at least 12,000 tokens a bug, and a wrong try costs only about 500 here. So guessing is cheap, and avoiding it can't pay for a memory. Even perfect search was behind None.
+
+That depends on how cheap guessing is. With this mix of bugs, Team would equal None if:
+
+- each try cost about 12,700 tokens more, **or**
+- a solved bug were worth about 81,000 tokens instead of 20,000.
+
+These two numbers were not in the plan, and they stretch the results well past what was tested.
+
+**This differs from phase 1**, where saving every field was the sweet spot. There, half the tasks needed a detail that only the memory had, and each saved bug was assumed to be used 2.5 times. Here, an agent can also guess, and most bugs had not been met before.
+
+### Search is the limit, mostly by what it costs
+
+Perfect search was ahead of Team by 7,181 tokens a bug (5,788 to 8,573), so by our rule search is holding sharing back. About 6,100 of that is less work, and only 1,100 is more bugs solved. Team already solved 92% of the bugs a teammate had met, against 99% with perfect search, but it searched 3.3 times for each bug. No real search can close the whole gap, as perfect search also knows when there is nothing to find.
+
+### The test was sound
+
+| Check | Result | Needed |
+|---|---|---|
+| Perfect search minus None, repeats solved | +40 points (+29 to +50) | Above 0 |
+| First try right with no memory | 11% | At most 25% |
+| Fifth agent minus first, with no memory | +376 tokens (-565 to +1,318) | An interval that includes 0 |
+
+### What it means for finch
+
+1. **Share the memory.** Team solved more bugs than Own for about the same work. Everything, which is how finch is used now, couldn't be told apart from Team in value (-752, -2,367 to +863).
+2. **Make it cheaper before making it smarter.** Fewer searches and shorter records would help more than better matching. Writing alone is about half of what Team adds over None.
+3. **Use it for bugs where a wrong try is expensive.** For ones fixed in a few cheap guesses, it isn't worth it.
+
+None of the ways to make finch cheaper has been tested.
+
+### Changes to the plan
+
+- **The graphs** were made after the run had started but before anyone looked at a result: `chart_team.py`, drawn from practice data alone. "When sharing pays off" became two images, one for what a try costs and one for what a solved bug is worth. Both leave out bugs that the same agent had met before.
+- **Added after seeing the results:** Team minus Own and Everything minus Team in value, Team minus Own in bugs solved on those a teammate had met, and the two break-even numbers. `report_team.py` prints them apart.
+- **A mistake in the text above:** "Practice uses a team of its own, never the real six" should say twelve.
+
+One agent, with a shared memory, stopped before using all its tries. Its bug counts as not solved.
+
+The [results folder](results/) has every session's outcome, the settings, and what each memory held at the end.

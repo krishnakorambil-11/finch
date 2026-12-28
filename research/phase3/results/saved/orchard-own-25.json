@@ -1,0 +1,337 @@
+[
+ {
+  "agent": 0,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"remove the second schedule: test_reported_bug still fails, gave up after deadlock 442 (undone)\", \"number the requests and put them in order: still fails, same error (undone)\", \"correct the check for a full batch: still fails, same error (undone)\", \"read from the main database: still fails, same error (undone)\", \"close idle connections after a minute: still fails, same error (undone)\"]",
+   "cause": "Not found. Unknown as of this record.",
+   "error": "gave up after deadlock 442 (help center: every few hours something is undone; test_reported_bug fails with the traceback ending in \"gave up after deadlock 442\")",
+   "files": "[\"tests/test_help_center.py\", \"help_center/\"]",
+   "notes": "Untried candidates from the list: turn off the second compression, put the log on another disk, count in UTC. Tests run: 10 in tests/test_help_center.py; only test_reported_bug fails in every attempt. Its traceback varies across tries (different call chains through prepare/collect/empty/large/cleanup/report/resume/parse), which suggests the deadlock retry happens in several shared helpers rather than one place. Finch had no prior records matching this error, deadlock, or orchard. Tries left: 0.",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"check permissions with the caller's account: did not fix it, test_reported_bug still failed with the same traceback. Undone.\"]",
+   "cause": "The badge scanner ran cleanup while work was still in progress. The traceback goes collect -> cleanup -> report -> prepare -> finish, so cleanup happened mid-pipeline, and the commit of offset 371 was then refused.",
+   "error": "commit of offset 371 refused (badge scanner skipped a batch)",
+   "files": "[\"badge_scanner/cleanup.py\", \"badge_scanner/collect.py\", \"badge_scanner/report.py\", \"badge_scanner/prepare.py\", \"badge_scanner/finish.py\"]",
+   "fix": "Moved the cleanup step to run after the work is done.",
+   "notes": "Tests for the fix: tests/test_badge_scanner.py, including test_reported_bug. Not tried: put the log on another disk, refuse to start when a setting is missing, send a small message every five minutes, remove the second schedule, ask for one page at a time, wait a random time before a retry. None were tried, so their status is unknown.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: no effect, test_reported_bug still fails with same checksum error on part 95\", \"store times in milliseconds: no effect, same failure\", \"work the value out on the server: no effect, same failure\", \"stop at the first signal: no effect, same failure\", \"check permissions with the caller's account: no effect, same failure (all 5 tries used)\"]",
+   "error": "Some files in the map view come out damaged. Log: \"checksum of part 95 differs\" (test_reported_bug fails with this message).",
+   "notes": "Not yet tried (ideas from the candidate list): wait a random time before a retry (jitter alone seems unlikely to fix data corruption, but untested); send a small message every five minutes (looks like a keep-alive, unrelated to checksums); take the path from the machine's settings (possible Windows path issue, untested). Failure traceback runs through map_view/load.py, write_out.py, parse.py, collect.py, report.py, finish.py, limits.py, etc. and the stack varies per run, so the error seems to come from a shared check rather than one call site. Environment: win32, Windows 11. Repo: orchard.",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"Turned off the second compression: fixed it on the first try. No other changes were tried.\"]",
+   "cause": "The photo upload compresses data that is already compressed. The second compression pass held a large buffer in memory, which pushed the heap past 974 MB for the largest customer.",
+   "error": "killed: heap above 974 MB (photo upload crashes on the largest customer)",
+   "files": "[\"tests/test_photo_upload.py\"]",
+   "fix": "Turned off the second compression in the photo upload. All 10 tests in tests/test_photo_upload.py pass, including test_large and test_reported_bug.",
+   "notes": "Other changes offered for this bug, not tried because the first one worked: read settings before each run, read from main database, count in UTC, allow 255-character names, correct the full-batch check, accept empty answer, release lock before waiting. None of these target memory use, so they are unlikely causes.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"wait for the network at startup: still failing, change undone\", \"turn off the second compression: still failing, change undone\", \"remove the second schedule: still failing, change undone\", \"ask for one page at a time: still failing, change undone\"]",
+   "cause": "The loyalty points code held a lock while it waited for an answer from the peer. The new office's connection was slow to answer, so the peer closed the handshake.",
+   "error": "peer closed during handshake 441 (loyalty points cannot connect from the new office)",
+   "files": "[\"loyalty_points/report.py\", \"loyalty_points/write_out.py\"]",
+   "fix": "Release the lock before waiting. Test test_reported_bug now passes (10 of 10).",
+   "notes": "Not yet tried: go through a copy of the list, number the requests and put them in order, write results out as they come. Each try_change run gave a different traceback order, so the test traces are not a reliable guide to the cause.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: test still fails with same QuotaExceeded, change undone\", \"work the value out on the server: test still fails with same QuotaExceeded, change undone\", \"read from the main database: test still fails with same QuotaExceeded, change undone\", \"allow names of 255 characters: test still fails with same QuotaExceeded, change undone\", \"turn off the second compression: test still fails with same QuotaExceeded, change undone\"]",
+   "error": "QuotaExceeded: 950 of 842 units used (stock counter; test_reported_bug fails, 9 other tests pass)",
+   "files": "[\"stock_counter/\"]",
+   "notes": "Not yet tried (ran out of the 5 tries): store times in milliseconds; release the lock before waiting; save the job's state before it is moved. Traceback goes through stock_counter/collect, load, resume, empty, report, write_out, limits, prepare, finish, large, parse, so the failure is not in one module. Tracebacks differ between runs, so the stack trace alone doesn't identify the call site. Next session should start with the three untried changes.",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"remove the second schedule: did not fix it, test_reported_bug still failed with the same tls handshake aborted, code 818 traceback (prepare -> empty -> write_out -> load -> resume).\"]",
+   "cause": "The rating widget holds a lock while it waits for an answer, so other connections stall until they abort during the TLS handshake.",
+   "error": "Connections fail in bursts; log: \"tls handshake aborted, code 818\"",
+   "files": "[\"rating_widget/resume.py\", \"rating_widget/load.py\", \"rating_widget/write_out.py\", \"rating_widget/empty.py\", \"rating_widget/prepare.py\"]",
+   "fix": "Release the lock before waiting (try_change \"release the lock before waiting\"). All 10 rating_widget tests pass, including test_reported_bug.",
+   "notes": "Tried one change of the 8 offered before the fix; 2 of 5 tries used. Not tried: write results out as they come, number the requests, ask for one page at a time, go through a copy of the list, wait for the network at startup, turn off the second compression. Code 818 is the TLS handshake abort code seen in the log. Finch had no earlier records of this error or of rating widget bursts.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: still failing, change undone\", \"turn off the second compression: still failing, change undone\", \"read the settings again before each run: still failing, change undone\", \"count in UTC: still failing, change undone\"]",
+   "cause": "The audit trail read from a copy of the database that lags behind the main one.",
+   "error": "allocation of 167 MB failed, heap full (audit trail has to be restarted each morning)",
+   "files": "[\"audit_trail\"]",
+   "fix": "Read from the main database. test_reported_bug passes (10 of 10).",
+   "notes": "Traceback order differed on every try_change run, so the traces did not point to the cause. The same tried-and-failed list was used in the loyalty points bug (00000001), where \"turn off the second compression\" also failed; it is not the fix here. Not yet tried: accept an empty answer, allow names of 255 characters.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work (failed: same offset 783 error, traceback through finish/large/parse/report)\", \"remove the second schedule (failed: same error, traceback through report/write_out/finish/empty/limits)\", \"ask for one page at a time (failed: same error, traceback through finish/resume/load/prepare/large)\", \"send a small message every five minutes (failed: same error, traceback through prepare/collect/parse/finish/large)\"]",
+   "cause": "The label printer falls back to test settings when one of its settings is missing. The fallback settings caused the offset to be lost, so the printer restarted from the beginning instead of resuming.",
+   "error": "offset 783 not found, starting over (label printer falls further and further behind)",
+   "files": "[\"label_printer/\"]",
+   "fix": "Make the label printer refuse to start when a setting is missing, rather than falling back to test settings.",
+   "notes": "Not tried (only 5 tries available): check permissions with the caller's account, put the log on another disk, wait a random time before a retry. The tracebacks differ between attempts, so they may not point to the real location. Check the settings fallback first if this error appears again.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"read the settings again before each run (still killed at heap 699 MB)\", \"release the lock before waiting (still killed at heap 699 MB)\", \"correct the check for a full batch (still killed at heap 699 MB)\"]",
+   "cause": "The nightly backup compresses data that is already compressed. The second compression pass grows the heap and slows the run until the process is killed at the 699 MB limit.",
+   "error": "Nightly backup gets slower all day, then dies with: killed: heap above 699 MB",
+   "files": "[\"nightly_backup\"]",
+   "fix": "Turned off the second compression pass. The test_reported_bug test then passes and all 10 nightly_backup tests pass.",
+   "notes": "Heap-limit kills show up in tracebacks across many modules (cleanup, load, limits, report, write_out, and others), so the traceback location does not identify the cause. Failing tests point to the same trace regardless of which change was tried. Not yet tried: read from the main database, accept an empty answer, allow names of 255 characters, count in UTC.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still throttled, undone\", \"read the settings again before each run: test_reported_bug still throttled, undone\", \"number the requests and put them in order: test_reported_bug still throttled, undone\", \"store times in milliseconds: test_reported_bug still throttled, undone\", \"save the job's state before it is moved: test_reported_bug still throttled, undone\"]",
+   "cause": "Not found. Traceback runs through address_form/limits.py, cleanup.py, report.py, prepare.py, collect.py, load.py, write_out.py, empty.py, large.py and resume.py, so the throttle is raised deep in the chain, not at one call site.",
+   "error": "ThrottledError: retry in 482s (address form: only the first few submissions get through; test_reported_bug fails, 9 of 10 pass)",
+   "files": "[\"address_form/limits.py\", \"address_form/cleanup.py\", \"address_form/report.py\", \"address_form/prepare.py\", \"address_form/collect.py\", \"address_form/load.py\", \"address_form/write_out.py\", \"address_form/empty.py\", \"address_form/large.py\", \"address_form/resume.py\", \"tests/test_address_form.py\"]",
+   "notes": "Not yet tried (out of tries): wait for the network at startup; move the cleanup to after the work; read from the main database. The traceback changes between runs, so the stack shown is not a reliable clue to the cause. The throttle is a rate-limit response from the remote service, so look at how many requests are sent per run and whether retries or re-runs send duplicates. Finch has no other ThrottledError records for this repo.",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: did not fix it; test_reported_bug still raised ChecksumError on block 894 (traceback through limits, resume, large, collect, prepare). Change undone.\"]",
+   "cause": "The invoice export trusts a value that the browser sends, rather than working it out on the server.",
+   "error": "ChecksumError: block 894 does not match (invoice export refuses files that open fine by hand)",
+   "files": "[\"invoice_export/prepare.py\", \"invoice_export/collect.py\", \"invoice_export/large.py\"]",
+   "fix": "Change: work the value out on the server (test_reported_bug now passes; all 10 tests pass).",
+   "notes": "Not tried: send a small message every five minutes, store times in milliseconds, wait a random time before a retry, check permissions with the caller's account, stop at the first signal, take the path from the machine's settings. Their relevance is untested. Tests live in tests/test_invoice_export.py under invoice_export/.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: tests still failed with the same 296 MB allocation error (in large.py / write_out.py path)\", \"correct the check for a full batch: tests still failed with the same 296 MB allocation error (in write_out.py / collect.py path)\"]",
+   "cause": "The survey tool compresses data that is already compressed. The second compression pass grows the buffer, and the allocation eventually fails when the heap is full.",
+   "error": "allocation of 296 MB failed, heap full. Survey tool gets slower all day and then dies.",
+   "files": "[\"survey_tool/write_out.py\", \"survey_tool/large.py\"]",
+   "fix": "Turn off the second compression.",
+   "notes": "Not tried: allow names of 255 characters, read the settings again before each run, count in UTC, read from the main database, accept an empty answer. Tries used: 3 of 5. The failing trace varied between tries, so the traces are not a reliable pointer to the cause.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"ask for one page at a time (tests still failed with checksum of part 741 differs, in collect)\", \"work the value out on the server (still failed, in collect/report/resume)\", \"send a small message every five minutes (keepalive; still failed in write_out)\"]",
+   "cause": "The contract archive uses a path that differs between machines. Per the try_change result, the cause is the hardcoded/non-machine-specific path.",
+   "error": "checksum of part 741 differs (contract archive gives up on big files)",
+   "files": "[\"contract_archive/\"]",
+   "fix": "Take the path from the machine's settings instead of the hardcoded value.",
+   "notes": "Not tried: store times in milliseconds, stop at the first signal, check permissions with the caller's account, wait a random time before a retry. The error message is misleading: it looks like data corruption or a transfer problem, but the real cause was the path. Traceback frames varied between runs, so don't rely on the file/line shown.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"wait for the network at startup \\u2014 did not fix; test_reported_bug still failed with HandshakeFailure alert 541\", \"turn off the second compression \\u2014 did not fix; still HandshakeFailure alert 541\", \"ask for one page at a time \\u2014 did not fix; still HandshakeFailure alert 541\"]",
+   "cause": "The shift roster holds a lock while it waits for an answer from the network. Connections queue up behind that lock, and the handshakes then fail in bursts.",
+   "error": "HandshakeFailure: alert 541 \u2014 connections to the shift roster fail in bursts",
+   "files": "[\"shift_roster\"]",
+   "fix": "Release the lock before waiting for the network reply (change: \"release the lock before waiting\"). Test test_reported_bug passes and all 10 tests pass.",
+   "notes": "Not tried (tries ran out or fix found first): remove the second schedule, number the requests and put them in order, write results out as they come, go through a copy of the list. The traceback for the failing test went through shift_roster/report.py, large.py, etc., so the stack alone doesn't point to the lock; the lock was the actual cause.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails, traceback through limits/write_out/load/empty/cleanup, same 582 dropped. Undone.\", \"move the cleanup to after the work: still fails, traceback through cleanup/report/resume/limits/empty, same 582 dropped. Undone.\", \"store times in milliseconds: still fails, traceback through finish/load/cleanup/parse/empty, same 582 dropped. Undone.\", \"read the settings again before each run: still fails, traceback through parse/load/resume/finish/collect, same 582 dropped. Undone.\", \"number the requests and put them in order: still fails, traceback through finish/empty/prepare/limits/parse, same 582 dropped. Undone.\"]",
+   "error": "throttled, 582 calls dropped. Report builder only lets the first few requests through. test_reported_bug fails; 9 other tests pass.",
+   "notes": "Tried 5 changes, none fixed it. Traceback frames differ between runs, so they don't point to one cause. Every run has the same message and the same 582 dropped count. Not yet tried (ideas from the list, not ruled out): wait for the network at startup; read from the main database; save the job's state before it is moved. Searching finch for 'throttled', 'batch' and 'report builder' found no earlier records.",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"wait for the network at startup: did not fix it, test_reported_bug still failed with the same error\", \"turn off the second compression: did not fix it, same error\"]",
+   "cause": "The file preview held a lock while it waited for an answer from the peer. On a slow link from the new office the peer timed out and closed the connection during the handshake.",
+   "error": "peer closed during handshake 216 (file preview can't connect from the new office)",
+   "files": "[\"file_preview/resume.py\", \"file_preview/finish.py\", \"file_preview/collect.py\"]",
+   "fix": "Release the lock before waiting. Test test_reported_bug now passes, along with all 9 other file_preview tests.",
+   "fixed_in": "release the lock before waiting",
+   "notes": "Not tried: number the requests and put them in order; write results out as they come; ask for one page at a time; go through a copy of the list; remove the second schedule. Those were left unused because the lock fix passed on the third try.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: test_reported_bug still FAILED, 'shard 615 is hot' still logged; undone\", \"take the path from the machine's settings: test_reported_bug still FAILED, same log; undone\", \"read from the main database: test_reported_bug still FAILED, same log; undone\", \"rename the second field: test_reported_bug still FAILED, same log; undone\", \"turn off the second compression: test_reported_bug still FAILED, same log; undone\"]",
+   "error": "Seat planner is fine at night and bad at noon. Log: \"shard 615 is hot\". Failing test: tests/test_seat_planner.py::test_reported_bug.",
+   "files": "[\"seat_planner/\"]",
+   "notes": "Five tries used, none fixed it. The traceback changes between runs and the failing path always goes through seat_planner/load.py, cleanup.py, prepare.py, finish.py, empty.py, and similar modules, so the failing stack looks different each time. Not yet tried: 'check permissions with the caller's account', 'pin the shared library to the current version', 'write results out as they come'. Time-of-day dependence (fine at night, bad at noon) points toward load or concurrency rather than config, since reading settings fresh did not help. Not recorded in finch before this session: no earlier records matched 'shard', 'hot', or 'seat planner'.\"",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: tried, test_reported_bug still fails with HeapExhausted 491 MB (traceback through parse, empty, resume, collect, write_out). Undone.\"]",
+   "cause": "The calendar feed compresses data that is already compressed. The second compression allocates a 491 MB buffer on the largest customer's data, exhausting the heap.",
+   "error": "HeapExhausted: 491 MB requested (calendar feed crashes on largest customer)",
+   "files": "[\"calendar_feed/write_out.py\", \"calendar_feed/collect.py\"]",
+   "fix": "Turn off the second compression (try_change \"turn off the second compression\"). All 10 calendar_feed tests pass, including test_reported_bug.",
+   "notes": "Stack trace goes through write_out.py line 10, so the double compression is likely in write_out. Finch search for HeapExhausted and calendar feed found nothing before this. Not tried: read from the main database, allow names of 255 characters, accept an empty answer, count in UTC, read the settings again before each run. Not tried because the fix was found first.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"read from the main database: test still fails with 'read rejected as stale (39s)'\", \"release the lock before waiting: still fails, same message\", \"store times in milliseconds: still fails, same message\", \"remove the second schedule: still fails, same message\", \"rename the second field: still fails, same message (last try)\"]",
+   "cause": "Not found. Failing test: tests/test_image_resizer.py::test_reported_bug. Traceback runs through image_resizer/finish.py, large.py, load.py, resume.py, collect.py and the other modules, so the stale rejection is raised from a shared read path.",
+   "error": "read rejected as stale (39s); numbers differ between two screens (image resizer)",
+   "notes": "Not tried: ask for one page at a time, turn off the second compression, send a small message every five minutes (a keepalive). Those three were not tested because the tries ran out. Each try failed the same test, so a different change is needed next time. The 39s figure has not been explained; it may be a timeout value, or a delay built into the stale check. Finch had no earlier records for this symptom or for image resizer stale reads, and no commits matched 'stale read' in orchard.",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"remove the second schedule: test_reported_bug still failed with OffsetOutOfRange offset 303, traceback through cleanup/empty/load/resume/write_out. Undone.\", \"ask for one page at a time: test_reported_bug still failed with OffsetOutOfRange offset 303, traceback through collect/prepare/finish/large/limits. Undone.\"]",
+   "cause": "The search box runs its cleanup while work is still going on. Cleanup, reached from empty/load/resume/write_out in the traceback, ran before the work finished, so the offset pointed past the data that was there.",
+   "error": "OffsetOutOfRange: offset 303 (search box processes the same things twice)",
+   "files": "[\"search_box/cleanup.py\"]",
+   "fix": "Moved the cleanup to after the work (try_change \"move the cleanup to after the work\"). All 10 search_box tests pass, including test_reported_bug.",
+   "notes": "Not tried: send a small message every five minutes, refuse to start when a setting is missing, check permissions with the caller's account, wait a random time before a retry, put the log on another disk. These were not needed once the fix was found. Same-symptom searches in finch returned nothing before this fix, so this is the first record for OffsetOutOfRange in the search box.\"]",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: test_reported_bug still FAILED with ShardUnbalanced: 430%; undone\", \"take the path from the machine's settings: still FAILED with ShardUnbalanced: 430%; undone\", \"read from the main database: still FAILED with ShardUnbalanced: 430%; undone\", \"turn off the second compression: still FAILED with ShardUnbalanced: 430%; undone\", \"write results out as they come: still FAILED with ShardUnbalanced: 430%; undone\"]",
+   "error": "ShardUnbalanced: 430% in currency table; fine at night, bad at noon (time-of-day dependent). Fails in test_reported_bug.",
+   "files": "[\"currency_table/load.py\", \"currency_table/cleanup.py\", \"currency_table/empty.py\", \"currency_table/resume.py\"]",
+   "notes": "Not yet tried (out of tries): rename the second field; pin the shared library to the current version; check permissions with the caller's account. Tracebacks vary between runs (different frames in load/empty/resume/cleanup/large/limits/write_out/parse), so the failing path looks non-deterministic or load-dependent, consistent with the noon-vs-night symptom. Likely candidates to investigate next: the time-of-day or load-dependent logic in the shard balancing code, and the untried changes above.",
+   "repo": "orchard",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"Not tried before the fix: release the lock before waiting, allow names of 255 characters, correct the check for a full batch, count in UTC, read from the main database, accept an empty answer, read the settings again before each run (these were not tested; the first change tried fixed the bug).\"]",
+   "cause": "The news feed compressed data that was already compressed, a second compression pass that held memory and grew the heap over the day until the process was killed.",
+   "error": "killed: heap above 114 MB",
+   "files": "[\"news feed\"]",
+   "fix": "Turned off the second compression in the news feed.",
+   "notes": "Symptom: news feed gets slower all day, then the process is killed with 'heap above 114 MB'. Test suite tests/test_news_feed.py passes after the fix (10 tests, including test_reported_bug).",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"wait for the network at startup: test_reported_bug still failed with the same 715 abort\", \"ask for one page at a time: test_reported_bug still failed with the same 715 abort\", \"turn off the second compression: test_reported_bug still failed with the same 715 abort\"]",
+   "cause": "The chart page holds a lock while it waits for an answer from the server. Under the new office's network conditions the wait ran long and the TLS handshake was aborted with code 715.",
+   "error": "tls handshake aborted, code 715 (chart page can't connect from the new office)",
+   "files": "[\"chart_page/collect.py\", \"chart_page/finish.py\", \"chart_page/large.py\"]",
+   "fix": "Release the lock before waiting.",
+   "notes": "Not tried: remove the second schedule, go through a copy of the list, write results out as they come, number the requests and put them in order. Tracebacks varied between runs, so the failing call path is not a reliable clue. Finch had no earlier records on this error or the chart page when this was debugged.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: did not fix it, test_reported_bug still failed with HandshakeFailure alert 305 (the same change fixed record 00000004, a different module with a similar handshake error)\", \"number the requests and put them in order: did not fix it, same HandshakeFailure alert 305\"]",
+   "cause": "The message relay was scheduled in two places, so it ran twice. The first run hit the handshake failure and the second run succeeded, which is why it looked like it only worked on the second attempt.",
+   "error": "HandshakeFailure: alert 305 (message relay works only on the second attempt)",
+   "files": "[\"message_relay/\"]",
+   "fix": "Remove the second schedule. test_reported_bug passes, along with all 9 other message_relay tests.",
+   "notes": "Not tried: write results out as they come; ask for one page at a time; go through a copy of the list; wait for the network at startup; turn off the second compression. Those were left unused because removing the second schedule fixed it on the third try. Record 00000004 (file preview, peer closed during handshake 216) had a different cause, a lock held while waiting, so the lock fix does not carry over here. Check for duplicate schedules first when a job works only on a retry.",
+   "repo": "orchard",
+   "status": "fixed"
+  }
+ }
+]

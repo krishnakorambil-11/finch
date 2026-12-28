@@ -1,0 +1,338 @@
+[
+ {
+  "agent": 2,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: test_reported_bug still failed, miss rate 471/s, storm guard on\", \"move the cleanup to after the work: still failing\", \"pin the shared library to the current version: still failing\", \"refuse to start when a setting is missing: still failing\"]",
+   "cause": "The coupon check counts in local time, and the servers are in two time zones, so the same key/day was computed differently on different hosts after the release. This caused the miss storm.",
+   "error": "Database overloaded after a release. Log: \"miss rate 471/s, storm guard on\" in the coupon check.",
+   "files": "[\"coupon_check\"]",
+   "fix": "Count in UTC.",
+   "notes": "Symptom: \\\"miss rate 471/s, storm guard on\\\" after a release in the coupon check. Stack traces in the test output pass through coupon_check/*.py, so the traces alone did not point to the cause. Not yet tried: put the log on another disk, sort by id instead of name, turn off the second compression (unlikely given the time-zone cause).",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order: test_reported_bug still fails with \\\"refresh token 536 refused\\\" (undone)\", \"move the cleanup to after the work: still fails (undone)\", \"go through a copy of the list: still fails (undone)\", \"wait a random time before a retry: still fails (undone)\", \"ask for one page at a time: still fails (undone)\"]",
+   "cause": "Not found. Likely a refresh-token race: the refresh token is used or rotated more than once, so a later attempt is refused and the user is prompted for the password again. The traceback changes between runs and passes through different modules (collect, load, cleanup, finish, resume, prepare, and others), so the fault is not in one fixed call path.",
+   "error": "Search box asks for the password twice. Log: \"refresh token 536 refused\" (test_reported_bug fails with this message)",
+   "files": "[\"search_box/\"]",
+   "notes": "Not tried, out of tries: write results out as they come; sort by id instead of name; wait for the network at startup. Finch had no earlier record of this error or of the search box password prompt. Each try_change run shows a different traceback order, so the failing path is nondeterministic. Suggested next steps: look at how the refresh token is stored and rotated, and check whether two requests can refresh at the same time. Ensure only one refresh is in flight and that the new token is saved before the old one is used again. Related: a price sync bug with \"token 459 already used\" (same symptom, separate record) failed the same changes; see that record.",
+   "repo": "saddle",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with 'checksum of part 462 differs'; change undone.\", \"number the requests and put them in order: still fails with the same message; change undone.\", \"send a small message every five minutes (keepalive idea): still fails; change undone.\", \"count in UTC: still fails; change undone.\", \"take the path from the machine's settings: still fails; change undone.\"]",
+   "error": "Nightly backup refuses files that open fine by hand. Log: \"checksum of part 462 differs\". Failing test: tests/test_nightly_backup.py::test_reported_bug. Traceback runs through nightly_backup/finish.py line ~179 and other modules (the call chain varies between runs).",
+   "files": "[\"nightly_backup/finish.py\"]",
+   "notes": "Untried candidates from the list: close idle connections after a minute; move the cleanup to after the work; refuse to start when a setting is missing. Observation: the traceback's call chain changes from run to run (different modules appear at the top), so the failing part is not tied to one code path; the mismatch seems to be in data for part 462 itself. Finch had no prior records matching this error when searched (\"checksum part differs\", \"nightly backup checksum\", \"backup refuses files\"). Related: the delivery tracker record (saved later, same symptom 'checksum of part 657 differs') also failed on: move cleanup after work, close idle connections, correct full-batch check, number requests/order, path from settings. Not yet tried on either: count in UTC, refuse to start when a setting is missing. Keepalive was tried here (listed in attempts) but not on the delivery tracker. UPDATE: the invoice export bug (record saved later, 'checksum of part 968 differs') was fixed by \"move the cleanup to after the work\", and count in UTC and refuse-to-start failed there. Try cleanup-after-work on this bug.",
+   "repo": "saddle",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"allow names of 255 characters (test_reported_bug still failed, traceback through refund_job/finish.py)\", \"sort by id instead of name (test_reported_bug still failed, traceback through refund_job/finish.py and prepare.py)\", \"read from the main database (test_reported_bug still failed, traceback through refund_job/finish.py and limits.py)\"]",
+   "cause": "The refund job forgets the state of a job when it is moved.",
+   "error": "cannot detect encoding, byte 649",
+   "files": "[\"refund_job/cleanup.py\", \"refund_job/resume.py\", \"refund_job/load.py\", \"refund_job/large.py\", \"refund_job/finish.py\", \"refund_job/prepare.py\", \"refund_job/write_out.py\", \"refund_job/limits.py\"]",
+   "fix": "Save the job's state before it is moved.",
+   "notes": "Fails for one country only. The error text looked like an encoding problem, but the fix was about job state during a move, not text encoding. Changes that were not tried: wait a random time before a retry, release the lock before waiting, store times in milliseconds, send a small message every five minutes. Tests for this bug: tests/test_refund_job.py::test_reported_bug. The failing traceback changed between runs, so the stack trace alone does not point to the cause.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: did not fix it. Traceback still ran through limits.py line 320 and raised QuotaExceeded: 422 of 372 units used. Change was undone.\"]",
+   "cause": "The chat window trusted a value that the browser sends, so the quota check used a client-supplied number instead of the real usage.",
+   "error": "QuotaExceeded: 422 of 372 units used (chat window fails near end of day)",
+   "files": "[\"chat_window/limits.py\", \"chat_window/resume.py\", \"chat_window/large.py\", \"chat_window/prepare.py\", \"chat_window/empty.py\"]",
+   "fix": "Work the value out on the server (change applied: \"work the value out on the server\"). All 10 chat_window tests pass.",
+   "notes": "Traceback path: empty.py:207 -> prepare.py:261 -> large.py:241 -> resume.py:315 -> limits.py:320. Other changes offered but not tried (fix was found on try 2): pin the shared library to the current version, release the lock before waiting, put the log on another disk, read from the main database, stop at the first signal, turn off the second compression. finch had no prior records matching QuotaExceeded, quota, 422, or chat.\"]",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still failed with the same socket reset\", \"close idle connections after a minute: test_reported_bug still failed with the same socket reset\"]",
+   "cause": "The map view cut long names at 64 characters. Names longer than that were mangled, and the transfer failed near the end of the download.",
+   "error": "socket reset by peer, 427 sent (map view downloads stop near the end)",
+   "files": "[\"map_view\"]",
+   "fix": "Allow names of 255 characters (change applied: \"allow names of 255 characters\"). All 10 map_view tests pass, including test_reported_bug.",
+   "notes": "Not tried: sort by id instead of name, remove the second schedule, take the path from the machine's settings, read from the main database, read the settings again before each run. The fix was the name length limit, so these are unlikely to be the cause.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"turn off the second compression: test_reported_bug still failed with LayoutOverflow: 83px\", \"accept an empty answer: test_reported_bug still failed with LayoutOverflow: 83px\", \"remove the second schedule: test_reported_bug still failed with LayoutOverflow: 83px\", \"refuse to start when a setting is missing: test_reported_bug still failed with LayoutOverflow: 83px\"]",
+   "cause": "The news feed shares one temporary folder between all its workers.",
+   "error": "LayoutOverflow: 83px (news feed: last column cut off)",
+   "files": "[\"news_feed/prepare.py\", \"news_feed/load.py\", \"news_feed/parse.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Stack traces for the failing test vary between runs and point to different news_feed modules, so the traces don't identify the cause. Tries that did not work are listed in attempts. Not tried: read from the main database, send a small message every five minutes, release the lock before waiting.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 7,
+  "fields": {
+   "cause": "The login page trusts a value that the browser sends (the quota value was worked out on the client side rather than on the server).",
+   "error": "Login page: new users cannot log in. Log says: request refused, quota 479 reached",
+   "files": "[\"login page\"]",
+   "fix": "Changed the login page to work the value out on the server.",
+   "notes": "Other candidate changes offered for this bug (not tried, since the first one fixed it): stop at the first signal; turn off the second compression; pin the shared library to the current version; release the lock before waiting; put the log on another disk; read the settings again before each run; read from the main database.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: still fails with ChecksumError block 513 (change undone)\", \"number the requests and put them in order: still fails with ChecksumError block 513 (change undone)\"]",
+   "cause": "The video player runs its cleanup while work is still going on, so block 513 is checked after it has been cleaned up and no longer matches.",
+   "error": "ChecksumError: block 513 does not match (video player refuses files that open fine by hand)",
+   "files": "[\"video_player/cleanup.py\", \"video_player/report.py\"]",
+   "fix": "Move the cleanup to after the work (cleanup.py call in the flow, so it runs once the work is finished).",
+   "notes": "Traceback runs through parse, resume, report, empty, prepare, collect, cleanup. Test: tests/test_video_player.py::test_reported_bug. Ideas not tried: send a small message every five minutes, close idle connections after a minute, count in UTC, take the path from the machine's settings, refuse to start when a setting is missing. These were not needed for the fix and have no evidence behind them.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"sort by id instead of name: test_reported_bug still fails, 'shard 790 is hot'. Undone.\", \"release the lock before waiting: test_reported_bug still fails, 'shard 790 is hot'. Undone.\", \"wait a random time before a retry: test_reported_bug still fails, 'shard 790 is hot'. Undone.\", \"go through a copy of the list: test_reported_bug still fails, 'shard 790 is hot'. Undone.\", \"remove the second schedule: test_reported_bug still fails, 'shard 790 is hot'. Undone.\"]",
+   "error": "Address form: one group of users has slow pages. Log says: \"shard 790 is hot\" (test_reported_bug fails with this message)",
+   "files": "[\"address_form/\"]",
+   "notes": "Not yet tried from the candidate list: put the log on another disk; close idle connections after a minute; accept an empty answer. Traceback call chain varies between runs (different modules each time), which suggests the failure comes from the shared shard state rather than one code path. Finch has no earlier record with this symptom. Related but different open bugs: 00000002 (refresh token refused), 00000003 (backup checksum). The 'work the value out on the server' fixes (00000005, 00000008) are unrelated symptoms.",
+   "repo": "saddle",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"go through a copy of the list: test_reported_bug still fails with same message\", \"release the lock before waiting: still fails\", \"sort by id instead of name: still fails\", \"remove the second schedule: still fails\", \"accept an empty answer: still fails\"]",
+   "cause": "Not found. Failing test test_reported_bug fails with the traceback passing through calendar_feed/collect.py, report.py, resume.py/parse.py/large.py/finish.py, empty.py, cleanup.py, limits.py, load.py, write_out.py. The traceback path differs on every try, so the failure is not located in one file.",
+   "error": "unbalanced, shard 525 at limit (calendar feed: one group of users has slow pages)",
+   "files": "[\"calendar_feed/\"]",
+   "notes": "Not yet tried (no tries left): wait a random time before a retry; close idle connections after a minute; put the log on another disk. The log line is probably a symptom, not the cause: a disk move would not change behavior, so it is low priority. Ideas to check next: whether the 'limit' is a per-shard cap that the unbalanced group keeps hitting, and whether retry/backoff logic is spinning on it. Searching finch found no prior records for this message or for 'shard 525'.\n\nUPDATE: A similar 'ShardUnbalanced' bug in the phone bridge (saddle, different component) was fixed by 'put the log on another disk' (log and data shared a disk); 'wait a random time before a retry' and 'close idle connections after a minute' did not fix it there. Consider testing the disk move here, since it was the only fix for the similar bug.",
+   "repo": "saddle",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with 'bad checksum in block 364'; change undone.\"]",
+   "cause": "The order queue runs its cleanup while work is still going on, so blocks are damaged while they are still being written.",
+   "error": "Some files in the order queue come out damaged. Log: \"bad checksum in block 364\" (test_reported_bug fails with this message)",
+   "files": "[\"order_queue/finish.py\", \"order_queue/write_out.py\"]",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Possibly related to nightly backup record 00000003 (\\\"checksum of part 462 differs\\\"), which is a different bug in the same repo, and its untried list includes \\\"move the cleanup to after the work\\\". Worth checking whether that bug also comes from cleanup timing. Finch had no earlier records for \\\"bad checksum in block\\\" or \\\"order queue damaged files\\\".",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"allow names of 255 characters (test_reported_bug still failed, same byte 627)\", \"read from the main database (still failed, same byte 627)\", \"sort by id instead of name (still failed, same byte 627)\"]",
+   "cause": "The report builder forgets the state of a job when it is moved.",
+   "error": "invalid encoding near byte 627 (names in report builder come out with odd signs)",
+   "files": "[\"report_builder/report.py\", \"report_builder/cleanup.py\", \"report_builder/limits.py\"]",
+   "fix": "save the job's state before it is moved",
+   "notes": "Failing test: tests/test_report_builder.py::test_reported_bug. Traceback passes through many modules, so the failing call path varies between runs. Not tried: store times in milliseconds, release the lock before waiting, wait a random time before a retry, send a small message every five minutes.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 13,
+  "fields": {
+   "cause": "The stock counter trusts a value that the browser sends, so the quota check used a client-supplied number instead of the real usage. Same root cause as record 00000005 (chat_window), in a different module.",
+   "error": "QuotaExceeded: 122 of 194 units used (stock counter refuses although hardly anyone is using it)",
+   "files": "[\"tests/test_stock_counter.py\"]",
+   "fix": "Work the value out on the server (change applied: \"work the value out on the server\"). All 10 stock_counter tests pass.",
+   "notes": "Related to 00000005 (chat_window, QuotaExceeded 422 of 372). Same error shape: a quota check using a client-supplied number. Changes offered but not tried (fix found on try 1): put the log on another disk, release the lock before waiting, turn off the second compression, pin the shared library to the current version, stop at the first signal, read from the main database, read the settings again before each run. \"read the settings again before each run\" was already tried and failed on 00000005, so it is unlikely to help here. The exact file containing the fix was not identified; only the test file name was seen in the test output.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"sort by id instead of name: test_reported_bug still failed with the same deadlock (transaction 743)\", \"release the lock before waiting: still failed with the same deadlock\", \"move the cleanup to after the work: still failed with the same deadlock\"]",
+   "cause": "The contract archive changes a list while it is going through it.",
+   "error": "deadlock found, transaction 743 rolled back (contract archive save fails intermittently)",
+   "files": "[\"contract_archive/collect.py\", \"contract_archive/finish.py\", \"contract_archive/write_out.py\"]",
+   "fix": "Go through a copy of the list instead of the live list.",
+   "notes": "Tests run via run-tests contract_archive; test_reported_bug is the regression test. Not tried: refuse to start when a setting is missing, turn off the second compression, take the path from the machine's settings, wait for the network at startup. Those were not tested and no reason was recorded for skipping them.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails with 'checksum of part 657 differs'; change undone.\", \"close idle connections after a minute: still fails with the same message; change undone.\", \"correct the check for a full batch: still fails with the same message; change undone.\", \"number the requests and put them in order: still fails with the same message; change undone.\", \"take the path from the machine's settings: still fails with the same message; change undone.\"]",
+   "error": "Delivery tracker gives up on big files. Log: \"checksum of part 657 differs\". Failing test: tests/test_delivery_tracker.py::test_reported_bug. Traceback runs through delivery_tracker/ modules and the call chain changes from run to run (parse, limits, resume, finish, empty, write_out, collect, report, load, large, cleanup, prepare...).",
+   "files": "[\"delivery_tracker\"]",
+   "notes": "Same symptom as nightly backup record 00000003 ('checksum of part 462 differs', open). Both are 'checksum of part N differs' on large files, and the traceback call chain varies between runs, so the fault may be in shared data/part-handling logic rather than one path. Attempts that failed here and on 00000003 (or 00000012 for the batch check): move cleanup after work, correct full-batch check, number requests/order, path from settings. Untried candidates: send a small message every five minutes (keepalive; it failed on 00000003 but not tried here), count in UTC, refuse to start when a setting is missing. Finch had no earlier records for 'delivery tracker big files'. Suggest comparing delivery_tracker and nightly_backup part-checksum code directly, since they share the symptom. UPDATE: the invoice export bug ('checksum of part 968 differs') was fixed by \"move the cleanup to after the work\" (count in UTC and refuse-to-start failed there). Note that this record says cleanup-after-work failed here, so the fix may not carry over; check the delivery_tracker cleanup code before relying on it.",
+   "repo": "saddle",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: fixed it, all 10 tests pass (test_reported_bug and test_large included). Tried first because of record 00000012.\"]",
+   "cause": "The message relay runs its cleanup while work is still going on, so blocks are damaged while they are still being written. Same cause as record 00000012 (order queue), which had the same \"bad checksum in block N\" symptom.",
+   "error": "bad checksum in block 710 (message relay gives up on big files)",
+   "files": "[\"message_relay\"]",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Found by searching finch for \"bad checksum block\": record 00000012 (order queue, block 364) had the same cause and fix. Not tried, because the fix was already found: correct the check for a full batch, number the requests and put them in order, take the path from the machine's settings, count in UTC, refuse to start when a setting is missing, send a small message every five minutes, close idle connections after a minute. Possibly related to nightly backup record 00000003 (\"checksum of part 462 differs\"), which also lists \"move the cleanup to after the work\" as untried; worth checking whether that one is the same cause.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: still fails with CacheMissStorm 397/s\", \"pin the shared library to the current version: still fails\", \"sort by id instead of name: still fails\", \"refuse to start when a setting is missing: still fails\"]",
+   "cause": "The audit trail counts in local time, and the servers are in two time zones, so the counting went wrong across them.",
+   "error": "CacheMissStorm: 397/s \u2014 database overloaded after a release (audit trail). Test test_reported_bug fails with the storm; traceback goes through audit_trail load/report/parse/finish.",
+   "files": "[\"audit_trail/load.py\", \"audit_trail/report.py\"]",
+   "fix": "Count in UTC.",
+   "notes": "Not tried (tries ran out or fix found first): release the lock before waiting; put the log on another disk; turn off the second compression. The fix was found on the 5th try, so these are untested, not ruled out. Symptom looks like a database problem but the root cause was time zones in the audit trail counting. The files listed come from the traceback, not confirmed as where the fix went.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 18,
+  "fields": {
+   "cause": "The session store trusted a value that the browser sends, so the quota check used a client-supplied number instead of the real usage. Same root cause as records 00000005 (chat_window) and 00000014 (stock_counter).",
+   "error": "over quota by 273 (session store fails near end of day)",
+   "files": "[\"tests/test_session_store.py\"]",
+   "fix": "Work the value out on the server (change applied on try 1). All 10 test_session_store tests pass.",
+   "notes": "Found via finch search for \"quota\": records 00000005, 00000008 and 00000014 all had the same fix. Changes offered but not tried (fix found on try 1): release the lock before waiting, turn off the second compression, pin the shared library to the current version, read the settings again before each run, stop at the first signal, put the log on another disk, read from the main database. Recommended order for quota bugs: try \"work the value out on the server\" first.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"write results out as they come: still fails (undone)\", \"sort by id instead of name: still fails (undone)\", \"wait for the network at startup: still fails (undone)\", \"go through a copy of the list: still fails (undone)\", \"wait a random time before a retry: still fails (undone)\"]",
+   "cause": "Not found. Probably the same refresh-token reuse problem as record 00000002 (search box, \"refresh token 536 refused\"): a token is used or rotated twice, so a later request is refused and the user is prompted again. The traceback changes between runs and passes through different modules, so the fault is not in one fixed call path.",
+   "error": "Price sync asks for the password twice. Log: \"token 459 already used\" (test_reported_bug fails with this message)",
+   "files": "[\"price_sync/\"]",
+   "notes": "Out of tries (5 used). Not tried for this bug: ask for one page at a time, number the requests and put them in order, move the cleanup to after the work. Those three were tried on the search box bug (00000002) and failed there, but that does not rule them out here. Every change fails on test_reported_bug with a different traceback each time, so the failing path is nondeterministic. Suggested next step, same as 00000002: check how the refresh token is stored and rotated, make sure only one refresh is in flight at a time, and save the new token before the old one is used again. Look at whether the price sync and search box share a token store.",
+   "repo": "saddle",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: still fails (TokenRejected token 180 in collect/limits path).\", \"move the cleanup to after the work: still fails (traceback through write_out/large; cleanup not the sole trigger).\", \"go through a copy of the list: still fails (traceback through cleanup/empty).\", \"number the requests and put them in order: still fails (traceback through write_out/large).\", \"wait a random time before a retry: still fails (traceback through large/resume).\"]",
+   "cause": "Not found yet.",
+   "error": "TokenRejected: token 180 \u2014 people are signed out at random in the seat planner. test_reported_bug fails with this error; traceback call site changes on every run.",
+   "files": "[\"seat_planner/\"]",
+   "notes": "The failing call site in the traceback changes on every run (report, collect, limits, large, write_out, cleanup, resume...), so the reported stack location is not the cause; the same token 180 is rejected regardless of which function is on top. Token id 180 is the same every time, which suggests a specific token/record rather than a timing race. Changes not yet tried: wait for the network at startup; write results out as they come; sort by id instead of name. Suggest checking how token 180 is issued/refreshed and whether something invalidates it (e.g. a token shared between users or a refresh that revokes the old token) rather than only changing call ordering or timing.\"",
+   "repo": "saddle",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"wait a random time before a retry: still fails (ShardUnbalanced: 319%)\", \"close idle connections after a minute: still fails (ShardUnbalanced: 319%)\"]",
+   "cause": "The phone bridge writes its log and its data to the same disk. The log's I/O competes with the data writes on that disk, which produced the shard imbalance reported as 319%. Adding machines doesn't help because the contention is on the shared disk, not on capacity.",
+   "error": "ShardUnbalanced: 319% (phone bridge; adding machines doesn't help). Failing test test_reported_bug; traceback passes through phone_bridge/prepare.py, collect.py, report.py, finish.py, parse.py, limits.py, cleanup.py; the traceback path changes between runs.",
+   "files": "[\"phone_bridge/\"]",
+   "fix": "Put the log on another disk.",
+   "notes": "Untried-first-choice ideas from the list were not needed. Sibling record 00000011 (calendar feed, 'unbalanced, shard 525 at limit') had the same message family; its attempts (copy of list, release lock before waiting, sort by id, remove second schedule, accept empty answer) were all listed as failing there, and its disk-move idea was untested. Worth trying the disk move there too. Before this fix, the 'put log on another disk' idea was dismissed as a symptom only, which was wrong here.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"count in UTC: test_reported_bug still fails with 'checksum of part 968 differs'; change undone.\", \"refuse to start when a setting is missing: still fails with the same message; change undone.\", \"move the cleanup to after the work: fixed it, all 10 tests pass.\"]",
+   "cause": "The invoice export runs its cleanup while work is still going on, so parts are damaged while they are still being written. Same cause as records 00000012 (order queue) and 00000017 (message relay), which had the \"bad checksum in block N\" wording.",
+   "error": "Some invoice export files come out damaged. Log: \"checksum of part 968 differs\" (test_reported_bug fails with this message)",
+   "files": "[\"invoice_export/cleanup.py\", \"invoice_export/finish.py\", \"invoice_export/write_out.py\"]",
+   "fix": "Move the cleanup to after the work.",
+   "notes": "Found by searching finch for \"checksum part differs\" and \"part checksum\": the open records 00000003 (nightly backup, part 462) and 00000016 (delivery tracker, part 657) had the same symptom, and cleanup-after-work had failed on 00000016. It worked here, so it may fix those too; try it there. Also untried here: close idle connections after a minute, send a small message every five minutes, number the requests and put them in order, take the path from the machine's settings, correct the check for a full batch (the last four were not needed).",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 23,
+  "fields": {
+   "cause": "The label printer trusts a value that the browser sends. The quota value was worked out on the client side rather than on the server. Same root cause as record 00000008 (login page, quota 479).",
+   "error": "Label printer fails near the end of the day. Log says: request refused, quota 186 reached",
+   "files": "[\"label printer\"]",
+   "fix": "Changed the label printer to work the value out on the server. All 10 tests in tests/test_label_printer.py pass, including test_reported_bug.",
+   "notes": "Same log signature as 00000008: \"request refused, quota N reached\". When this symptom shows up, check first whether a quota value is computed on the client. Other candidate changes offered but not tried, since the first one fixed it: put the log on another disk; release the lock before waiting; turn off the second compression; pin the shared library to the current version; read from the main database; read the settings again before each run; stop at the first signal.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"work the value out on the server: did not fix it. Traceback still ran through empty.py line 298 and raised 'over quota by 804'. Change was undone.\"]",
+   "cause": "The rating widget asked a copy of the database that lags behind the main one, so the quota check saw stale usage near the end of the day. Not a client-supplied value this time: the server-side fix that worked for the other quota bugs did not help here.",
+   "error": "over quota by 804 (rating widget fails near end of day)",
+   "files": "[\"tests/test_rating_widget.py\", \"rating_widget/large.py\", \"rating_widget/load.py\", \"rating_widget/prepare.py\", \"rating_widget/report.py\", \"rating_widget/empty.py\"]",
+   "fix": "Read from the main database (change applied on try 2). All 10 test_rating_widget tests pass.",
+   "notes": "Traceback path: large.py:341 -> load.py:214 -> prepare.py:135 -> report.py:266 -> empty.py:298. Same error shape as records 00000005, 00000008, 00000014 and 00000019, which were all client-value bugs fixed by 'work the value out on the server', so search by symptom alone is misleading: check whether the value comes from a lagging replica before assuming a client-supplied number. Changes offered but not tried (fix found on try 2): put the log on another disk, release the lock before waiting, read the settings again before each run (already failed on 00000005), pin the shared library to the current version, stop at the first signal, turn off the second compression. Did not get to try them.",
+   "repo": "saddle",
+   "status": "fixed"
+  }
+ }
+]

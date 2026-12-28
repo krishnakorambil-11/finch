@@ -1,0 +1,343 @@
+[
+ {
+  "agent": 3,
+  "turn": 0,
+  "fields": {
+   "cause": "The session store counted quota in local time, and the servers are in two time zones, so the daily quota window was wrong for some requests and new users hit the limit.",
+   "error": "request refused, quota 51 reached (new users cannot use session store)",
+   "files": "[\"tests/test_session_store.py\"]",
+   "fix": "Count in UTC.",
+   "notes": "Other changes offered for this bug were not tried: accept an empty answer, store times in milliseconds, write results out as they come, work the value out on the server, put the log on another disk, remove the second schedule, number the requests and put them in order.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails with the same error (tracebacks through cleanup.py, collect.py, limits.py, large.py, empty.py)\", \"close idle connections after a minute: still fails, same error (tracebacks through write_out, cleanup, large, prepare, resume)\", \"correct the check for a full batch: still fails, same error (tracebacks through collect, limits, empty, finish, load)\", \"number the requests and put them in order: still fails, same error (tracebacks through empty, resume, finish, collect, limits)\", \"pin the shared library to the current version: still fails, same error (tracebacks through prepare, large, resume, parse, cleanup)\"]",
+   "error": "no free slot in pool after 375s (seat planner: simple pages time out; test_reported_bug fails)",
+   "files": "[\"seat_planner/cleanup.py\", \"seat_planner/collect.py\", \"seat_planner/limits.py\", \"seat_planner/empty.py\", \"seat_planner/finish.py\", \"seat_planner/load.py\", \"seat_planner/resume.py\"]",
+   "notes": "Not yet tried (no tries left): check permissions with the caller's account; wait for the network at startup; stop at the first signal. Observation: the traceback's innermost frame changes every run and spans many modules, so the common factor is the shared connection pool itself, not any single module. Likely a connection/slot is acquired and never released on some path (leak), or the pool is too small for concurrent requests. Suggest checking acquire/release pairing in the pool code and the error paths, and checking what each request holds. Test suite: run-tests seat_planner; test_reported_bug is the failing one. No past finch records matched this error before this session.",
+   "repo": "thicket",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"remove the second schedule: test_reported_bug still failed with CacheMissStorm 406/s\", \"work the value out on the server: still failed\", \"store times in milliseconds: still failed\", \"save the job's state before it is moved: still failed\"]",
+   "cause": "The phone bridge keeps connections open after the other side has closed them.",
+   "error": "CacheMissStorm: 406/s \u2014 phone bridge slows down on the hour (test_reported_bug)",
+   "files": "[\"phone_bridge\"]",
+   "fix": "Close idle connections after a minute.",
+   "notes": "Tries were chosen by guessing from the symptom, not from finch history (no prior records matched CacheMissStorm). Not tried: refuse to start when a setting is missing, put the log on another disk, allow names of 255 characters.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: test_reported_bug still failed, error unchanged\", \"correct the check for a full batch: test_reported_bug still failed, error unchanged\", \"send a small message every five minutes: test_reported_bug still failed, error unchanged\", \"count in UTC: test_reported_bug still failed, error unchanged\"]",
+   "cause": "The mail sender read lease state from a replica copy of the database that lags behind the main database. The lease was still held, but the stale copy showed it as not held, so the sender stopped partway through and restarted.",
+   "error": "lease 700 is no longer held",
+   "files": "[\"mail_sender\"]",
+   "fix": "Changed the mail sender to read from the main database (try_change \"read from the main database\"). All 10 mail_sender tests pass, including test_reported_bug.",
+   "notes": "Not tried: work the value out on the server, write results out as they come, put the log on another disk. The fix was a read-source change, so lock timing and batch logic were not the cause. The rule for this kind of error: when a lease check reads from a replica, a lagging replica can make a held lease look released.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: did not fix it (test_reported_bug still failed with the same heap error).\"]",
+   "cause": "The parcel router was scheduled in two places, so it ran twice. The duplicate runs piled up and used more and more memory until the heap was full.",
+   "error": "allocation of 75 MB failed, heap full; parcel router gets slower all day and then dies. Traceback through empty -> parse -> load -> collect -> cleanup (test_reported_bug).",
+   "files": "[\"parcel_router/empty.py\", \"parcel_router/parse.py\", \"parcel_router/load.py\", \"parcel_router/collect.py\", \"parcel_router/cleanup.py\"]",
+   "fix": "Removed the second schedule so the parcel router runs once.",
+   "notes": "Symptom looks like a memory leak, but the cause was a duplicate schedule. Check for duplicate scheduling before suspecting paging or leaks.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"remove the second schedule: did not fix it; bug still present, change undone\"]",
+   "cause": "The image resizer changed a list while it was going through that list. Iterating over the live list skewed shard assignment, so the shard balance check failed.",
+   "error": "ShardUnbalanced: 656%. Image resizer fine at night, bad at noon. Traceback goes write_out -> collect -> report -> prepare -> load (load.py line 105).",
+   "files": "[\"image_resizer/load.py\"]",
+   "fix": "Go through a copy of the list (iterate over a snapshot) instead of the live list in the load path.",
+   "notes": "Searched finch for ShardUnbalanced, unbalanced shard, and schedule/daytime load before trying anything; no prior records. The day/night pattern made the second schedule look likely, but it was not the cause. Fix location is inferred from the traceback (load.py line 105); the exact line was not confirmed in the diff.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"send a small message every five minutes (heartbeat to renew lease): bug still present, change undone\", \"write results out as they come (checkpoint progress): bug still present, change undone\", \"release the lock before waiting: bug still present, change undone\", \"count in UTC: bug still present, change undone\", \"correct the check for a full batch: bug still present, change undone\"]",
+   "error": "LeaseError: lease 950 expired (price sync stops halfway and starts over; test_reported_bug fails)",
+   "files": "[\"price_sync/prepare.py\", \"price_sync/write_out.py\", \"price_sync/large.py\", \"price_sync/collect.py\"]",
+   "notes": "Failing test: tests/test_price_sync.py::test_reported_bug. Stack traces vary run to run across price_sync/ modules (prepare, write_out, large, collect, report, limits, cleanup, finish, empty, resume), so the failing frame is not a stable clue. Not yet tried: the cause may be outside the listed changes. Next steps: inspect the lease acquire/renew code and its TTL directly, and check whether the lease is taken once for the whole run rather than per batch. Only 5 try_change calls were available; no finch records existed for LeaseError or price sync before this session.",
+   "repo": "thicket",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"work the value out on the server (test_reported_bug still failed)\", \"refuse to start when a setting is missing (test_reported_bug still failed)\", \"store times in milliseconds (test_reported_bug still failed)\"]",
+   "cause": "The shift roster keeps connections open after the other side has closed them.",
+   "error": "First visit takes forever. Log: \"miss rate 541/s, storm guard on\". test_reported_bug fails in shift roster.",
+   "files": "[\"shift_roster\"]",
+   "fix": "close idle connections after a minute",
+   "notes": "finch had no earlier records matching this symptom when searched. engine_stats on the storage engine showed no tables and no bloom filter checks, so the miss-rate log is probably from the roster app, not the storage engine.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: tried, did not fix the bug (test_reported_bug still failed with cannot renew lease 524: gone, change undone)\"]",
+   "cause": "Per the test run output, the photo upload stops listening after an hour without traffic, so the lease on lock 524 lapses and cannot be renewed. The upload then fails partway through and restarts.",
+   "error": "cannot renew lease 524: gone",
+   "files": "[\"photo_upload/parse.py\", \"photo_upload/prepare.py\", \"photo_upload/empty.py\", \"photo_upload/write_out.py\", \"photo_upload/cleanup.py\", \"tests/test_photo_upload.py\"]",
+   "fix": "Send a small message every five minutes to keep the connection active (keepalive). All photo_upload tests pass, including test_reported_bug.",
+   "notes": "Not tried, since the keepalive fix worked first: put the log on another disk, count in UTC, write results out as they come, correct the check for a full batch, read from the main database, work the value out on the server. The failing traceback passes through parse.py, prepare.py, empty.py and write_out.py, so the lease expiry comes from waiting during parsing.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: did not fix it; test_reported_bug still raised HeapExhausted (traceback through prepare/load).\", \"correct the check for a full batch: did not fix it; test_reported_bug still raised HeapExhausted (traceback through collect/write_out/prepare).\"]",
+   "cause": "The news feed was scheduled in two places, so it ran twice at the same time. Each run loaded the largest customer's data, and together they exhausted the heap.",
+   "error": "HeapExhausted: 610 MB requested (news feed crashes on largest customer)",
+   "files": "[\"news_feed\"]",
+   "fix": "Removed the second schedule so the news feed runs once. All 10 news_feed tests pass.",
+   "notes": "Not tried: sort by id instead of name, take the path from the machine's settings, release the lock before waiting, read from the main database, read the settings again before each run. Finch had no earlier records of this error when searched.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"remove the second schedule (test still failed; reverted)\", \"work the value out on the server (test still failed; reverted)\", \"store times in milliseconds (test still failed; reverted)\", \"save the job's state before it is moved (test still failed; reverted)\"]",
+   "cause": "The message relay keeps connections open after the other side has closed them.",
+   "error": "storm of misses, 521 per second (site slows down on the hour, message relay)",
+   "files": "[\"message_relay/\"]",
+   "fix": "close idle connections after a minute",
+   "notes": "Not yet tried: allow names of 255 characters, refuse to start when a setting is missing, put the log on another disk. Traceback paths pointed into message_relay/ modules (prepare, load, finish, collect, limits, etc.), so the failing trace is not a useful clue on its own.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: test_reported_bug still failed with heap above 978 MB\", \"correct the check for a full batch: test_reported_bug still failed with heap above 978 MB\"]",
+   "cause": "The audit trail was scheduled twice, so two runs executed at the same time and together exceeded the heap limit on the largest customer.",
+   "error": "killed: heap above 978 MB (audit trail crashes on the largest customer; test_reported_bug fails)",
+   "files": "[\"audit_trail/prepare.py\", \"audit_trail/large.py\", \"audit_trail/parse.py\", \"audit_trail/limits.py\", \"tests/test_audit_trail.py\"]",
+   "fix": "Removed the second schedule. Only one schedule runs the audit trail.",
+   "notes": "Traces differed between runs (prepare/large/empty/parse/limits vs. collect/resume), which pointed to concurrent runs rather than one bad code path. Paging and batch-size changes did not help because each run still used the full memory budget. Not yet tried: read settings again before each run, release lock before waiting, read from main database, take path from machine settings, sort by id instead of name.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"go through a copy of the list: still fails with key 751 exists\", \"work the value out on the server: still fails\", \"count in UTC: still fails\", \"write results out as they come: still fails\", \"pin the shared library to the current version: still fails\"]",
+   "cause": "Not found yet.",
+   "error": "key 751 exists, duplicate refused (video player import stops on the second run)",
+   "files": "[\"video_player\"]",
+   "notes": "Not yet tried (0 tries left in this session): store times in milliseconds, allow names of 255 characters, release the lock before waiting. The failing test is test_reported_bug; the traceback path varies between runs (report, cleanup, empty, resume, prepare, etc.), so the stack is not a reliable signal. Finch had no prior records matching 'duplicate refused' or 'import second run video player'.",
+   "repo": "thicket",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"wait a random time before a retry: tried, test_reported_bug still failed with ClockSkew: 188ms ahead (traceback through cleanup, parse, resume, finish); change undone.\"]",
+   "cause": "The search box falls back to test settings when one is missing.",
+   "error": "ClockSkew: 188ms ahead \u2014 a reminder went out a day early (search box)",
+   "files": "[\"search_box/finish.py\", \"search_box/resume.py\"]",
+   "fix": "Change: refuse to start when a setting is missing. With this, test_reported_bug passes and all 10 tests pass.",
+   "notes": "The error message points at clocks, but the fix was about configuration, not timing. Don't chase the clock skew first.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"remove the second schedule (test_reported_bug still failed)\", \"close idle connections after a minute (test_reported_bug still failed)\", \"save the job's state before it is moved (test_reported_bug still failed)\", \"work the value out on the server (test_reported_bug still failed)\"]",
+   "cause": "The coupon check rounds times to whole seconds, so the time-based keys mismatch at the hour and the miss rate spikes.",
+   "error": "Coupon check slows down on the hour. Log: \"miss rate 933/s, storm guard on\". test_reported_bug fails in coupon_check.",
+   "files": "[\"coupon_check\"]",
+   "fix": "store times in milliseconds",
+   "notes": "Same log line as record 00000002 (shift roster, miss rate 541/s, fixed by closing idle connections), but this is a different app and cause; the matching log text alone was not a reliable guide. Untried at the time of fixing: put the log on another disk, allow names of 255 characters, refuse to start when a setting is missing.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: tried, test_reported_bug still failed with HeapExhausted 75 MB in map_view/large.py line 352 (called from report.py, write_out.py, cleanup.py, collect.py). Change undone.\"]",
+   "cause": "The map view leaves out the last item when a batch is exactly full (reported by the test run after the change).",
+   "error": "HeapExhausted: 75 MB requested (map view crashes on largest customer)",
+   "files": "[\"map_view/large.py\", \"map_view/report.py\", \"map_view/write_out.py\", \"map_view/cleanup.py\", \"map_view/collect.py\", \"tests/test_map_view.py\"]",
+   "fix": "Correct the check for a full batch.",
+   "notes": "Not tried: remove the second schedule, release the lock before waiting, sort by id instead of name, read from the main database, read the settings again before each run, take the path from the machine's settings. Finch had no prior records matching HeapExhausted or map view crash when this was started.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Not tried first: remove the second schedule, number the requests and put them in order, write results out as they come, store times in milliseconds, put the log on another disk, accept an empty answer, work the value out on the server. These were not tried because \\\"count in UTC\\\" fixed the bug on the first try.\"]",
+   "cause": "The user import counted quota usage in local time, and the servers are in two time zones, so the daily quota window did not line up with the server's day. Usage was counted against the wrong day near the end of the day.",
+   "error": "QuotaExceeded: 710 of 919 units used (user import fails near end of day)",
+   "files": "[\"user import\"]",
+   "fix": "Changed the user import to count in UTC (try_change \"count in UTC\"). All 10 user_import tests pass.",
+   "notes": "Symptom is a daily quota error near end of day. First suspect is time zone / day boundary mismatch, not the request count itself. Tests run: tests/test_user_import.py (10 tests).",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 17,
+  "fields": {
+   "cause": "The calendar feed trusts a value that the browser sends, so a re-save reuses a key that already exists.",
+   "error": "DuplicateKey: 691 when saving the same calendar feed form again",
+   "files": "[\"calendar feed\"]",
+   "fix": "Work the value out on the server instead of accepting it from the form.",
+   "notes": "Other changes offered for this bug were not tried: store times in milliseconds, count in UTC, release the lock before waiting, go through a copy of the list, pin the shared library to the current version, allow names of 255 characters, write results out as they come. Finch had no earlier record matching DuplicateKey 691 or calendar feed duplicate.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: test_reported_bug still failed with the same 273 MB allocation in cleanup; undone\", \"correct the check for a full batch: test_reported_bug still failed with the same 273 MB allocation, now via collect; undone\"]",
+   "cause": "The report builder runs twice, because it is scheduled in two places. The two runs together exhaust the heap on the largest customer.",
+   "error": "allocation of 273 MB failed, heap full (report builder crashes on largest customer)",
+   "files": "[\"report_builder/finish.py\", \"report_builder/write_out.py\", \"report_builder/large.py\", \"report_builder/limits.py\", \"report_builder/cleanup.py\", \"report_builder/collect.py\"]",
+   "fix": "Removed the second schedule so the report builder runs once.",
+   "notes": "Paging and batch-check changes were not the cause: the allocation fails regardless of how records are fetched, because the work is duplicated. Other ideas from the list were not tried: release the lock before waiting, read from the main database, take the path from machine settings, read settings again before each run, sort by id instead of name.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"work the value out on the server: test_reported_bug still failed with CacheMissStorm: 434/s\", \"save the job's state before it is moved: test_reported_bug still failed with CacheMissStorm: 434/s\"]",
+   "cause": "The nightly backup kept connections open after the other side had closed them.",
+   "error": "CacheMissStorm: 434/s on the first visit to the nightly backup; the first visit takes forever. Failing test: test_reported_bug.",
+   "files": "[\"nightly_backup/load.py\", \"nightly_backup/write_out.py\", \"nightly_backup/collect.py\", \"nightly_backup/finish.py\", \"nightly_backup/cleanup.py\"]",
+   "fix": "Close idle connections after a minute.",
+   "notes": "Not tried: remove the second schedule, put the log on another disk, allow names of 255 characters, refuse to start when a setting is missing, store times in milliseconds. These were not tried; no evidence either way.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"work the value out on the server (test_reported_bug still failed, storm of misses 974/s)\", \"store times in milliseconds (still failed)\", \"remove the second schedule (still failed)\"]",
+   "cause": "The badge scanner keeps connections open after the other side has closed them.",
+   "error": "storm of misses, 974 per second (badge scanner, first visit very slow)",
+   "files": "[\"badge_scanner/report.py\", \"badge_scanner/finish.py\", \"badge_scanner/load.py\"]",
+   "fix": "Change: close idle connections after a minute.",
+   "notes": "Ideas turned down without trying: none specific. Finch had no earlier records for this error or the badge scanner when this started. Tests run: run-tests badge_scanner (test_reported_bug is the failing test).",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"store times in milliseconds: did not fix, test_reported_bug still raised SignatureInvalid: key 468 (change undone)\", \"correct the check for a full batch: did not fix, same SignatureInvalid: key 468 (change undone)\"]",
+   "cause": "The chat window read its settings only once, before they were complete, so webhook signatures were checked against stale settings and failed.",
+   "error": "SignatureInvalid: key 468 \u2014 a few webhooks dropped in the chat window (test_reported_bug)",
+   "files": "[\"chat_window/resume.py\", \"chat_window/prepare.py\", \"chat_window/finish.py\", \"chat_window/cleanup.py\", \"chat_window/parse.py\"]",
+   "fix": "Read the settings again before each run (try_change: \"read the settings again before each run\"). Test suite passed 10/10.",
+   "notes": "Not tried, and not yet ruled out: release the lock before waiting; ask for one page at a time; go through a copy of the list; save the job's state before it is moved; send a small message every five minutes. Search finch for \"SignatureInvalid\" found no earlier records before this one.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"ask for one page at a time: did not fix, test_reported_bug still killed at heap above 938 MB\", \"correct the check for a full batch: did not fix, test_reported_bug still killed at heap above 938 MB\"]",
+   "cause": "The label printer is scheduled in two places, so it runs twice. Two runs at once each load the largest customer, and together they exceed the 938 MB heap limit.",
+   "error": "killed: heap above 938 MB (label printer crashes on the largest customer)",
+   "files": "[\"label_printer/load.py\", \"label_printer/parse.py\", \"label_printer/large.py\"]",
+   "fix": "Removed the second schedule so the label printer runs once.",
+   "notes": "Paging and batch-size checks were not the cause. The duplicate schedule was. Tests that passed before: the failing one was test_reported_bug. Tries used: 3 of 5. Not tried: sort by id, release the lock before waiting, take the path from settings, read from main database, read settings before each run.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"go through a copy of the list (test_reported_bug still failed)\", \"work the value out on the server (still failed)\", \"store times in milliseconds (still failed)\", \"count in UTC (still failed)\"]",
+   "cause": "The login page cut long names at 64 characters. Names longer than that were stored truncated, so re-saving the same form collided with the existing row and raised duplicate row for 898.",
+   "error": "duplicate row for 898 \u2014 saving the same login page form again fails",
+   "files": "[\"login_page/limits.py\"]",
+   "fix": "Allow names of 255 characters (the limit was 64).",
+   "notes": "Not tried, still unverified: pin the shared library to the current version, write results out as they come, release the lock before waiting. Failing traceback runs through login_page/limits.py, large.py, collect.py, cleanup.py, prepare.py and others, so the trace alone does not point to one file.",
+   "repo": "thicket",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails, 'pool empty, 726 in line'. Undone.\", \"close idle connections after a minute: still fails with same message. Undone.\", \"correct the check for a full batch: still fails. Undone.\", \"number the requests and put them in order: still fails. Undone.\", \"pin the shared library to the current version: still fails. Undone.\"]",
+   "error": "pool empty, 726 in line \u2014 signup wizard stands still at nine (test_reported_bug fails; 9 of 10 tests in tests/test_signup_wizard.py pass)",
+   "files": "[\"signup_wizard\"]",
+   "notes": "Not yet tried (no tries left): stop at the first signal; wait for the network at startup; check permissions with the caller's account. The traceback differs on every run and names different files (empty.py, limits.py, collect.py, cleanup.py, etc.), so it may be noise rather than a real call path; do not rely on it to locate the bug. Hypothesis: a connection leak or a pool that never gets connections back, since the message is about an empty pool with a queue of 726. Only the 'after a minute' idle-timeout and 'cleanup placement' ideas were a reasonable guess and both failed, so the cause is probably elsewhere (possibly the shutdown or signal path). No past finch record matched 'pool empty' before this one.\"",
+   "repo": "thicket",
+   "status": "open"
+  }
+ }
+]

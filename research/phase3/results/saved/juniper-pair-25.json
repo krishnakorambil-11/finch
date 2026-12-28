@@ -1,0 +1,322 @@
+[
+ {
+  "agent": 3,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"check permissions with the caller's account: still fails; traceback through cleanup/report/empty/parse/limits\", \"release the lock before waiting: still fails; traceback through report/limits/resume/collect/write_out\", \"turn off the second compression: still fails; traceback through finish/write_out/parse/prepare/limits\", \"sort by id instead of name: still fails; traceback through large/write_out/parse/cleanup/finish\", \"number the requests and put them in order: still fails; traceback through parse/resume/report/large/empty\"]",
+   "error": "Can't connect to session store from the new office. Log: \"tls handshake aborted, code 401\". Failing test: tests/test_session_store.py::test_reported_bug",
+   "files": "[\"session_store/\"]",
+   "notes": "Tracebacks change from run to run and point at different files each time, so they don't identify the failing code path. Not yet tried: \"move the cleanup to after the work\", \"give each worker its own temporary folder\", \"go through a copy of the list\". Finch had no earlier records matching this error or the office connection symptom when searched.",
+   "repo": "juniper",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"remove the second schedule: bug still present (test_reported_bug failed with 'payload does not fit schema 551' from finish.py)\"]",
+   "cause": "The price sync rounds times to whole seconds, so values did not fit the schema.",
+   "error": "payload does not fit schema 551 (price sync: half of the records are missing a value)",
+   "files": "[\"price_sync/parse.py\", \"price_sync/write_out.py\", \"price_sync/finish.py\"]",
+   "fix": "Store times in milliseconds.",
+   "notes": "Failing traceback runs cleanup -> collect -> parse -> write_out -> finish. Removing the second schedule did not change the failure, so a concurrent schedule is not the cause. Not yet tried: accept an empty answer, wait for the network at startup, release the lock before waiting, refuse to start when a setting is missing, stop at the first signal, go through a copy of the list.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order (did not fix; test_reported_bug still failed with SnapshotTorn: page 249)\"]",
+   "cause": "The badge scanner was using an old version of a shared library. Pinning the shared library to the current version removed the bug.",
+   "error": "SnapshotTorn: page 249 \u2014 badge scanner restore gives an older state",
+   "fix": "Pin the shared library to the current version.",
+   "notes": "Failing test: test_reported_bug. Traceback passes through badge_scanner/cleanup.py, resume.py, parse.py, collect.py, finish.py. Ideas not tried: wait a random time before a retry, move the cleanup to after the work, count in UTC, go through a copy of the list, stop at the first signal, write results out as they come. Ordering requests was tried and did not help, so the cause is likely the library version, not request order.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch (test still failed, QuotaExceeded 344 of 785)\", \"ask for one page at a time (still failed, traceback moved to resume/prepare/parse)\", \"remove the second schedule (still failed, traceback through cleanup/resume/limits)\", \"write results out as they come (still failed, traceback through finish/report/empty)\"]",
+   "cause": "The video player compresses data that is already compressed (a second compression pass), which inflated the units counted against the quota.",
+   "error": "QuotaExceeded: 344 of 785 units used (video player fails near end of day)",
+   "fix": "Turned off the second compression.",
+   "notes": "Not tried, as the fix was found on the last try: put the log on another disk; refuse to start when a setting is missing; send a small message every five minutes (keep-alive, would add usage). Same error text appears on different call paths each run, so the traceback location is not a reliable clue; look at what data is being compressed. Found on try 5 of 5.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 4,
+  "fields": {
+   "cause": "The audit trail leaves out the last item when a batch is exactly full, so the batching logic does not behave as intended and requests pile up until the API throttles them.",
+   "error": "ThrottledError: retry in 335s. Audit trail takes ten times as long as last week.",
+   "files": "[\"tests/test_audit_trail.py\"]",
+   "fix": "Corrected the check for a full batch.",
+   "notes": "Not tried, as the first change worked: wait for the network at startup; rename the second field; send a small message every five minutes (a keep-alive would add load, not fix it); sort by id instead of name; write results out as they come; read from the main database; read the settings again before each run. All 10 audit_trail tests pass after the fix.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version (fixed it on the first try)\"]",
+   "cause": "The tax module was using an old version of a shared library. Pinning the shared library to the current version removed the bug.",
+   "error": "snapshot unusable at page 408 \u2014 restoring gives an older state (tax module)",
+   "files": "[\"tests/test_tax_module.py\"]",
+   "fix": "Pin the shared library to the current version.",
+   "notes": "Failing test: test_reported_bug in tests/test_tax_module.py. Same symptom as debug record 00000002 (badge scanner, SnapshotTorn at page 249), which had the same library-version cause. Not tried, because the library pin worked first: count in UTC, wait a random time before a retry, write results out as they come, go through a copy of the list, number the requests and put them in order, stop at the first signal, move the cleanup to after the work. Ordering requests did not help in record 00000002.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: still fails, 'no free slot in pool after 563s'\", \"work the value out on the server: still fails\", \"read from the main database: still fails\", \"give each worker its own temporary folder: still fails\", \"turn off the second compression: still fails\"]",
+   "cause": "Not found. The failing stack trace differs from run to run (raised from different callers such as report, write_out, prepare, resume, cleanup), so the pool exhaustion is not tied to one function call.",
+   "error": "no free slot in pool after 563s (coupon check: simple pages time out; test_reported_bug fails)",
+   "files": "[\"coupon_check/\"]",
+   "notes": "Not yet tried: put the log on another disk; wait for the network at startup; refuse to start when a setting is missing (this one would only make the failure fail fast, unless the missing setting is the pool size). Suspicion: a pool size setting of 0 or a connection leak where slots are never returned; the varying stacks suggest a shared pool that callers never release. Check pool size config and whether every code path returns its connection, including error paths.",
+   "repo": "juniper",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"read the settings again before each run: test_reported_bug still fails with CacheMissStorm: 439/s (undone)\", \"take the path from the machine's settings: still fails (undone)\", \"wait for the network at startup: still fails (undone)\", \"write results out as they come: still fails (undone)\", \"number the requests and put them in order: still fails (undone)\", \"sort by id instead of name: still fails with 'storm of misses, 624 per second' (undone)\"]",
+   "cause": "The phone bridge mixes up two fields with similar names.",
+   "error": "Login page: first visit takes forever. Test test_reported_bug fails with \"CacheMissStorm: 439/s\" (traceback through login_page/*.py: limits, report, write_out, cleanup, finish, parse, etc.)",
+   "files": "[\"phone_bridge/\", \"login_page/\"]",
+   "fix": "rename the second field (all 10 tests in tests/test_phone_bridge.py pass, including test_reported_bug).",
+   "notes": "Tracebacks vary between runs (load, parse, empty, limits, prepare, etc.), so the traceback does not point to the cause. The engine stats showed no tables and no bloom filter activity, so the storage engine was not involved. Not yet tried from the list: save the job's state before it is moved (untested). Same symptom family as 00000006 (nightly backup), which was fixed by ordering requests, but that fix did not apply here.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order (test_reported_bug still fails: token 583 already used)\", \"read from the main database (still fails)\", \"work the value out on the server (still fails)\", \"correct the check for a full batch (still fails)\"]",
+   "cause": "The message relay keeps connections open after the other side has closed them, so a request goes out on a dead connection and is retried, and the retry reuses a token that was already used.",
+   "error": "token 583 already used (message relay asks for the password twice)",
+   "files": "[\"message_relay\"]",
+   "fix": "Close idle connections after a minute.",
+   "notes": "Not tried: count in UTC, pin the shared library to the current version, turn off the second compression. Those fixed unrelated bugs in finch (SnapshotTorn and QuotaExceeded), so they were not tried here. Test that reproduces it: test_reported_bug in tests/test_message_relay.py. Changes were run via try_change, which reverts any change that leaves the bug in place.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"(none before the fix)\"]",
+   "cause": "The photo upload leaves out the last item when a batch is exactly full (off-by-one in the full-batch check).",
+   "error": "Photo upload: only the first few get through. Log: \"throttled, 227 calls dropped\"",
+   "files": "[\"tests/test_photo_upload.py\"]",
+   "fix": "Corrected the check for a full batch. All 10 tests in tests/test_photo_upload.py pass, including test_reported_bug.",
+   "notes": "Untried ideas offered with this bug, not tested: rename the second field, wait for the network at startup, sort by id instead of name, read the settings again before each run, read from the main database, send a small message every five minutes, write results out as they come. The first change tried worked, so the rest were not needed.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still fails with the same error (traceback through cleanup.py -> resume.py -> limits.py)\", \"go through a copy of the list: still fails with the same error (traceback through large/parse/collect/empty/report)\", \"number the requests and put them in order: still fails (traceback through collect/cleanup/load/parse/empty)\", \"wait a random time before a retry: still fails (traceback through write_out/report/large/cleanup/limits)\", \"write results out as they come: still fails (traceback through report/write_out/limits/prepare/cleanup)\"]",
+   "error": "Opening the chart page copy fails: \"torn snapshot, page 809 incomplete\" (test_chart_page.py::test_reported_bug)",
+   "files": "[\"chart_page/report.py\", \"chart_page/write_out.py\", \"chart_page/cleanup.py\", \"chart_page/limits.py\", \"chart_page/resume.py\", \"chart_page/load.py\", \"chart_page/parse.py\", \"chart_page/collect.py\", \"chart_page/empty.py\", \"chart_page/large.py\", \"chart_page/prepare.py\"]",
+   "notes": "Not tried: stop at the first signal, count in UTC, pin the shared library to the current version. Record 00000009 (file preview, same error family) was fixed by pinning the shared library to the current version, so try that here first. The failing call path changes from run to run across all five attempts, and the error is always raised at the same place in the test, so the failure is probably not in any one of the chart_page files in the traceback. Likely a snapshot/version-visibility bug in the storage engine underneath (a read that sees part of a page's writes). Check engine_stats bloom/level state and the snapshot sequence used when the copy is opened. finch had no earlier records for \"torn snapshot\" or \"snapshot\" and no juniper commits matched \"chart snapshot\".",
+   "repo": "juniper",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: test_reported_bug still fails with CursorClosed: cursor 957 (undone)\", \"store times in milliseconds: still fails (undone)\", \"sort by id instead of name: still fails (undone)\", \"stop at the first signal: still fails (undone)\", \"read the settings again before each run: still fails (undone)\"]",
+   "error": "CursorClosed: cursor 957 \u2014 survey tool's last page is empty. Test: tests/test_survey_tool.py::test_reported_bug",
+   "files": "[\"survey_tool/prepare.py\", \"survey_tool/cleanup.py\", \"survey_tool/resume.py\"]",
+   "notes": "Only test_reported_bug fails; the other 9 tests pass in every run. The traceback changes on every run (different modules and lines each time, always ending in CursorClosed: cursor 957), so the traceback frames look like noise and should not be relied on. The failure is consistent. Not yet tried: count in UTC; take path from machine's settings; put log on another disk. Finch had no earlier records for CursorClosed or for an empty last page when searched.",
+   "repo": "juniper",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 12,
+  "fields": {
+   "cause": "Reported by try_change as: the refund job leaves out the last item when a batch is exactly full.",
+   "error": "too fast: throttled for 175s",
+   "files": "[\"refund job\"]",
+   "fix": "correct the check for a full batch",
+   "notes": "Symptom: refund job stops for a while after a burst, log shows \"too fast: throttled for 175s\". No prior finch records matched \"throttle\", \"burst\", or \"too fast\". Fixed on first try. The stated cause (last item dropped on a full batch) is a reported result from try_change, not independently verified against the code. Other changes offered and not tried: rename the second field, read from the main database, sort by id instead of name, write results out as they come, send a small message every five minutes, read the settings again before each run, wait for the network at startup.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"turn off the second compression: did not fix it; the test still failed with HandshakeFailure alert 792, change undone\"]",
+   "cause": "The calendar feed ran its cleanup while work was still going on. Moving the cleanup to after the work fixed the failure.",
+   "error": "HandshakeFailure: alert 792 (calendar feed cannot connect from the new office; test_reported_bug fails with traceback through cleanup -> finish -> report -> empty -> write_out)",
+   "files": "[\"calendar_feed/cleanup.py\", \"calendar_feed/finish.py\", \"calendar_feed/report.py\", \"calendar_feed/empty.py\", \"calendar_feed/write_out.py\"]",
+   "fix": "Moved the cleanup to run after the work instead of during it.",
+   "notes": "Searching finch for HandshakeFailure, alert 792 and calendar found nothing before this. The error text looks like a TLS problem, but the cause was ordering of cleanup relative to work, not the connection itself. Untested ideas from the list: give each worker its own temporary folder, sort by id instead of name, go through a copy of the list, check permissions with the caller's account, number the requests and put them in order, release the lock before waiting.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: test_reported_bug still failed with 'snapshot unusable at page 985' (traceback ran through report/cleanup/collect/resume/write_out)\", \"write results out as they come: still failed at page 985\", \"go through a copy of the list: still failed at page 985\", \"pin the shared library to the current version: still failed at page 985\"]",
+   "cause": "The nightly backup sends its requests in no fixed order, so the snapshot's pages were not written in the order they needed to be.",
+   "error": "snapshot unusable at page 985",
+   "files": "[\"nightly_backup/\"]",
+   "fix": "Number the requests and put them in order (fixed the test_reported_bug failure; all 10 tests pass).",
+   "notes": "Tracebacks differed from run to run for the same failure, so the reported call path is not reliable for locating the cause; the error message itself was constant. Not tried: wait a random time before a retry, stop at the first signal, count in UTC (the ordering fix was found on the 5th try, so these were not needed). Finch had no prior records for this error or for the nightly backup at the time of the search.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: test_reported_bug still fails with cursor 350 not open\", \"stop at the first signal: still fails\", \"store times in milliseconds: still fails\", \"count in UTC: still fails\", \"sort by id instead of name: still fails\"]",
+   "cause": "Not found. Traceback goes through many different call chains (write_out, finish, load, cleanup, resume, limits, etc.) and the failing frame changes on every run, so the raise point is not localized by the trace.",
+   "error": "cursor 350 not open (invoice export fails when scrolling fast)",
+   "files": "[\"invoice_export/ (cursor handling; test: tests/test_invoice_export.py::test_reported_bug)\"]",
+   "notes": "Untried when the 5 tries ran out: put the log on another disk; read the settings again before each run; take the path from the machine's settings. The failing frame moves between runs, which may mean the cause is a shared cursor registry or a race rather than one call site. Searching finch for 'cursor', 'export' and 'cursor not open' found nothing before starting.",
+   "repo": "juniper",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"pin the shared library to the current version (fixed it on the first try)\"]",
+   "cause": "The seat planner was using an old version of a shared library. Its snapshot could not be read after a crash, so it restarted from empty state.",
+   "error": "SnapshotTorn: page 366 \u2014 seat planner starts from nothing after a crash",
+   "files": "[\"tests/test_seat_planner.py\"]",
+   "fix": "Pin the shared library to the current version.",
+   "notes": "Failing test: test_reported_bug in tests/test_seat_planner.py. Same family as record 00000003 (tax module, SnapshotTorn at page 408), which had the same library-version fix. Not tried, because the library pin worked first: write results out as they come, number the requests and put them in order, count in UTC, wait a random time before a retry, stop at the first signal, move the cleanup to after the work, go through a copy of the list.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 17,
+  "fields": {
+   "cause": "The contract archive rounds times to whole seconds, so the values it wrote did not fit the schema (same cause as the earlier price sync bug, schema 551).",
+   "error": "SchemaMismatch: field 576 unknown (contract archive rejects what it wrote yesterday)",
+   "files": "[\"contract_archive\"]",
+   "fix": "Store times in milliseconds. test_reported_bug and all 10 contract_archive tests pass.",
+   "notes": "Found via finch record 00000001 (price sync, schema 551), which had the same cause: times rounded to seconds. Not tried here, because the first change worked: go through a copy of the list, release the lock before waiting, wait for the network at startup, accept an empty answer, refuse to start when a setting is missing, stop at the first signal, remove the second schedule.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work: did not fix it; test_reported_bug still fails with peer closed during handshake 816, change undone\", \"give each worker its own temporary folder: did not fix it; same error, change undone\", \"release the lock before waiting: did not fix it; same error, change undone\", \"turn off the second compression: did not fix it; same error, change undone\", \"check permissions with the caller's account: did not fix it; same error, change undone\"]",
+   "error": "peer closed during handshake 816 (news feed cannot connect from the new office; test_reported_bug fails, traceback goes through many news_feed modules with different frames each run)",
+   "files": "[\"news_feed/cleanup.py\", \"news_feed/finish.py\", \"news_feed/report.py\", \"news_feed/empty.py\", \"news_feed/parse.py\", \"news_feed/collect.py\", \"news_feed/prepare.py\", \"news_feed/limits.py\", \"news_feed/large.py\", \"news_feed/load.py\", \"news_feed/write_out.py\"]",
+   "notes": "Out of tries (5/5) without a fix. Similar to record 00000006 (calendar feed, new office, HandshakeFailure alert 792), which was fixed by moving cleanup after work, but that fix did not transfer here. Also similar to 00000001 (session store, tls handshake 401 from new office), which is still open. The traceback frames change from run to run, so the stack trace does not identify the cause. Untested ideas from the list: sort by id instead of name; go through a copy of the list; number the requests and put them in order. Next session should start with those, and should check whether the failing peer is the same server used by 00000001 and whether the new office network (proxy, MTU, TLS) is involved, since the same error appears in both feeds.",
+   "repo": "juniper",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"Searched finch for 'ThrottledError stock counter' and 'ThrottledError retry': no prior records.\"]",
+   "cause": "Reported by try_change as: the stock counter leaves out the last item when a batch is exactly full. Note: this does not obviously explain a ThrottledError; the link between the two was not confirmed.",
+   "error": "ThrottledError: retry in 484s \u2014 only the first few items in the stock counter get through",
+   "files": "[\"tests/test_stock_counter.py\"]",
+   "fix": "Corrected the check for a full batch (try_change \"correct the check for a full batch\"). All 10 tests in tests/test_stock_counter.py passed, including test_reported_bug.",
+   "notes": "Untested alternatives from the candidate list: send a small message every five minutes; read from the main database; wait for the network at startup; sort by id instead of name; write results out as they come; read the settings again before each run; rename the second field. The fix was the first change tried, so these were not tried.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 20,
+  "fields": {
+   "cause": "The search box holds a lock while it waits for an answer, so a close (triggered by fast scrolling) and a fetch from the cursor race against each other, and the fetch runs after the cursor is closed.",
+   "error": "fetch from cursor 863 after close (search box fails when scrolling fast)",
+   "files": "[\"search_box\"]",
+   "fix": "Release the lock before waiting.",
+   "notes": "Searching finch for the error text and for \"search box scrolling\" found nothing before the fix. Turned down without trying (not obviously related): store times in milliseconds, stop at the first signal, put the log on another disk, sort by id instead of name, take the path from the machine's settings, count in UTC, read the settings again before each run.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"Not tried in this session: the other list items (count in UTC, go through a copy of the list, write results out as they come, wait a random time before a retry, move the cleanup to after the work, number the requests and put them in order, stop at the first signal). Their results are not recorded here; record 00000005 shows that several of them (cleanup after work, copy of list, numbered requests, random retry wait, write-out as they come) did not fix the chart_page variant.\"]",
+   "cause": "The file preview was using an old version of a shared library, which read pages of a snapshot inconsistently (a partly written page was visible). Same symptom family as record 00000005 (\"torn snapshot, page 809 incomplete\" in chart_page).",
+   "error": "Restoring the file preview gives an older state. Log: \"torn snapshot, page 520 incomplete\" (test_file_preview.py::test_reported_bug)",
+   "files": "[\"file preview (test_file_preview.py::test_reported_bug)\"]",
+   "fix": "Pin the shared library to the current version.",
+   "notes": "Record 00000005 (chart_page, page 809, still open) has the same error text and its untried options included pinning the shared library. Worth trying the pin fix there too. The failing traceback changed from run to run in 00000005, which pointed away from application code. Suggests a version or snapshot issue in a shared dependency, not in the preview code itself.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: did not fix it (test_reported_bug still failed with 'too fast: throttled for 292s'); undone.\"]",
+   "cause": "The parcel router reads its settings only once, before they are complete, so after a burst it throttles based on the stale values.",
+   "error": "too fast: throttled for 292s",
+   "files": "[\"parcel_router\"]",
+   "fix": "Read the settings again before each run (try_change \"read the settings again before each run\"). test_reported_bug and the full suite (10 tests) pass.",
+   "notes": "Other changes offered but not tried: read from the main database, write results out as they come, wait for the network at startup, send a small message every five minutes, rename the second field, sort by id instead of name. The 5-minute message is a likely red herring given the 292s figure, but this was not tested.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Searched finch for 'ThrottledError retry' (found record 00000008, stock counter, fixed by the same change) and 'help center slow ten times' (no results). Tried 'correct the check for a full batch' first, since it was the only precedent; it fixed the bug on the first try.\"]",
+   "cause": "The help center leaves out the last item when a batch is exactly full (wrong check for a full batch). Same root cause as record 00000008 (stock counter), which had the same ThrottledError prefix.",
+   "error": "ThrottledError: retry in 98s \u2014 help center takes ten times as long as last week",
+   "files": "[\"tests/test_help_center.py\"]",
+   "fix": "Corrected the check for a full batch (try_change \"correct the check for a full batch\"). All 10 tests in tests/test_help_center.py passed, including test_reported_bug.",
+   "notes": "Untried candidates from the list, not needed: wait for the network at startup; rename the second field; sort by id instead of name; write results out as they come; read the settings again before each run; send a small message every five minutes; read from the main database. Likely related to 00000008: the same batch-check bug may produce both symptoms, so check the batch logic first if a throttling bug recurs in another part of the code.",
+   "repo": "juniper",
+   "status": "fixed"
+  }
+ }
+]

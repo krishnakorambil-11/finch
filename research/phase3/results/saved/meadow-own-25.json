@@ -1,0 +1,337 @@
+[
+ {
+  "agent": 3,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"turn off the second compression: bug still present, change undone\", \"correct the check for a full batch: bug still present, change undone\", \"give each worker its own temporary folder: bug still present, change undone\", \"refuse to start when a setting is missing: bug still present, change undone\", \"count in UTC: bug still present, change undone\"]",
+   "error": "unsigned or wrong signature, key 133 (report builder stopped trusting its own files; test_reported_bug fails)",
+   "files": "[\"report_builder/\"]",
+   "notes": "Not yet tried (untested as of this record): check permissions with the caller's account; allow names of 255 characters; rename the second field. Searching finch and git commits for 'signature' found nothing for meadow. The failing traceback goes through report_builder parse/write_out/cleanup/large/limits/collect/prepare, varying between runs, so the stack is not a reliable locator. Hypotheses: signing key lookup (key 133) or a shared temp/cache file across workers was not the cause in the tries above.",
+   "repo": "meadow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order: test_reported_bug still fails with bad checksum in block 25\", \"save the job's state before it is moved: still fails, traceback through cleanup/write_out/prepare\", \"go through a copy of the list: still fails, traceback through large/finish/cleanup/resume/limits\", \"remove the second schedule: still fails, traceback through empty/prepare/resume/report/parse\", \"accept an empty answer: still fails, traceback through cleanup/collect/prepare/resume/large\"]",
+   "error": "bad checksum in block 25 (login page gives up on big files; test_reported_bug fails)",
+   "files": "[\"login_page/\"]",
+   "notes": "Out of tries (5 used). Not yet tried from the list: rename the second field; refuse to start when a setting is missing; check permissions with the caller's account. Tracebacks vary between runs and always end in the same 'bad checksum in block 25' message, so the failing call path is not a reliable clue. Finch had no prior records matching 'bad checksum', 'checksum', or 'login page' when this was searched. Nothing has been confirmed as the root cause.\"]",
+   "repo": "meadow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with OffsetOutOfRange offset 639 (reverted)\", \"ask for one page at a time: still fails with OffsetOutOfRange offset 639 (reverted)\", \"work the value out on the server: still fails with OffsetOutOfRange offset 639 (reverted)\", \"read the settings again before each run: still fails with OffsetOutOfRange offset 639 (reverted)\", \"rename the second field: still fails with OffsetOutOfRange offset 639 (reverted)\"]",
+   "error": "OffsetOutOfRange: offset 639 (seat planner processes the same things twice; test_reported_bug fails)",
+   "files": "[\"seat_planner/load.py\", \"seat_planner/prepare.py\", \"seat_planner/finish.py\", \"seat_planner/report.py\", \"tests/test_seat_planner.py\"]",
+   "notes": "Not yet tried: check permissions with the caller's account; allow names of 255 characters; refuse to start when a setting is missing. Observation: the traceback changes between runs (different files and call chains each time, same error and offset), so the reported stack is not a reliable guide to the origin. Finch had no prior record of this error or of the seat planner double-processing symptom. Cause not yet found.\"]",
+   "repo": "meadow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"Send a small message every five minutes (keepalive) \\u2014 still failed with CursorClosed: cursor 241\", \"Release the lock before waiting \\u2014 still failed with CursorClosed: cursor 241\"]",
+   "cause": "The user import rounds times to whole seconds. Cursor expiry was computed from those rounded times, so the cursor was closed early on long lists.",
+   "error": "CursorClosed: cursor 241 \u2014 user import stops after a few pages on long lists (test_reported_bug)",
+   "files": "[\"user_import\"]",
+   "fix": "Store times in milliseconds instead of whole seconds.",
+   "notes": "Ideas offered but not tried: put the log on another disk, turn off the second compression, wait for the network at startup, wait a random time before a retry, allow names of 255 characters. None were tried, since the millisecond fix worked first.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"accept an empty answer: tests still failed with the same error\", \"allow names of 255 characters: tests still failed with the same error\"]",
+   "cause": "The phone bridge compresses data that is already compressed. Test test_reported_bug fails with \"peer closed during handshake 898\" when this happens.",
+   "error": "peer closed during handshake 898",
+   "files": "[\"phone_bridge\"]",
+   "fix": "Turned off the second compression step in the phone bridge. All 10 tests in tests/test_phone_bridge.py pass.",
+   "notes": "Symptom appeared when connecting from the new office. Reported as a handshake failure, but the real cause was double compression. Failing test: test_reported_bug in tests/test_phone_bridge.py. Tries used: 3 of 5.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"close idle connections after a minute: tried, bug still there (test_reported_bug failed at parse.py line 267 with the same tls handshake error); change undone\"]",
+   "cause": "The calendar feed compresses data that is already compressed (double compression).",
+   "error": "tls handshake aborted, code 606 (calendar feed; fails on first attempt, works on second)",
+   "files": "[\"calendar_feed/parse.py\"]",
+   "fix": "Turned off the second compression step in the calendar feed. Test test_reported_bug passes; all 10 calendar_feed tests pass.",
+   "notes": "Traceback runs cleanup -> resume -> limits -> finish -> parse. Symptom is intermittent (first attempt fails, retry works). Idle-connection timeout was the first guess and did not help, so do not assume a stale pooled connection for this error. Finch had no earlier records for 'tls handshake aborted', 'handshake' or 'calendar' at the time of this fix.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"release the lock before waiting: bug still present, change undone\", \"wait for the network at startup: bug still present, change undone\"]",
+   "cause": "The signup wizard rounds times to whole seconds. Fast scrolling produces events closer together than one second, so the rounded times collide or go backwards, and the cursor logic treats the cursor as closed.",
+   "error": "Signup wizard fails when scrolling fast: \"cursor 774 not open\" (traceback through finish, prepare, limits, empty, report; test_reported_bug)",
+   "files": "[\"signup_wizard/finish.py\", \"signup_wizard/prepare.py\", \"signup_wizard/limits.py\", \"signup_wizard/empty.py\", \"signup_wizard/report.py\"]",
+   "fix": "Store times in milliseconds instead of whole seconds.",
+   "notes": "Tests: tests/test_signup_wizard.py, test_reported_bug. Run with run-tests signup_wizard. Not yet tried from the list: send a small message every five minutes, turn off the second compression, wait a random time before a retry, put the log on another disk, allow names of 255 characters.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"work the value out on the server: test_reported_bug still fails with ClockSkew: 332ms ahead (change undone)\", \"number the requests and put them in order: still fails with ClockSkew: 332ms ahead (change undone)\", \"remove the second schedule: still fails with ClockSkew: 332ms ahead (change undone)\", \"store times in milliseconds: still fails with ClockSkew: 332ms ahead (change undone)\", \"close idle connections after a minute: still fails with ClockSkew: 332ms ahead (change undone)\"]",
+   "error": "Photo upload entries in wrong order. Log: \"ClockSkew: 332ms ahead\" (test_reported_bug, traceback through photo_upload/finish.py, parse.py, collect.py)",
+   "files": "[\"photo_upload/finish.py\", \"photo_upload/parse.py\", \"photo_upload/collect.py\", \"tests/test_photo_upload.py\"]",
+   "notes": "Not yet tried (out of tries): give each worker its own temporary folder; move the cleanup to after the work; allow names of 255 characters. The 332ms skew is identical across every attempt, so the failing check is likely a fixed-offset comparison that none of the tried changes touched. Next session should look at where the clock comparison lives (the ClockSkew check) rather than the ordering logic. Reproduce with run-tests photo_upload.\"]",
+   "repo": "meadow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"send a small message every five minutes: tests still failed with the same error\", \"release the lock before waiting: tests still failed with the same error\", \"store times in milliseconds: tests still failed with the same error\", \"turn off the second compression: tests still failed with the same error\"]",
+   "cause": "The mail sender retries at once, and all its workers retry together. The retries collide, and a cursor gets used after it has been closed.",
+   "error": "Long lists stop after a few pages. Log: \"fetch from cursor 627 after close\"",
+   "files": "[\"mail_sender\"]",
+   "fix": "Wait a random time before a retry.",
+   "notes": "Not yet tried when this was fixed: wait for the network at startup, allow names of 255 characters, put the log on another disk. The fix was found by testing, not from a confirmed root cause. The explanation for the cause is the one reported by the test run.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: tried, bug still there, undone\"]",
+   "cause": "The rating widget shares one temporary folder between all its workers.",
+   "error": "over quota by 67 (raised from parse in rating_widget/parse.py, via collect -> resume -> load -> finish)",
+   "files": "[\"rating_widget/collect.py\", \"rating_widget/resume.py\", \"rating_widget/load.py\", \"rating_widget/finish.py\", \"rating_widget/parse.py\"]",
+   "fix": "Give each worker its own temporary folder.",
+   "notes": "Only seen near end of day. Test that reproduces it: tests/test_rating_widget.py::test_reported_bug. Ideas not tried, untested: close idle connections after a minute; number the requests and put them in order; release the lock before waiting; check permissions with the caller's account; read from the main database; rename the second field.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"close idle connections after a minute (test_reported_bug still failed with peer closed during handshake 30)\", \"work the value out on the server (test_reported_bug still failed with the same error)\"]",
+   "cause": "The order queue compresses data that is already compressed (double compression).",
+   "error": "peer closed during handshake 30 (order queue; works on second attempt)",
+   "files": "[\"order_queue\"]",
+   "fix": "Turned off the second compression in the order queue. test_reported_bug and the rest of tests/test_order_queue.py pass (10 passed).",
+   "notes": "Not tried, since the fix was found first: accept an empty answer, rename the second field, write results out as they come, allow names of 255 characters, check permissions with the caller's account. Tests are run with run-tests order_queue; the failing test is test_reported_bug. The traceback location varies between runs, so don't rely on the file/line in the traceback.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with offset 652 not found (reverted)\", \"work the value out on the server: still fails with offset 652 not found (reverted)\", \"allow names of 255 characters: still fails with offset 652 not found (reverted)\"]",
+   "cause": "The help center falls back to test settings when one is missing.",
+   "error": "offset 652 not found, starting over (help center falls further and further behind; test_reported_bug fails)",
+   "files": "[\"help_center/collect.py\", \"help_center/parse.py\", \"help_center/load.py\"]",
+   "fix": "Refuse to start when a setting is missing (instead of falling back to test settings).",
+   "notes": "Traceback changed between runs (different files each time), so the stack is not a reliable guide. Similar error to record 00000001 (seat planner, OffsetOutOfRange offset 639, still open). The 'refuse to start when a setting is missing' change fixed this one; it was never tried on 00000001, so it is worth trying there too. Not tried here: check permissions with the caller's account, read the settings again before each run, rename the second field, ask for one page at a time (these were not needed once the fix was found).",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"move the cleanup to after the work (test_reported_bug still failing; traceback cleanup -> resume -> report -> large -> collect)\", \"correct the check for a full batch (still failing; traceback report -> parse -> large -> collect -> prepare)\", \"number the requests and put them in order (still failing; traceback write_out -> prepare -> empty -> load -> resume)\"]",
+   "cause": "The video player forgets the state of a job when it is moved, so the manifest for job 877 cannot be found afterwards.",
+   "error": "Video player page is blank after a release. Log: \"manifest 877 could not be read\"",
+   "files": "[\"video_player/\"]",
+   "fix": "Save the job's state before it is moved (the change that made test_reported_bug pass; 10/10 tests).",
+   "notes": "Failing traceback points vary between tries, so the stack trace alone does not locate the cause. Remaining untried ideas at the time of fixing: put the log on another disk, work the value out on the server, rename the second field, close idle connections after a minute.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 13,
+  "fields": {
+   "cause": "The refund job mixes up two fields with similar names. Per the try_change result, this is the cause; I did not read the code myself to confirm the exact fields.",
+   "error": "signature check failed for key 807",
+   "files": "[\"refund job\"]",
+   "fix": "Renamed the second field (try_change \"rename the second field\"). All 10 tests in tests/test_refund_job.py pass, including test_reported_bug.",
+   "notes": "Only the first candidate was tried; the other seven were not tried, so they remain untested for this bug. Finch had no earlier records matching \"signature check failed\", \"refund webhook dropped\", or \"webhook key\" at the time of this fix.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"Send a small message every five minutes (keepalive against idle timeout): test_reported_bug still failed with cursor 262 not open; change undone.\", \"Release the lock before waiting: test_reported_bug still failed with cursor 262 not open; change undone.\"]",
+   "cause": "The parcel router rounds times to whole seconds. Per the fix report, this is what let the cursor go stale/unopened across pages.",
+   "error": "cursor 262 not open \u2014 long lists stop after a few pages (parcel router)",
+   "files": "[\"parcel_router/collect.py\", \"parcel_router/write_out.py\", \"parcel_router/limits.py\", \"parcel_router/large.py\"]",
+   "fix": "Store times in milliseconds instead of whole seconds. test_reported_bug passes; all 10 parcel_router tests pass.",
+   "notes": "Not tried, left unexplored: turn off the second compression, put the log on another disk, wait a random time before a retry, wait for the network at startup, allow names of 255 characters. The idle-timeout theory (keepalive) was wrong; the time-precision cause was the one that fixed it.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"number the requests and put them in order: test_reported_bug still fails with checksum of part 807 differs\", \"go through a copy of the list: still fails, same checksum error\", \"save the job's state before it is moved: still fails\", \"remove the second schedule: still fails\", \"accept an empty answer: still fails (last try)\"]",
+   "error": "Map view gives up on big files. Log: \"checksum of part 807 differs\". Failing test: tests/test_map_view.py::test_reported_bug.",
+   "files": "[\"map_view/load.py\", \"map_view/write_out.py\", \"map_view/cleanup.py\", \"map_view/prepare.py\", \"map_view/report.py\"]",
+   "notes": "Not fixed by any of the five tried changes. Still untried from the candidate list: rename the second field; refuse to start when a setting is missing; check permissions with the caller's account. Stack traces vary between tries, but all end in the same checksum error for part 807, so the failing spot is probably the checksum comparison on part 807 itself. Finch had no earlier records matching this error or the map view big-file symptom.",
+   "repo": "meadow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Searched finch for SignatureInvalid and 'price sync signature': no prior records.\", \"Fix found on first try: 'count in UTC' (tests pass, including test_reported_bug). The other seven candidate changes were not tried.\"]",
+   "cause": "Reported by try_change: the price sync counted in local time, and the servers are in two time zones, so the signed values did not match across servers.",
+   "error": "SignatureInvalid: key 565 \u2014 partners say calls to the price sync are refused",
+   "files": "[\"price sync\"]",
+   "fix": "Change the price sync to count in UTC.",
+   "notes": "Not verified beyond the test run; the cause statement comes from the try_change output. Other candidates not tried: refuse to start when a setting is missing, correct the check for a full batch, give each worker its own temporary folder, turn off the second compression, check permissions with the caller's account, allow names of 255 characters, rename the second field.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: test_reported_bug still fails with the same QuotaExceeded (144 of 157).\", \"read from the main database: still fails with the same QuotaExceeded.\", \"close idle connections after a minute: still fails with the same QuotaExceeded.\", \"check permissions with the caller's account: still fails with the same QuotaExceeded.\", \"rename the second field: still fails with the same QuotaExceeded.\"]",
+   "error": "QuotaExceeded: 144 of 157 units used (message relay refused, though hardly anyone is using it). Failing test: tests/test_message_relay.py::test_reported_bug",
+   "files": "[\"message_relay/\"]",
+   "notes": "Not tried (out of tries): number the requests and put them in order; give each worker its own temporary folder; release the lock before waiting.\\n\\nObservations: every run failed on the same 144/157 numbers, but the traceback frames changed between runs (different files and line numbers each time, e.g. load.py, cleanup.py, finish.py), so the traceback looks unreliable and should not be used to locate the bug. Test order also changed between runs. Most of the 5 changes were unrelated to quota accounting, so the cause is probably in the quota/unit counting itself, not the listed changes.\"",
+   "repo": "meadow",
+   "status": "open"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"close idle connections after a minute: tests still failed with HandshakeFailure alert 683 (test_reported_bug)\", \"write results out as they come: tests still failed with HandshakeFailure alert 683 (test_reported_bug)\"]",
+   "cause": "The audit trail compresses data that is already compressed, a second compression pass on the same payload.",
+   "error": "HandshakeFailure: alert 683 (connections fail in bursts, audit trail)",
+   "files": "[\"audit_trail\", \"tests/test_audit_trail.py\"]",
+   "fix": "Turned off the second compression in the audit trail.",
+   "notes": "Test traceback runs through large, finish, report, empty, write_out, prepare, cleanup. Those frames vary between runs, so they don't point to a single location. Fixed on the third try; the remaining untried options (work value out on server, check permissions with caller's account, rename second field, accept empty answer, allow names of 255 characters) were not tested.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"Send a small keepalive message every five minutes (cursor idle timeout hypothesis): test_reported_bug still failed with 'fetch from cursor 325 after close'.\", \"Release the lock before waiting (lock/ordering hypothesis): still failed, traceback moved to a different path but same error.\", \"Turn off the second compression: still failed with the same error at cursor 325.\"]",
+   "cause": "The survey tool rounds times to whole seconds. Cursor expiry/timing comparisons were made on the rounded value, so cursors closed early and a fetch from cursor 325 ran after the cursor was closed.",
+   "error": "Long lists stop after a few pages. Log: \"fetch from cursor 325 after close\"",
+   "files": "[\"survey_tool\"]",
+   "fix": "Store times in milliseconds instead of whole seconds.",
+   "notes": "The error line is the same regardless of which function the traceback passes through, so the traceback location isn't a reliable clue. Idle-timeout keepalive, lock release and compression were all ruled out for this symptom. Not tried: put the log on another disk, allow 255-character names, random retry wait, wait for network at startup.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"release the lock before waiting -- fixed the bug, all 10 tests in tests/test_contract_archive.py pass\"]",
+   "cause": "The contract archive held a lock while it waited for an answer.",
+   "error": "PartitionLost: partition 614 (contract archive, one worker does everything)",
+   "files": "[\"tests/test_contract_archive.py\"]",
+   "fix": "Release the lock before waiting.",
+   "notes": "Other changes offered for this bug (not tried, since the first one worked): store times in milliseconds; remove the second schedule; take the path from the machine's settings; number the requests and put them in order; write results out as they come; accept an empty answer; correct the check for a full batch.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"send a small message every five minutes (keepalive) - test_reported_bug still failed with cursor 199 not open\", \"release the lock before waiting - still failed\", \"allow names of 255 characters - still failed\"]",
+   "cause": "The currency table rounds times to whole seconds.",
+   "error": "cursor 199 not open (long currency table lists stop after a few pages)",
+   "files": "[\"currency_table/\"]",
+   "fix": "Store times in milliseconds.",
+   "notes": "Not yet tried: wait a random time before a retry, wait for the network at startup, put the log on another disk, turn off the second compression. Idle-timeout theory (keepalive) was wrong; the bug is about time precision.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"close idle connections after a minute (test_reported_bug still failed, trace through write_out; undone)\", \"write results out as they come (test_reported_bug still failed, trace through finish; undone)\"]",
+   "cause": "The nightly backup treated an empty answer as an error.",
+   "error": "tls handshake aborted, code 860 (nightly backup fails on first attempt, works on second)",
+   "files": "[\"nightly_backup/collect.py\", \"nightly_backup/parse.py\", \"nightly_backup/large.py\", \"nightly_backup/prepare.py\", \"nightly_backup/write_out.py\"]",
+   "fix": "Changed the nightly backup to accept an empty answer.",
+   "notes": "Not yet tried from the list: work the value out on the server, check permissions with the caller's account, turn off the second compression, allow names of 255 characters, rename the second field. The symptom reads like a retry-only success, so the first failing attempt may be the empty-answer case. No prior finch records for this error code.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Turned off the second compression: fixed it on the first try.\"]",
+   "cause": "The invoice export compressed data that was already compressed (double compression).",
+   "error": "peer closed during handshake 932 (invoice export cannot connect from the new office)",
+   "files": "[\"tests/test_invoice_export.py\"]",
+   "fix": "Turned off the second compression in the invoice export. All tests in tests/test_invoice_export.py pass, including test_reported_bug.",
+   "notes": "Not tried, since the first change worked: rename the second field, work the value out on the server, allow names of 255 characters, close idle connections after a minute, accept an empty answer, check permissions with the caller's account, write results out as they come. Searches of finch for the error text, \\\"handshake\\\", and \\\"invoice export\\\" found no earlier records. The git history search for \\\"invoice export\\\" in meadow returned nothing, so the repo may not have been imported.",
+   "repo": "meadow",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"correct the check for a full batch: bug still present, change undone\", \"read from the main database: bug still present, change undone\", \"check permissions with the caller's account: bug still present, change undone\", \"number the requests and put them in order: bug still present, change undone\", \"close idle connections after a minute: bug still present, change undone\"]",
+   "error": "over quota by 341 (chat window fails near end of day; test_reported_bug fails in chat_window tests)",
+   "files": "[\"chat_window/parse.py\", \"chat_window/collect.py\", \"chat_window/large.py\"]",
+   "notes": "Untried candidates from the list when tries ran out: release the lock before waiting; give each worker its own temporary folder; rename the second field. The failing traceback runs through chat_window/large.py, cleanup.py, collect.py, report.py, parse.py (and varies per run, so the stack is not a reliable clue). Tests: tests/test_chat_window.py::test_reported_bug. Finch had no prior records matching 'over quota' or 'chat window'.",
+   "repo": "meadow",
+   "status": "open"
+  }
+ }
+]
