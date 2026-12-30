@@ -1,6 +1,8 @@
 # Phase 3: how much smarter does each added agent make the others, and when does that pay for hosting?
 
-**Draft, 2026-12-30. Nothing is built or run.** The [first test](PLAN.md) asked whether sharing helps. This asks whether it saves enough money to pay for itself.
+**Final, 2026-12-30: built, and practiced on one crew that isn't used again. The real run hasn't started.** Once it has, nothing above "Results" changes. Any change of plan is listed there.
+
+The [first test](PLAN.md) asked whether sharing helps. This asks whether it saves enough money to pay for itself.
 
 ## Questions
 
@@ -48,21 +50,23 @@ Each can fail alone. Agents could get smarter without getting cheaper.
 
 ## Graphs
 
-One image each, with the number of agents, 1 to 10, along the bottom:
+Two, one image each, with the number of agents, 1 to 10, along the bottom:
 
-1. **Tries for each bug.** Where the line goes flat, another agent's notes stop helping.
-2. **Tokens for each bug**, with the part spent on reading notes shown apart.
-3. **Money saved in a month against the hosting bill.** Where the lines cross, sharing pays for itself.
+1. **Performance.** How many percent fewer tries an agent needs than one alone with its own finch. Where the line goes flat, another agent's notes stop helping.
+2. **Money saved in a month against the hosting bill.** Where the lines cross, sharing pays for itself. It is an estimate: Haiku's tokens at Opus prices, with 50 bugs a month for each agent. Kubernetes on Amazon is left out, as its price is far above the others.
+
+Tokens for each bug, and how they compare with no memory, go in the text.
 
 ## The test
 
 It all runs on one computer. Nothing is hosted, because where finch runs doesn't change what it returns. Hosting is priced from the providers' lists.
 
 - **Team sizes:** 1, 2, 3, 5, 7 and 10. The first test had only 1, 2 and 5. A team of 1 is an agent with its own finch.
+- **A crew is 10 agents with 5 bugs each.** The same 50 bugs are met in the same order at every team size. Only whose notes an agent can search changes: its own, and those of the next one, two, four, six or nine agents around a circle. So the sizes are compared on exactly the same bugs. It isn't quite the same as separate teams, since a teammate's notes were written with the help of others further round.
 - **Each agent brings its own bugs**, the same number each, so a bigger team has more notes.
-- **Real tries.** Agents get a small made-up codebase, and tools to read it, change it and run its tests. So a try costs what it costs, instead of the 500 tokens or so of the first test. A try is one run of the tests after a change.
-- **Repeats** have the same cause in another part of the code, as before. Whether a bug comes back is drawn by lot from a list of causes that all agents share. We choose how long the list is, so we also show the result for bugs that nobody met and bugs that a teammate met, separately.
-- **Number of teams and sessions:** set after practice on one team, from how much the results vary. The cost of the run is shown before it starts.
+- **Real tries.** Agents get a small made-up codebase, and tools to read it, change it and run its tests. So a try costs what it costs, instead of the 500 tokens or so of the first test. A try is one run of the tests after a change. The code calls an in-house library that needs one of 8 options, and which one isn't written down, so it has to be tried or known. Claude's code is checked by reading it. It is never run.
+- **Repeats** have the same cause in another part of the code, as before. Whether a bug comes back is drawn by lot from a list of 20 causes that all agents share. So with 10 agents, about 6 bugs in 10 were met before by someone, and with one agent 1 in 10. We chose the length of the list, so we also show the result for bugs that nobody met and bugs that a teammate met, separately.
+- **Size:** 10 crews × 50 bugs × 7 setups (no memory and six sizes) = 3,500 sessions with Claude Haiku 5.5, about $13 at list prices. In practice, that gives a margin of about 0.2 tries and 1,000 tokens a bug, before counting that crews differ too. The savings seen were 0.5 to 1.7 tries, and 1,400 to 5,900 tokens.
 
 ## Prices, checked 2026-12-30
 
@@ -95,16 +99,38 @@ No memory was cheaper than both. So the real question is what happens when a try
 ## Limits, known now
 
 - **Bugs a month for each agent is a guess.** We show 10, 25, 50 and 100.
-- **How often bugs come back is our choice.** We don't know it for real teams.
+- **How often bugs come back is our choice.** We don't know it for real teams. It also decides where the gain levels off: with a longer list of causes, that takes more agents.
+- **Every bug has the same kind of fix**, one of 8 options, so a note about it is easy to use again. In real code, notes help less directly.
+- **Our count of the cost is about 8% below what Claude Code reports.** It is the same for every size, so savings are slightly understated.
 - Made-up code, one small model.
 - **finch can't be hosted for a team yet.** It has no logins or secure connection, and only accepts connections from its own computer. Building that isn't counted.
 - Agents take turns, so many writing at once isn't tested.
 - People on a flat subscription don't pay for each token, so for them the saving is in usage limits, not money.
 
+## What practice changed
+
+Two runs of one crew, 700 sessions, $2.63. The hypothesis stayed as it was.
+
+1. **Some agents gave up**, 9 of 350. One option asked "the main database", and an agent wouldn't try that without permission, though it was the right one. It saved a note saying so, and others who read it gave up too. The options are now harmless, and agents are told that nothing they try can do damage and that there is nobody to ask. In the second run, all 350 bugs were solved.
+2. **Two graphs instead of three.** Performance is shown as percent fewer tries, and tokens are given in the text.
+
+In the second run, an agent alone needed 4.3 tries and one sharing with six others 2.5. At 50 bugs a month each, the saving reached $6 at 7 agents and never $12. No memory took the fewest tokens, 22,000 against 35,000 for an agent alone. One crew proves none of this.
+
 ## Steps
 
-1. Agree on this plan.
-2. Build the codebase, the bugs and the tools, with tests that start no sessions.
-3. Practice on one team. Fix the test, not the hypothesis. Set the number of teams.
-4. Commit the final plan, and ask before the real run.
-5. Run, score, draw, and write the results here.
+1. ~~Agree on this plan.~~
+2. ~~Build the codebase, the bugs and the tools, with tests that start no sessions.~~
+3. ~~Practice on one crew. Fix the test, not the hypothesis. Set the number of crews.~~
+4. ~~Commit the final plan.~~ Ask before the real run.
+5. Run, score, draw, and write the results below.
+
+`--finch` is a folder with `finch_server.py` and the `finch_engine` module, built as in [CLAUDE.md](../../CLAUDE.md):
+
+```sh
+python research/causal/hosting.py --finch research/data/finch --out research/data/hosting --crews 10
+python research/causal/report_hosting.py research/data/hosting
+```
+
+## Results
+
+Not run yet.
