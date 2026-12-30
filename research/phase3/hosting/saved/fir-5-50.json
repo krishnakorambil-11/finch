@@ -1,0 +1,706 @@
+[
+ {
+  "agent": 7,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"paged=True: same error\", \"checkpoint=True: same error\", \"raw=True: same error\", \"recompute=True: same error\", \"single_run=True: same error\", \"long_names=True: same error\", \"jitter=True: same error\"]",
+   "cause": "The map_view module called kit.stream.consume(\"map_view\", batches) with no options. The stream service for this module is set up to need the separate_log option (the log is written to a different disk than the data). Without it the service loses its offset and starts over from the beginning, so entries get processed twice. docs/kit_stream.md says the needed option depends on how the stream service was set up, and that the kit cannot tell which one is needed.</cause>\n<parameter name=\"fix\">In src/map_view.py run(): kit.stream.consume(\"map_view\", batches(entries), separate_log=True). All 5 tests pass.",
+   "error": "offset 739 not found, starting over (kit.stream.consume raises it in test_reported_bug; map view processes the same entries twice)",
+   "files": "[\"src/map_view.py\", \"tests/test_map_view.py\", \"docs/kit_stream.md\"]",
+   "notes": "No finch records existed for this error or for staging_stream before this fix. Options are not documented per module, so the fix is found by trying each option in docs/kit_stream.md on the failing test (one per call; each run takes about 7s). Tried options are listed in attempts. Only one option per call is allowed. Files: src/map_view.py, tests/test_map_view.py, docs/kit_stream.md. The kit client (/opt/kit/stream/client.py) and tests/conftest.py were not readable from the module, so the staging_stream fixture was not inspected. Same kind of fix needed in wine_cellar (record saved separately): there the option was single_run, not separate_log.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"Added raw=True (leave out the kit's own compression), because the error says 'invalid encoding'. Test still failed with the same error.\"]",
+   "cause": "The text service for this module is set up to need the kit.text `recompute` option. Without it the service rejects the batches with \"invalid encoding\". docs/kit_text.md says which option a module needs isn't written down, and the kit can't detect it.",
+   "error": "invalid encoding near byte 570 (raised from kit.text.decode via /opt/kit/transport.py during delivery_tracker.run against the staging text service)",
+   "files": "[\"src/delivery_tracker.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/delivery_tracker.py, run() now calls kit.text.decode(\"delivery_tracker\", batches(entries), recompute=True). All 5 tests pass.",
+   "notes": "Options are one per call (docs/kit_text.md). Options are set per module by how the text service was configured, so the right one has to be found by trying them. Tried in order: raw (failed), recompute (passed). Not yet tried: reload_settings, named_lock, own_tmp, millis, close_idle, utc. Search for 'invalid encoding' returned no earlier records.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"early_release=True: still gave up after deadlock 789\", \"keepalive=True: still gave up after deadlock 789\", \"checkpoint=True: still gave up after deadlock 789\"]",
+   "cause": "The records service for museum_guide is set up in a way that needs the late_cleanup option; without it the save deadlocks. docs/kit_records.md says which option a module needs depends on how the service was set up and isn't written down, so it has to be found by trial.",
+   "error": "gave up after deadlock 789 (kit.records.change in museum_guide.run, saving the batches to the records service)",
+   "files": "[\"src/museum_guide.py\", \"tests/test_museum_guide.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/museum_guide.py run(), the call is now kit.records.change(\"museum_guide\", batches(entries), late_cleanup=True).",
+   "fixed_in": "late_cleanup=True in museum_guide.run",
+   "notes": "Options are one per call (docs: a call takes one option at most). Tried in order early_release, keepalive, checkpoint, late_cleanup; late_cleanup fixed it. Other options not tried: recompute, utc, allow_empty, absolute. Search of finch found nothing similar before this. Test runs on Linux/Python 3.13 with staging_records fixture.</notes>\n<parameter name=\"repo\">fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"early_release=True: test still failed with the same skew error\", \"numbered=True: still failed\", \"absolute=True: still failed\", \"close_idle=True: still failed\", \"inclusive=True: still failed\", \"graceful=True: still failed\", \"raw=True: still failed\", \"by_id=True: fixed\"]",
+   "cause": "kit.clock.stamp() was called with no options. The clock service in the staging setup needs one specific option (by_id=True), and the kit cannot detect the requirement. Per docs/kit_clock.md, the required option depends on how the clock service is set up, and that isn't documented anywhere else. Without it the service rejected the timestamps as being in the future.",
+   "error": "timestamp in the future, skew 169ms (raised from kit.clock.stamp in src/survey_tool.py run(); test_reported_bug fails against the staging clock)",
+   "files": "[\"src/survey_tool.py\", \"docs/kit_clock.md\", \"tests/test_survey_tool.py\"]",
+   "fix": "In src/survey_tool.py run(): kit.clock.stamp(\"survey_tool\", batches(entries), by_id=True). All 5 tests pass.",
+   "notes": "The kit allows at most one option per call, and it gives no hint which option a service needs; the error is the same for every missing option. Options were found by trial, one at a time, against test_reported_bug. Checked: finch had no records for 'timestamp in the future', 'clock skew', 'kit.clock stamp', or 'staging_clock' before this fix. /opt/kit/clock/client.py is not readable from the module's file tools. If a different module hits this, try the options in docs/kit_clock.md in turn; by_id was the one that worked here.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"Added numbered=True to kit.signing.send: still 'signature check failed for key 371'\", \"Added inclusive=True: same failure\", \"Added strict_fields=True: same failure\", \"Added named_lock=True: same failure\"]",
+   "cause": "The signing service in the staging/production setup for parcel_router needs the late_cleanup option on kit.signing.send. Without it the signature check fails. Nothing in the code or docs says which option a module needs (docs/kit_signing.md says it depends on how the service was set up).",
+   "error": "signature check failed for key 371 (parcel_router webhooks dropped; test_reported_bug fails with kit.signing.send)",
+   "files": "[\"src/parcel_router.py\", \"docs/kit_signing.md\", \"tests/test_parcel_router.py\"]",
+   "fix": "In src/parcel_router.py run(): kit.signing.send(\"parcel_router\", batches(entries), late_cleanup=True)",
+   "notes": "Not tried: single_run, no_defaults, checkpoint (may also be valid for other setups). Turned down: reading /opt/kit/signing/client.py to find the required option; the file is not readable through the memory tools (list_files only shows src/parcel_router.py, tests/test_parcel_router.py, docs/kit_signing.md). Diagnosis method: the option is found by trial, one option per call, and run the test after each. Kit docs: each option is off by default, and a call takes at most one option.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"Tried close_idle=True on the push call: same error, socket 25 dropped mid-write.\"]",
+   "cause": "The socket service for price_sync was set up to need the \"numbered\" option (requests numbered so they can be put in order). Without it the push call dropped mid-write on the last batches. docs/kit_socket.md says the needed option is not documented and the kit cannot detect it, so it has to be found by trying.",
+   "error": "socket 25 dropped mid-write (price_sync.run pushing 1203 entries in 3 batches via kit.socket.push; test_reported_bug fails against the staging socket)",
+   "files": "[\"src/price_sync.py\", \"tests/test_price_sync.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/price_sync.py run(): kit.socket.push(\"price_sync\", batches(entries), numbered=True)",
+   "fixed_in": "numbered=True on kit.socket.push call in price_sync.run",
+   "notes": "The batching code (batches(), BATCH=500) and clean/load are correct; batches_are_complete passes. Do not change batch logic to fix this. docs/kit_socket.md lists the options (allow_empty, jitter, strict_fields, copy_first, by_id, numbered, close_idle, inclusive); only one may be given per call. Try them one at a time against test_reported_bug. Not yet tried: inclusive, jitter, copy_first, by_id, allow_empty, strict_fields.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"late_cleanup=True: still deadlock 366 (the option that fixed museum_guide, file 00000002)\", \"early_release=True: still deadlock 366\", \"keepalive=True: still deadlock 366\"]",
+   "cause": "The room_booking records service needs the checkpoint option. Like the museum_guide case, which option is needed is not documented in docs/kit_records.md and has to be found by trial.",
+   "error": "deadlock found, transaction 366 rolled back (room booking hangs then fails when busy; kit.records.change in room_booking.run)",
+   "files": "[\"src/room_booking.py\", \"tests/test_room_booking.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/room_booking.py run(), the call is now kit.records.change(\"room_booking\", batches(entries), checkpoint=True).",
+   "fixed_in": "checkpoint=True in room_booking.run",
+   "notes": "Same error text and same kit.records.change call as record 00000002 (museum_guide), but the option that worked differs: late_cleanup fixed museum_guide, checkpoint fixed room_booking. So do not assume the option carries over between modules. Tried in the order early_release, keepalive, checkpoint, late_cleanup, from the earlier record. Options still untried: recompute, utc, allow_empty, absolute. Test runs on Linux/Python 3.13 with staging_records fixture.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"kit.records.change(..., early_release=True): still DeadlockDetected\", \"kit.records.change(..., late_cleanup=True): still DeadlockDetected\"]",
+   "cause": "The records service in production setup needs the checkpoint option on kit.records.change. Without it, the single change call for ferry_timetable deadlocks. docs/kit_records.md says the needed option depends on how the service was set up and isn't written down, so it has to be found by trying the options.",
+   "error": "DeadlockDetected: process 449 waits for 598 (raised from kit.records.change via /opt/kit/records/client.py _send during ferry_timetable.run; test_reported_bug fails against the staging records service)",
+   "files": "[\"src/ferry_timetable.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/ferry_timetable.py run(): kit.records.change(\"ferry_timetable\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Options are one-per-call (docs/kit_records.md). Try them in order against the symptom; checkpoint was the one that worked here. Same pattern as the other fixes in finch (survey_tool used by_id via kit.clock.stamp, delivery_tracker used recompute via kit.text.decode). Not tried: keepalive, recompute, utc, allow_empty, absolute.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"numbered=True: same checksum error on part 17\", \"pinned=True: same checksum error on part 17\", \"close_idle=True: same checksum error on part 17\", \"strict_fields=True: same checksum error on part 17\", \"newest_copy=True: same checksum error on part 17\", \"reload_settings=True: test passes\"]",
+   "cause": "The call to kit.blocks.write needs an option that matches how the blocks service was set up for this module. Without it, the service rejects part 17 because its checksum doesn't match. The kit doesn't document which option is needed, and it can't detect the mismatch itself.",
+   "error": "checksum of part 17 differs (kit.blocks.write from phone_bridge.run, against the staging blocks service)",
+   "files": "[\"src/phone_bridge.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/phone_bridge.py run(), the call became kit.blocks.write(\"phone_bridge\", batches(entries), reload_settings=True). Reloading settings before the write fixed the checksum mismatch.",
+   "notes": "docs/kit_blocks.md lists the options; no module-specific guidance exists. Each option is a guess until the test is run, so trying them one at a time against test_reported_bug is the practical approach. The entry data, clean(), batches() and the 14-day load all look correct. Search found no earlier records for this error. Not yet tried: no_defaults, separate_log (only needed if the fix above turns out to be wrong).",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"reload_settings=True: same ChecksumError on block 872 (this is the option that fixed phone_bridge, but not here)\", \"numbered=True: same ChecksumError on block 872\"]",
+   "cause": "The kit.blocks.write call needed an option matching how the staging blocks service was set up for badge_scanner. Without it the service rejects block 872 because its checksum doesn't match. The kit doesn't document which option is needed, and it can't detect the mismatch itself. Same family as record 00000004 (phone_bridge), but the option that fixed it differs.",
+   "error": "ChecksumError: block 872 does not match (kit.blocks.write from badge_scanner.run, against the staging blocks service, test_reported_bug)",
+   "files": "[\"src/badge_scanner.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/badge_scanner.py run(), the call became kit.blocks.write(\"badge_scanner\", batches(entries), pinned=True). Pinning the protocol version that was current at install fixed the checksum mismatch and all 5 tests pass.",
+   "notes": "The entry data, clean(), batches() and load() are fine; the test for batches passes. The option needed differs per module (phone_bridge needed reload_settings, badge_scanner needs pinned), so don't reuse the option from a past record without running test_reported_bug. Not tried: close_idle, strict_fields, newest_copy, no_defaults, separate_log. Those were the remaining candidates if pinned had failed. docs/kit_blocks.md has no per-module guidance. Fixture staging_blocks lives outside the listed files (tests/conftest.py not found).",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Added named_lock=True to kit.partition.assign: same error, partition 541 has no owner.\", \"Added pinned=True: same error.\", \"Added early_release=True: same error.\", \"Added close_idle=True: same error.\"]",
+   "cause": "The staging partition service was set up to need the separate_log option, which refund_job.run did not pass. Without it the service reported partition 541 as having no owner. kit/docs/kit_partition.md says the needed option depends on how the service was set up and is not written down anywhere.",
+   "error": "partition 541 has no owner (kit.partition.assign from refund_job.run, test_reported_bug against the staging partition service)",
+   "files": "[\"src/refund_job.py\"]",
+   "fix": "In src/refund_job.py run(), the call became kit.partition.assign(\"refund_job\", batches(entries), separate_log=True). All 5 tests pass.",
+   "notes": "Kit options are off by default and a call takes at most one. The option needed depends on the service setup, so the only way to find it is to try them one at a time against test_reported_bug. Similar fixes in finch: 00000001 (kit.text.decode recompute=True), 00000003 (kit.signing.send late_cleanup=True), 00000005 (kit.blocks.write pinned=True). Options not tried for this bug: utc, spill, inclusive. The kit source at /opt/kit/partition/client.py could not be read through read_file, so the option was found by testing only.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Added wait_ready=True to kit.quota.spend: same QuotaExceeded error.\", \"Added raw=True: same error.\", \"Added separate_log=True: same error.\", \"Added late_cleanup=True: same error.\", \"Added long_names=True: same error.\"]",
+   "cause": "The quota service for exam_grader was set up to match fields by their full name, and kit.quota.spend was called without the strict_fields option, so the call was refused. The kit does not report this clearly; it shows up as a generic QuotaExceeded. Which option a module needs depends on how its quota service was configured (docs/kit_quota.md), and that is not written down anywhere.</cause>\n<parameter name=\"fix\">In src/exam_grader.py run(): kit.quota.spend(\"exam_grader\", batches(entries), strict_fields=True). All 5 tests pass.",
+   "error": "QuotaExceeded: 346 of 697 units used (from kit.quota.spend in src/exam_grader.py run(); test_reported_bug against staging quota)",
+   "files": "[\"src/exam_grader.py\", \"docs/kit_quota.md\", \"tests/test_exam_grader.py\"]",
+   "notes": "Not tried: jitter, keepalive (not needed once strict_fields passed). Do not guess the option by reasoning from the name alone; the docs say the right one depends on the service setup, so trying each option against the test is the way to find it. Error text does not change between options, so a failing option looks identical to a wrong one. Only one option per call. Related: docs/kit_quota.md lists the options.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"raw=True: still throttled for 494s\", \"utc=True: still throttled for 494s\", \"numbered=True: still throttled for 494s\", \"own_tmp=True: still throttled for 494s\", \"copy_first=True: still throttled for 494s\", \"newest_copy=True: still throttled for 494s\", \"long_names=True: fixed, test_reported_bug passes\"]",
+   "cause": "The call to kit.throttle.call in label_printer.run was made with no options. The throttle service for this module was set up with the long_names option, and the kit's docs (docs/kit_throttle.md) say the needed option depends on how the service was set up and is not written down anywhere. The mechanism by which a missing long_names produces a 'too fast' throttle is not confirmed.",
+   "error": "too fast: throttled for 494s (label printer takes ten times as long as last week; test_reported_bug fails in kit.throttle.call)",
+   "files": "[\"src/label_printer.py\", \"docs/kit_throttle.md\", \"tests/test_label_printer.py\"]",
+   "fix": "In src/label_printer.py, pass long_names=True: kit.throttle.call(\"label_printer\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "Only one option is allowed per call (docs/kit_throttle.md). Options are all off by default. The docs say the right option is not written down, so the only way to find it is to try them one at a time against the staging throttle fixture (test_reported_bug). Other ideas considered and not tried: changing BATCH size, or the batches() helper. The error does not name an option, and the code in /opt/kit is not readable from the workspace, so the mapping from symptom to option cannot be checked from the code. finch had no earlier records for this error or for kit.throttle options when this was saved.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"long_names=True: still throttled, 236 calls dropped\", \"numbered=True: still throttled, 236 calls dropped\", \"raw=True: still throttled, 236 calls dropped\", \"copy_first=True: still throttled, 236 calls dropped\", \"utc=True: still throttled, 236 calls dropped\"]",
+   "cause": "The call to kit.throttle.call in search_box.run was made with no options. The throttle service for this module was set up to need the own_tmp option (per docs/kit_throttle.md, the needed option depends on how the service was set up and is not written down). Same family as record 00000007 (label_printer), but different error text and a different option.",
+   "error": "throttled, 236 calls dropped (search box takes ten times as long as last week; test_reported_bug fails in kit.throttle.call)",
+   "files": "[\"src/search_box.py\", \"tests/test_search_box.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/search_box.py, pass own_tmp=True: kit.throttle.call(\"search_box\", batches(entries), own_tmp=True). All 5 tests pass.",
+   "notes": "Only one option per call. The error does not name an option, so each option was tried in turn against test_reported_bug. Not tried: newest_copy, separate_log (remaining options), BATCH size changes. Do not conclude that long_names is the answer for this error: for the label_printer error (\"too fast: throttled for 494s\") long_names worked, but here it did not. The options that fix a symptom depend on the module's service setup, so check each module separately. Record 00000007 says the mapping from symptom to option cannot be checked from the code in /opt/kit.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"Added utc=True to kit.partition.assign (chosen because of the 'an hour late' symptom): same error, PartitionLost: partition 533.\"]",
+   "cause": "The staging partition service was set up to need the separate_log option, which stock_counter.run did not pass. Same root cause as the refund_job bug (record 00000006): the service needs a specific kit.partition option that depends on its setup, and the kit does not document which. The \"an hour late\" symptom in the report was misleading; it was not a time-zone problem.",
+   "error": "PartitionLost: partition 533 (kit.partition.assign from stock_counter.run, test_reported_bug against the staging partition service). Reported as events arriving an hour late.",
+   "files": "[\"src/stock_counter.py\"]",
+   "fix": "In src/stock_counter.py run(), the call became kit.partition.assign(\"stock_counter\", batches(entries), separate_log=True).",
+   "notes": "Kit options are off by default and a call takes at most one (docs/kit_partition.md). The needed option is not written down, so the way to find it is to try them one at a time against test_reported_bug. Options tried so far across records: separate_log worked here and in 00000006; utc failed here. Still untried for this bug: pinned, early_release, named_lock, close_idle, spill, inclusive. Do not assume a symptom like 'an hour late' points to utc; it did not. /opt/kit/partition/client.py cannot be read with read_file, so testing is the only way to find the option. Related: 00000001, 00000003, 00000005 were also fixed by a kit option.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Added numbered=True: still TokenRejected 461\", \"Added jitter=True: still TokenRejected 461\", \"Added by_id=True: still TokenRejected 461\", \"Added keepalive=True: still TokenRejected 461\", \"Added close_idle=True: still TokenRejected 461\", \"Added graceful=True: still TokenRejected 461\", \"Added recompute=True: all 5 tests pass\"]",
+   "cause": "kit.token.refresh was called with no options. The token service for login_page was set up to need the 'recompute' option, so it rejected the batches' values as they were sent and the login flow asked for the password again.",
+   "error": "TokenRejected: token 461 (login page asks for the password twice; test_reported_bug fails against the staging token service)",
+   "files": "[\"src/login_page.py\", \"docs/kit_token.md\"]",
+   "fix": "In src/login_page.py run(): kit.token.refresh(\"login_page\", batches(entries), recompute=True)",
+   "notes": "docs/kit_token.md says the needed option depends on how the token service was set up for the module, is not written down, and the kit cannot tell which one is needed. The only way found was to try each option in turn (one per call). Options tried and ruled out for this module: numbered, jitter, by_id, keepalive, close_idle, graceful. Finch had no prior records for TokenRejected or kit.token. Other modules using kit.token may need the same option if they show the same symptom.\"",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Tried paged=True (per docs/kit_manifest.md, asks for one page at a time, batches look like pages). Still failed with manifest 331 could not be read.\", \"Could not read /opt/kit/manifest/client.py to inspect the options; read_file only reads module files.\"]",
+   "cause": "The manifest service for chat_window is set up for uncompressed payloads, but kit.manifest.build was called with the kit's default compression on. The kit can't detect this; the call just fails with the generic error \"manifest 331 could not be read\". Which option a module needs depends on how the service was set up, and that isn't documented anywhere except docs/kit_manifest.md.",
+   "error": "manifest 331 could not be read (chat window cannot be installed on new machines; test_reported_bug fails against the staging manifest service)",
+   "files": "[\"src/chat_window.py\", \"tests/test_chat_window.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/chat_window.py run(), call kit.manifest.build(\"chat_window\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "Only one option per call. Options are listed in docs/kit_manifest.md. Don't assume the option from the name alone: which one is needed depends on the service setup, so test them one at a time against test_reported_bug. Options tried so far for chat_window: paged (no), raw (yes). Not tried: graceful, jitter, millis, absolute, checkpoint, early_release. Batch splitting (BATCH=200, 1203 entries) was not the cause; test_batches_are_complete passes.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"Added utc=True to the throttle call: still 'too fast: throttled for 682s'.\", \"Added raw=True: still throttled.\", \"Added numbered=True: still throttled.\"]",
+   "cause": "The kit throttle service is set up per module, and for fuel_log it needs the call to use its own temporary folder. Without that option the service throttled the run. The required option is not documented: docs/kit_throttle.md says it depends on how the service was set up, and the kit cannot tell which one is needed.",
+   "error": "too fast: throttled for 682s (from kit.throttle.call in src/fuel_log.py, test_reported_bug against staging throttle)",
+   "files": "[\"src/fuel_log.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/fuel_log.py run(), changed kit.throttle.call(\"fuel_log\", batches(entries)) to kit.throttle.call(\"fuel_log\", batches(entries), own_tmp=True).",
+   "notes": "Options are tried one at a time, since a call takes one option at most. Only own_tmp=True fixed it. Options not tried: copy_first, newest_copy, long_names, separate_log. The kit source (/opt/kit/throttle/client.py) is not readable through read_file. No finch or git history matched.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 18,
+  "fields": {
+   "cause": "kit.clock.stamp() was called with no options. The staging clock service needs by_id=True, the same option that fixed the survey_tool bug (debug record 00000001). The kit does not document or detect the requirement, and the error text is the same for every missing option, so it looks like a clock problem rather than a missing option.",
+   "error": "skew of 666ms not allowed (raised from kit.clock.stamp in src/help_center.py run(); test_reported_bug fails against the staging clock). Reported as a reminder going out a day early.",
+   "files": "[\"src/help_center.py\", \"docs/kit_clock.md\", \"tests/test_help_center.py\"]",
+   "fix": "In src/help_center.py run(): kit.clock.stamp(\"help_center\", batches(entries), by_id=True). All 5 tests pass. The first try was the fix from record 00000001, and it worked on the first attempt.",
+   "notes": "Same staging clock service and same fix as record 00000001 (survey_tool). The error wording differs (\"skew of 666ms not allowed\" here, \"timestamp in the future, skew 169ms\" there), so search on \"skew\" and not on the exact skew value. Do not try the other options in docs/kit_clock.md first: by_id=True was the one that worked for this service. The kit allows only one option per call.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"Tried checkpoint=True first: test_reported_bug passed. Other options (graceful, jitter, millis, absolute, paged, early_release, raw) were not tried, since checkpoint worked.\"]",
+   "cause": "The manifest service for contract_archive was set up to need an option that kit.manifest.build was not being given. The kit does not say which option applies; per docs/kit_manifest.md it depends on the service setup, which is not written down. The call with no options fails with \"no manifest for build N\".",
+   "error": "no manifest for build 898 (src/contract_archive.py run -> kit.manifest.build; old versions keep coming back)",
+   "files": "[\"src/contract_archive.py\", \"tests/test_contract_archive.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/contract_archive.py run(), pass checkpoint=True to kit.manifest.build: kit.manifest.build(\"contract_archive\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Kit source (/opt/kit) and tests/conftest.py are not readable from this environment; only src/contract_archive.py, tests/test_contract_archive.py and docs/kit_manifest.md are. Docs say a call takes at most one option. Searches for 'no manifest', 'kit manifest option' and 'old versions come back' found nothing. Checkpoint was chosen because it saves state before each step, which fits the symptom of old versions coming back on replay; that link is inferred, not confirmed from the kit source. Docs say options are off by default and the needed one depends on service setup, so the staging_manifest fixture is the thing that defines the right option.\n\nUPDATE: checkpoint=True is NOT the universal fix. For src/currency_table.py it failed, and raw=True was the option that worked. Per-module option, so try the options one at a time.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"early_release=True: still gave up after deadlock 297\", \"keepalive=True: still gave up after deadlock 297\"]",
+   "cause": "The print_shop records service needs the checkpoint option. As with museum_guide and room_booking, the needed option is not written down in docs/kit_records.md and has to be found by trial. Same error and call as the other two, but the option differs per module.",
+   "error": "gave up after deadlock 297 (kit.records.change in print_shop.run, saving the batches to the records service; hangs then fails when busy)",
+   "files": "[\"src/print_shop.py\", \"tests/test_print_shop.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/print_shop.py run(), the call is now kit.records.change(\"print_shop\", batches(entries), checkpoint=True).",
+   "notes": "Trial order used: early_release, keepalive, checkpoint (passed). Same option as room_booking (00000003) but not museum_guide (00000001, late_cleanup). So the option does not carry between modules; the set of options per module is the variable. Not tried here: late_cleanup, recompute, utc, allow_empty, absolute. Test runs on Linux/Python 3.13 with staging_records fixture. Earlier finch search for 'deadlock print shop' found nothing; 'records change batches' found 00000001 and 00000003.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"raw=True (leave out kit compression): same EncodingError byte 35\", \"millis=True: same EncodingError\", \"reload_settings=True: same EncodingError\", \"recompute=True: same EncodingError\", \"utc=True: same EncodingError\", \"own_tmp=True (worked for search_box, record 00000008): same EncodingError\", \"named_lock=True: fixed\"]",
+   "cause": "The text service set up for signup_wizard needs the call's lock to be named after the module. Without it the call fails with EncodingError at byte 35. Found by trying the kit.text options from docs/kit_text.md one at a time; the docs say which option a module needs depends on the service setup and isn't written down.",
+   "error": "EncodingError: byte 35 (raised from kit.text.decode via /opt/kit/text/client.py _send in src/signup_wizard.py run(); test_reported_bug fails against the staging text service)",
+   "files": "[\"src/signup_wizard.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/signup_wizard.py run(): kit.text.decode(\"signup_wizard\", batches(entries), named_lock=True). All 5 tests pass.",
+   "fixed_in": "named_lock=True in src/signup_wizard.py run()",
+   "notes": "Pattern across kit records 00000004, 00000006, 00000008, 00000009: each bug is fixed by one kit option on the call, and the option differs per module. Options tried in order above; close_idle was not tried since named_lock fixed it. Do not guess from the error text alone: the error message didn't point to named_lock. Trying each option on the failing test is quick (about 7s per run).",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"own_tmp=True: still ThrottledError retry in 893s (this option fixed fuel_log, not this module).\", \"copy_first=True: still throttled.\", \"newest_copy=True: still throttled.\"]",
+   "cause": "The kit throttle service is set up per module. For file_preview it needs the call to allow names of up to 255 characters, which is the long_names option. Without it the service throttled the run. The required option is not documented in docs/kit_throttle.md, and the kit cannot tell which one is needed.",
+   "error": "ThrottledError: retry in 893s (from kit.throttle.call in src/file_preview.py run(), test_reported_bug against staging throttle)",
+   "files": "[\"src/file_preview.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/file_preview.py run(), changed kit.throttle.call(\"file_preview\", batches(entries)) to kit.throttle.call(\"file_preview\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "Same symptom and same fix path as record 00000008 (fuel_log). Each module needs a different option, so try them one at a time, since a call takes one option at most. Option order tried: own_tmp, copy_first, newest_copy, long_names (worked). fuel_log needed own_tmp; file_preview needed long_names. Earlier fuel_log attempts that failed: utc, raw, numbered. Not yet tried: separate_log. The kit source (/opt/kit/throttle/client.py) is not readable through read_file. The docs/kit_throttle.md list of options is the only guide.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"recompute=True (the fix used for delivery_tracker, record 00000001): still failed with the same error.\", \"reload_settings=True: still failed with the same error.\"]",
+   "cause": "The text service for session_store is set up to need the kit.text `named_lock` option. Without it the service rejects the batches with \"invalid encoding\". The kit cannot detect which option a module needs, so it has to be found by trying them.",
+   "error": "invalid encoding near byte 195 (raised from kit.text.decode via /opt/kit/transport.py during session_store.run against the staging text service)",
+   "files": "[\"src/session_store.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/session_store.py, run() now calls kit.text.decode(\"session_store\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "Same error text as record 00000001, but a different option was needed, so the option is per module and the record for another module cannot be copied. Options take at most one per call (docs/kit_text.md). Order tried: recompute (failed), reload_settings (failed), named_lock (passed). Not tried: raw, own_tmp, millis, close_idle, utc. Set aside: the error looks like an encoding problem, but the option is about the service setup, not the text itself. Do not change the entry data to fix it.\"",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 24,
+  "fields": {
+   "cause": "The staging partition service was set up to need the separate_log option, which mail_sender.run did not pass. Same root cause as 00000007 (stock_counter) and 00000006: the service needs a specific kit.partition option, and the kit does not document which one.",
+   "error": "lost partition 26 during move (kit.partition.assign from mail_sender.run, test_reported_bug against the staging partition service). One worker does everything.",
+   "files": "[\"src/mail_sender.py\"]",
+   "fix": "In src/mail_sender.py run(), the call became kit.partition.assign(\"mail_sender\", batches(entries), separate_log=True). First option tried; it passed all tests.",
+   "notes": "Found by reusing the approach from 00000007: separate_log was the first option tried and it worked. Options not tried for this bug, since separate_log passed: pinned, early_release, utc, spill, inclusive, named_lock, close_idle. Pattern across 00000001, 00000003, 00000005, 00000006, 00000007 and this one: the fix is a kit option, and separate_log has now worked in two modules. Try it first. Do not assume a symptom (the 'one worker' wording, or a partition move) points to a particular option.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 25,
+  "fields": {
+   "cause": "run() called kit.clock.stamp(\"audit_trail\", batches(entries)) without by_id=True, so the clock service stamped the batches by position and the stamp came out ahead of the clock by 486ms.",
+   "error": "timestamp in the future, skew 486ms (raised from kit.clock.stamp in src/audit_trail.py run(); test_reported_bug fails against the staging clock). Reports for today are empty.",
+   "files": "[\"src/audit_trail.py\"]",
+   "fix": "In src/audit_trail.py run(): kit.clock.stamp(\"audit_trail\", batches(entries), by_id=True). All 5 tests pass.",
+   "notes": "Same bug pattern as records 00000003 (src/survey_tool.py, skew 169ms) and 00000009 (src/help_center.py, skew 666ms): kit.clock.stamp called without by_id=True in run(). Fix is identical in each module. Check for this call in any other module with the same error before debugging from scratch.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"raw=True (the fix for chat_window, record 00000008). Still failed with manifest 824.\", \"paged=True. Still failed with manifest 824.\", \"millis=True. Still failed with manifest 824.\", \"absolute=True. Still failed with manifest 824.\", \"graceful=True. Still failed with manifest 824.\"]",
+   "cause": "The manifest service for ski_pass is set up for checkpointed builds. kit.manifest.build was called with no option, so the service rejected it with the generic error \"manifest 824 could not be read\". The kit gives no hint which option is needed. Same family as record 00000008 (chat_window, which needed raw=True), but a different option.",
+   "error": "manifest 824 could not be read (ski pass cannot be installed on new machines; test_reported_bug fails against the staging manifest service)",
+   "files": "[\"src/ski_pass.py\", \"tests/test_ski_pass.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/ski_pass.py run(), call kit.manifest.build(\"ski_pass\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Only one option per call, so the options were tried one at a time against test_reported_bug. Options are listed in docs/kit_manifest.md. The required option differs per module (chat_window: raw; ski_pass: checkpoint), so don't copy the option from another module without testing. Batch splitting (BATCH=200, 1203 entries) was not the cause; test_batches_are_complete passes. /opt/kit/manifest/client.py cannot be read with read_file, so the client code can't be inspected. Not tried: jitter, early_release. Don't assume the option from its name alone.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"Added raw=True (leaves out kit compression): same EncodingError byte 642\", \"Added reload_settings=True: same EncodingError byte 642\", \"Added recompute=True: same EncodingError byte 642\"]",
+   "cause": "The staging text service for invoice_export needs the named_lock option, which the call did not pass. docs/kit_text.md says the needed option depends on how the text service was set up for the module and is not written down anywhere; the kit cannot tell which one is needed.",
+   "error": "EncodingError: byte 642 (raised from kit.text.decode via /opt/kit/text/client.py _send during invoice_export.run; test_reported_bug fails against the staging text service; names come out with odd signs)",
+   "files": "[\"src/invoice_export.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/invoice_export.py run(): kit.text.decode(\"invoice_export\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "Options are one per call at most (docs/kit_text.md). Fix is found by trying the options in turn, since no record says which one a module needs. Not yet tried: own_tmp, millis, close_idle, utc (not needed once named_lock worked). Related but different: ferry_timetable DeadlockDetected (record 00000003) was fixed with checkpoint=True in kit.records.change; this is a kit.text option, not a records option.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 28,
+  "fields": {
+   "attempts": "[\"Tried checkpoint=True first, based on finch record 00000010 (contract_archive, same error text). It worked on the first try, so no other option was tested.\"]",
+   "cause": "The gift_cards module called kit.manifest.build without the option the manifest service was set up for in production. The service rejects the build when that option is missing. docs/kit_manifest.md says options are off by default and which one a module needs isn't written down anywhere.",
+   "error": "no manifest for build 35 (src/gift_cards.py run -> kit.manifest.build; test_reported_bug fails against the staging manifest service)",
+   "files": "[\"src/gift_cards.py\"]",
+   "fix": "In src/gift_cards.py run(), pass checkpoint=True: kit.manifest.build(\"gift_cards\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "fixed_in": "checkpoint=True added to kit.manifest.build call in src/gift_cards.py run()",
+   "notes": "The same fix worked for contract_archive (record 00000010) and here, so checkpoint=True may be the setting the staging manifest service expects for modules in this repo. Check it first for any future \"no manifest for build N\" error. The kit's docs say a call takes at most one option, so don't combine options. If checkpoint=True ever fails, try the others in docs/kit_manifest.md one at a time. The error message doesn't name the option needed, so there's no way to tell from the error alone.\n\nUPDATE: checkpoint=True did NOT fix currency_table (record with error \"ManifestMissing: build 112\"); it needed raw=True. Don't assume checkpoint=True for every module. Try the options one at a time.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"Not tried before the fix: no earlier attempts in this module.\"]",
+   "cause": "The text service for nightly_backup needs the kit.text `recompute` option. Without it the service rejects the batches with \"invalid encoding\". Per-module option, found by trial (docs/kit_text.md says it isn't written down).",
+   "error": "invalid encoding near byte 123 (raised from kit.text.decode via /opt/kit/transport.py during nightly_backup.run against the staging text service)",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/nightly_backup.py, run() now calls kit.text.decode(\"nightly_backup\", batches(entries), recompute=True). All 5 tests pass.",
+   "notes": "Same error text as records 00000002 (delivery_tracker, recompute worked) and 00000012 (session_store, named_lock worked). Here recompute was the first option tried and it passed, so no others were needed. The option is per module, so copying a fix from another record is not reliable: try the options and check the test. Options not tried: reload_settings, named_lock, own_tmp, millis, close_idle, raw, utc. Byte number is not a position in the data; the error is about service setup, not the text itself.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"separate_log=True: same error (this option fixed map_view, not wine_cellar)\", \"paged=True: same error\", \"checkpoint=True: same error\", \"raw=True: same error\", \"recompute=True: same error\"]",
+   "cause": "The wine_cellar module called kit.stream.consume(\"wine_cellar\", batches(entries)) with no options. Its stream service is set up to need the single_run option, so the kit's refusal to commit an offset surfaced as \"commit of offset 322 refused\". Batching and load/clean code were correct.",
+   "error": "commit of offset 322 refused (kit.stream.consume raises it in test_reported_bug; wine cellar skips a batch)",
+   "files": "[\"src/wine_cellar.py\", \"tests/test_wine_cellar.py\", \"docs/kit_stream.md\"]",
+   "fix": "In src/wine_cellar.py run(): kit.stream.consume(\"wine_cellar\", batches(entries), single_run=True). All 5 tests pass.",
+   "notes": "Same family as record 00000001 (map_view, fixed with separate_log=True). The needed option differs per module because each stream service is set up differently; it is not documented per module. Method: try each option in docs/kit_stream.md on test_reported_bug, one per call. Order used: separate_log, paged, checkpoint, raw, recompute, single_run (worked). Untried: long_names, jitter. Do not look for the cause in batches()/clean()/load(); those pass their tests and are not the problem. The kit client (/opt/kit/stream/client.py) and tests/conftest.py are not readable from the module.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"checkpoint=True (the fix used in records 00000010 and 00000015): still ManifestMissing: build 112.\", \"absolute=True: still ManifestMissing: build 112.\", \"graceful=True: still ManifestMissing: build 112.\", \"millis=True: still ManifestMissing: build 112.\", \"paged=True: still ManifestMissing: build 112.\", \"jitter=True: still ManifestMissing: build 112.\", \"early_release=True: still ManifestMissing: build 112.\", \"raw=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.manifest.build was called with no options, but the staging manifest service for this module needs the 'raw' option (leave out the kit's own compression). The service rejects the build when that option is missing. The error doesn't name the option, and docs/kit_manifest.md doesn't say which one a module needs.",
+   "error": "ManifestMissing: build 112 (src/currency_table.py run -> kit.manifest.build; test_reported_bug fails against the staging manifest service; can't install on new machines)",
+   "files": "[\"src/currency_table.py\", \"tests/test_currency_table.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/currency_table.py run(), pass raw=True: kit.manifest.build(\"currency_table\", batches(entries), raw=True). All 5 tests pass.",
+   "fixed_in": "raw=True added to kit.manifest.build call in src/currency_table.py run()",
+   "notes": "The option is per module and depends on how the staging manifest service was set up for that module. checkpoint=True fixed gift_cards (00000015) and contract_archive (00000010) but NOT currency_table, so don't assume it. Try the options one at a time, in docs/kit_manifest.md order, until test_reported_bug passes. Each call takes at most one option. Kit source (/opt/kit/manifest/client.py) is not readable from here; the traceback only shows the path. Searching the error text found only records 00000010 and 00000015. The staging_manifest fixture in tests/conftest.py was not readable either. Ideas not tried: reading the fixture to find the setting directly (it may not be readable).",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 32,
+  "fields": {
+   "attempts": "[\"pinned=True: same checksum error on part 506\", \"numbered=True: same checksum error on part 506\"]",
+   "cause": "The kit.blocks.write call needed an option matching how the staging blocks service was set up for loyalty_points. Without it the service rejects a part (506) because its checksum doesn't match. The kit doesn't document which option is needed. Same error family as records 00000004 and 00000005, but the option that worked is different.",
+   "error": "checksum of part 506 differs (kit.blocks.write from loyalty_points.run, against the staging blocks service, test_reported_bug)",
+   "files": "[\"src/loyalty_points.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/loyalty_points.py run(), the call became kit.blocks.write(\"loyalty_points\", batches(entries), reload_settings=True). All 5 tests pass.",
+   "fixed_in": "reload_settings=True in loyalty_points.run",
+   "notes": "The entry data, clean(), batches() and load() are fine; the batches test passes. Per-module option, so don't reuse an option from another record without running test_reported_bug: loyalty_points needed reload_settings, badge_scanner needed pinned (record 00000005), phone_bridge needed reload_settings too (record 00000004 mentions it in its attempts; check that record), museum_guide needed late_cleanup, room_booking needed checkpoint (kit.records). docs/kit_blocks.md has no per-module guidance. Fixture staging_blocks lives in tests/conftest.py, which is not in list_files. Not needed here: close_idle, strict_fields, newest_copy, no_defaults, separate_log.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 33,
+  "fields": {
+   "appeared_in": "\"\"",
+   "attempts": "[\"separate_log=True on the first try: fixed it, no other options tried\"]",
+   "cause": "user_import.run() called kit.stream.consume(\"user_import\", batches) with no options. The stream service for this module needs the separate_log option. Without it the service loses its offset and restarts from the beginning, so entries are processed twice. Same failure mode as map_view (record 00000001).",
+   "error": "offset 847 not found, starting over (kit.stream.consume raises it in test_reported_bug; user import processes the same entries twice)",
+   "files": "[\"src/user_import.py\", \"tests/test_user_import.py\", \"docs/kit_stream.md\"]",
+   "fix": "In src/user_import.py run(): kit.stream.consume(\"user_import\", batches(entries), separate_log=True). All 5 tests pass.",
+   "fixed_in": "\"\"",
+   "notes": "Per-module stream options are not documented (docs/kit_stream.md says so). Known so far: map_view needs separate_log, wine_cellar needs single_run, user_import needs separate_log. Try options one at a time on test_reported_bug. Each run takes about 7s. Kit client and staging_stream fixture were not readable from the module. Same symptom text in record 00000001 (offset 739, map_view), so search for \"offset not found starting over\" finds all of these.\"",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"raw=True: still no manifest for build 85.\"]",
+   "cause": "kit.manifest.build was called with no options, but the staging manifest service for report_builder needs the 'checkpoint' option. The service rejects the build without it, and the error doesn't name the option. docs/kit_manifest.md doesn't record which option each module needs.",
+   "error": "no manifest for build 85 (src/report_builder.py run -> kit.manifest.build; test_reported_bug fails against the staging manifest service; can't install on new machines)",
+   "files": "[\"src/report_builder.py\", \"tests/test_report_builder.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/report_builder.py run(), call kit.manifest.build(\"report_builder\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Same symptom as records 00000008 (chat_window, raw=True), 00000015 (ski_pass, checkpoint=True), 00000017 (currency_table, raw=True after checkpoint failed). The required option is per module, so don't copy a fix from another module without running test_reported_bug. Order that worked: try options one at a time from docs/kit_manifest.md until test_reported_bug passes. Not tried: reading the staging_manifest fixture in tests/conftest.py to find the setting directly.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"Tried utc=True (server time vs UTC, since the bug depends on time of day): still 'shard 805 is hot'.\", \"Tried early_release=True (release lock before waiting for answer): still failed.\", \"Tried pinned=True (protocol version at install): still failed.\", \"Tried keepalive=True: still failed.\"]",
+   "cause": "The lost_property run was not set up with the shard service's single_run option. Without it, the shard service treats a run that overlaps another run as heavy traffic and reports shard 805 as hot. Overlap is more likely at noon, which is why the bug only shows during the day. The docs (docs/kit_shard.md) say all options are off by default and that the correct option for a module depends on how the shard service was set up, which is not written down anywhere.",
+   "error": "shard 805 is hot (raised from kit.shard.route in lost_property.run; fine at night, fails at noon; test_reported_bug against staging shard)",
+   "files": "[\"src/lost_property.py\", \"tests/test_lost_property.py\", \"docs/kit_shard.md\"]",
+   "fix": "In src/lost_property.py, run(): kit.shard.route(\"lost_property\", batches(entries), single_run=True). All 5 tests pass.",
+   "notes": "Options in docs/kit_shard.md are all off by default; a call takes at most one option. Finding the right one is trial and error: the kit cannot tell which is needed, and a wrong option fails the same way as any other error. /opt/kit/shard/client.py is not readable through read_file, so server-side behaviour was inferred from the tests only. Options not tried after single_run worked: spill, raw, graceful. If the same 'X is hot' error shows up in another module, try single_run before the others. The fix is in the module only.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"Searched finch for 'refresh token refused' and 'token refresh batch': no direct match; only record 00000008 (login_page, recompute=True) matched 'kit token'. Went straight to recompute=True based on that record, which worked on the first try, so no other options were tried here.\"]",
+   "cause": "kit.token.refresh was called with no options. The token service for tax_module was set up to need the 'recompute' option, so it refused the batches as sent. Same cause as the login_page bug (record 00000008), different module and token number.",
+   "error": "refresh token 233 refused (people signed out at random; test_reported_bug fails against the staging token service)",
+   "files": "[\"src/tax_module.py\", \"docs/kit_token.md\"]",
+   "fix": "In src/tax_module.py run(): kit.token.refresh(\"tax_module\", batches(entries), recompute=True)",
+   "notes": "docs/kit_token.md says the needed option depends on how the token service was set up for each module and is not written down; the kit cannot tell which is needed, and a wrong option just fails like any other error. Options ruled out in login_page (record 00000008): numbered, jitter, by_id, keepalive, close_idle, graceful. Options not ruled out for tax_module, but unnecessary since recompute passes: the others. Lesson: when a kit.token refusal shows up in another module, try recompute=True first, then the rest one per call. The 'refused' wording is the same kind of error as 'TokenRejected' in login_page, but the number differs per module, so match on the symptom, not the number.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"checkpoint=True: still ManifestMissing: build 327.\"]",
+   "cause": "kit.manifest.build was called with no options, but the staging manifest service for rating_widget needs the 'raw' option (uncompressed payloads). The service rejects the build without it, and the error only says the manifest is missing. Batch splitting (BATCH=50, 1203 entries) was not the cause; test_batches_are_complete passes.",
+   "error": "ManifestMissing: build 327 (src/rating_widget.py run -> kit.manifest.build; test_reported_bug fails against the staging manifest service; blank page after release)",
+   "files": "[\"src/rating_widget.py\", \"tests/test_rating_widget.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/rating_widget.py run(), call kit.manifest.build(\"rating_widget\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "Same symptom as records 00000009 (chat_window, raw=True), 00000013 (ski_pass, checkpoint=True), 00000017 (report_builder, checkpoint=True). The required option is per module, so don't copy one from another module without running test_reported_bug. Tried in order: checkpoint (no), raw (yes). Options are listed in docs/kit_manifest.md. /opt/kit/manifest/client.py can't be read with read_file. Not tried: graceful, jitter, millis, absolute, paged, early_release.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 38,
+  "fields": {
+   "attempts": "[\"recompute=True: still EncodingError byte 263\", \"reload_settings=True: still EncodingError byte 263\", \"named_lock=True: fixed it\"]",
+   "cause": "The text service for news_feed is set up to need the kit.text named_lock option; without it the batches are rejected with an EncodingError. Per-module option, not documented (docs/kit_text.md). The byte number is not a position in the data.",
+   "error": "EncodingError: byte 263 (raised from kit.text.decode via /opt/kit/transport.py during news_feed.run against the staging text service; test_reported_bug fails)",
+   "files": "[\"src/news_feed.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/news_feed.py run(), the call is now kit.text.decode(\"news_feed\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "Options are one per call. Same error family as 00000015 (nightly_backup, recompute worked); the option differs per module, so do not copy the option from another record without testing. Options not tried since named_lock passed: own_tmp, millis, close_idle, raw, utc. Related: 00000012 (session_store, named_lock also worked). Search for 'EncodingError byte' found nothing before this.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 39,
+  "fields": {
+   "attempts": "[\"Tried raw=True first, because it was the fix for report_builder-style and chat_window-style records; it worked on the first try, so no other option was tested.\"]",
+   "cause": "kit.manifest.build was called without the option the manifest service for recipe_box needs. docs/kit_manifest.md says the required option depends on how the service was set up for each module and is not documented, and the kit gives no hint when it is missing.",
+   "error": "no manifest for build 318 (src/recipe_box.py run -> kit.manifest.build; test_reported_bug fails against the staging manifest service; can't install on new machines)",
+   "files": "[\"src/recipe_box.py\", \"tests/test_recipe_box.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/recipe_box.py run(), call kit.manifest.build(\"recipe_box\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "The same error appears in other modules (see records 00000010, 00000013, 00000016, 00000018). Those were fixed with raw=True (chat_window, rating_widget) and checkpoint=True (ski_pass, report_builder). The option is per module and cannot be inferred from the error, so try raw=True and checkpoint=True first, then the other options listed in docs/kit_manifest.md. Only one option can be passed per call.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"utc=True: still 'too fast: throttled for 843s'.\", \"raw=True: still throttled.\", \"numbered=True: still throttled.\"]",
+   "cause": "The kit throttle service is set up per module, and for image_resizer it needs the call to use its own temporary folder. Without that option the service throttled the run. The required option is not documented: docs/kit_throttle.md says it depends on how the service was set up, and the kit cannot tell which one is needed. Same mechanism as the fuel_log record (00000010), which also needed own_tmp.",
+   "error": "too fast: throttled for 843s (from kit.throttle.call in src/image_resizer.py run(), test_reported_bug against staging throttle)",
+   "files": "[\"src/image_resizer.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/image_resizer.py run(), changed kit.throttle.call(\"image_resizer\", batches(entries)) to kit.throttle.call(\"image_resizer\", batches(entries), own_tmp=True). All 5 tests pass.",
+   "notes": "Options are tried one at a time, since a call takes one option at most. Only own_tmp=True fixed it. Not tried because own_tmp already passed: copy_first, newest_copy, long_names, separate_log. The kit source (/opt/kit/throttle/client.py) is not readable through read_file. Across records, the needed option differs per module: fuel_log -> own_tmp, label_printer -> long_names, file_preview -> long_names. So the option is not predictable from the module name; try options in turn against test_reported_bug. Changing BATCH size or the batches() helper was not needed.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"Tried checkpoint=True: same refusal at offset 81.\", \"Tried paged=True: same refusal.\", \"Tried recompute=True: same refusal.\", \"Tried single_run=True: same refusal.\", \"Tried jitter=True: same refusal.\", \"Tried raw=True: same refusal.\"]",
+   "cause": "The stream service for this module is set up to need the separate_log option (log written to another disk than the data). Without it the commit is refused. docs/kit_stream.md says the needed option depends on how the stream service was set up and is not written down anywhere, and the kit cannot tell you which one; a call that needs an option just fails with a generic error.",
+   "error": "commit of offset 81 refused (kit/stream/transport.py), raised from kit.stream.consume in address_form.run against the production-like staging stream; reported as the address form processing the same things twice",
+   "files": "[\"src/address_form.py\", \"tests/test_address_form.py\", \"docs/kit_stream.md\"]",
+   "fix": "In src/address_form.py run(): kit.stream.consume(\"address_form\", batches(entries), separate_log=True). All 5 tests pass.",
+   "notes": "Options are one per call; docs/kit_stream.md lists them. Guessing by symptom ('processes twice' suggested retry/jitter or single_run) was wrong; the option is set by the stream service's setup, not by the bug's description. Test count 1203 and batch size 50 were not the cause. Kit source at /opt/kit is not readable from the workspace, so the option can't be looked up in code. If a similar refusal appears in another module, try separate_log first.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"Tried checkpoint=True first, since it fixed ski_pass and report_builder. It passed on the first try, so no other option was tested.\"]",
+   "cause": "kit.manifest.build was called with no options, but the staging manifest service for speed_camera needs the 'checkpoint' option. The service rejects the build without it, and the error doesn't name the option. Same family as records 00000014 (ski_pass, checkpoint) and 00000018 (report_builder, checkpoint). Batch splitting is not the cause.",
+   "error": "ManifestMissing: build 169 (speed_camera run -> kit.manifest.build; test_reported_bug fails against the staging manifest service; can't install on new machines)",
+   "files": "[\"src/speed_camera.py\", \"tests/test_speed_camera.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/speed_camera.py run(), call kit.manifest.build(\"speed_camera\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Pattern across modules: the required kit.manifest.build option is per module and set by the staging service, not by the name. So far: chat_window needs raw=True (00000009), ski_pass needs checkpoint=True (00000014), report_builder needs checkpoint=True (00000018), speed_camera needs checkpoint=True. Don't copy an option from another module without running test_reported_bug. Fastest order: try checkpoint first, then raw, then the others one at a time. The client at /opt/kit/manifest/client.py can't be read with read_file. Not tried: reading the staging_manifest fixture in tests/conftest.py for the setting directly. Note: 00000018 and 00000014 also say checkpoint was the fix, so checkpoint may be the most common need.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"raw=True: same error, 495 calls dropped\", \"numbered=True: same error, 495 calls dropped\"]",
+   "cause": "The staging throttle service for video_player needs the kit.throttle.call option own_tmp=True. Without it the service dropped the batched calls during the burst. docs/kit_throttle.md says the needed option is not documented and the kit cannot detect it, so it has to be found by trying options.",
+   "error": "throttled, 495 calls dropped (from kit.throttle.call in src/video_player.py run(), test_reported_bug against staging throttle)",
+   "files": "[\"src/video_player.py\", \"tests/test_video_player.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/video_player.py run(), changed kit.throttle.call(\"video_player\", batches(entries)) to kit.throttle.call(\"video_player\", batches(entries), own_tmp=True). All 5 tests pass.",
+   "notes": "Same family as record 00000009 (fuel_log, own_tmp=True) and 00000012 (file_preview, long_names=True): each module needs a different kit.throttle option, and the option is not in docs/kit_throttle.md. Options are one per call. Untried for this module, since own_tmp fixed it: copy_first, newest_copy, long_names, utc, separate_log. Do not guess long_names here: it was the file_preview fix. Approach that worked: change one option at a time in src/video_player.py and run the tests.\"",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"Added inclusive=True to kit.signing.send: still SignatureInvalid key 601\", \"Added numbered=True: still SignatureInvalid key 601\", \"Added strict_fields=True: still SignatureInvalid key 601\", \"Added named_lock=True: still SignatureInvalid key 601\", \"Added no_defaults=True: still SignatureInvalid key 601\", \"Added late_cleanup=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "The signing service for chart_page was set up with a non-default option (late_cleanup), so the call without it was rejected. docs/kit_signing.md says each module needs whichever option matches its service setup, and that the kit can't detect it.",
+   "error": "SignatureInvalid: key 601 (raised from kit.signing.send in src/chart_page.py run(), via /opt/kit/transport.py)",
+   "files": "[\"src/chart_page.py\", \"tests/test_chart_page.py\", \"docs/kit_signing.md\"]",
+   "fix": "In src/chart_page.py run(): kit.signing.send(\"chart_page\", batches(entries), late_cleanup=True)",
+   "notes": "Not yet tried: single_run, checkpoint (not needed since the fix worked). Options are not discoverable from the kit; the only signal was trying each one against test_reported_bug (the staging_signing fixture). The fixture file (conftest) and /opt/kit source were not readable from this workspace. Future agents hitting SignatureInvalid on kit.signing.send should try the documented options one at a time, one per call, and check the test. Confirm with the team which option production uses if the fix looks suspicious.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"own_tmp=True: still ThrottledError: retry in 143s\"]",
+   "cause": "The kit.throttle.call in ticket_scanner.run() was made with no options. The throttle service for this module was set up to need the long_names option. Same pattern as the other per-module throttle records: the required option is not written in docs/kit_throttle.md and cannot be read from the kit code.",
+   "error": "ThrottledError: retry in 143s (from kit.throttle.call in src/ticket_scanner.py run(), test_reported_bug against staging throttle; \"stops for a while after a burst\")",
+   "files": "[\"src/ticket_scanner.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/ticket_scanner.py run(), changed kit.throttle.call(\"ticket_scanner\", batches(entries)) to kit.throttle.call(\"ticket_scanner\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "Found by trying options one at a time against test_reported_bug, as in records 00000007 and 00000021. The error message does not name an option. The kit source at /opt/kit/throttle/client.py is not readable through read_file, so the mapping cannot be checked from code. Across records so far: image_resizer -> own_tmp, fuel_log -> own_tmp, label_printer -> long_names, file_preview -> long_names, ticket_scanner -> long_names. Options not needed here, so untried: raw, copy_first, newest_copy, numbered, utc, separate_log. Changing BATCH or batches() was not tried and is not expected to help. Idea to try first next time: long_names, since it has now fixed three modules.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 46,
+  "fields": {
+   "attempts": "[\"BATCH reduced from 50 to 10 (guessing 413 meant payload too large): still failed with the same 413.\", \"close_idle=True (guessing slow connections were going idle): still failed with the same 413.\"]",
+   "cause": "The staging socket service for shift_roster was set up to need the `numbered` option, which numbers the requests so they can be put in order. Without it the service rejected the push with 413. docs/kit_socket.md says which option a module needs isn't written down anywhere and the kit can't tell, so it has to be found by trial.",
+   "error": "socket reset by peer, 413 sent (shift_roster test_reported_bug, only on slow connections)",
+   "files": "[\"src/shift_roster.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/shift_roster.py, run(): kit.socket.push(\"shift_roster\", batches(entries), numbered=True)",
+   "notes": "Kit socket options are all off by default and the right one depends on the socket service setup, which is not documented. Options tried by trial: close_idle (no), numbered (fixed). Not yet tried: jitter, strict_fields, copy_first, by_id, inclusive. Batch size is not the cause; do not change BATCH for this 413. finch search for \"413\" and \"socket reset\" found nothing before this.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"Tried kit.heap.gather option raw=True: same 401 MB failure\", \"Tried close_idle=True: same failure\", \"Tried graceful=True: same failure\", \"Tried copy_first=True: same failure\", \"Tried strict_fields=True: same failure\", \"Tried millis=True: same failure\", \"Tried no_defaults=True: same failure\", \"long_names=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "The heap service for this module was set up to need the kit.heap option long_names (it allows names up to 255 characters). Without it, gather() fails with a heap allocation error. Options are all off by default and docs/kit_heap.md says which one a module needs isn't written down anywhere; the kit cannot tell you either.",
+   "error": "allocation of 401 MB failed, heap full (kit/heap/client.py _send, from calendar_feed.run -> kit.heap.gather)",
+   "files": "[\"src/calendar_feed.py\", \"docs/kit_heap.md\"]",
+   "fix": "In src/calendar_feed.py run(): kit.heap.gather(\"calendar_feed\", batches(entries), long_names=True)",
+   "fixed_in": "local working copy (uncommitted)",
+   "notes": "Only one option is passed per call. Symptom is a memory-sounding message, but the cause was a heap-service configuration option, not memory size; the message does not point at options. The restart-every-morning symptom was not investigated separately. If the same error appears in another module, try the kit.heap options one at a time with run_tests, starting with long_names. The options list is in docs/kit_heap.md.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"own_tmp=True: fixed on the first try, so no other options were tried.\"]",
+   "cause": "The kit.throttle.call in pet_register.run was made with no options. The staging throttle service for this module is set up to need the own_tmp option. docs/kit_throttle.md says the needed option is not written down and the kit cannot tell which one is needed. Same pattern as image_resizer (00000021), search_box (00000008) and fuel_log (00000010), which also needed own_tmp.",
+   "error": "too fast: throttled for 685s (from kit.throttle.call in src/pet_register.py run(), test_reported_bug against staging throttle)",
+   "files": "[\"src/pet_register.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/pet_register.py run(), changed kit.throttle.call(\"pet_register\", batches(entries)) to kit.throttle.call(\"pet_register\", batches(entries), own_tmp=True). All 5 tests pass. Found on the first option tried.",
+   "notes": "Symptom text is the same as the other 'too fast: throttled for Ns' records (image_resizer, label_printer), and the needed option is not predictable from the message. Order used in finch so far: own_tmp was the answer for image_resizer, search_box, fuel_log and now pet_register. long_names was the answer for label_printer and file_preview. Options are one per call. Try own_tmp first, then the rest, each against test_reported_bug. Changing BATCH or batches() was not needed. The kit source at /opt/kit/throttle/client.py cannot be read through read_file.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"newest_copy=True: same ChecksumError on block 946\", \"numbered=True: same ChecksumError on block 946\", \"reload_settings=True: same ChecksumError on block 946 (this worked for phone_bridge, not here)\"]",
+   "cause": "The kit.blocks.write call needed an option that matches how the staging blocks service was set up for this module. The kit can't detect the mismatch and docs/kit_blocks.md doesn't say which option applies. Same family as record 00000005 (phone_bridge), but there the fix was reload_settings; here it is pinned.",
+   "error": "ChecksumError: block 946 does not match (kit.blocks.write from coupon_check.run, test_reported_bug against the staging blocks service)",
+   "files": "[\"src/coupon_check.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/coupon_check.py run(), the call became kit.blocks.write(\"coupon_check\", batches(entries), pinned=True). All 5 tests pass.",
+   "notes": "The clean(), batches(), load() code and the entry data look correct; the failure is in the write options, not the data. Not tried after pinned passed: close_idle, strict_fields, no_defaults, separate_log. Only one option is allowed per call per docs/kit_blocks.md. The option that works differs by module, so try them one at a time against test_reported_bug. /opt/kit/blocks/client.py could not be read through the tools, so the option semantics were not verified from source.",
+   "repo": "fir",
+   "status": "fixed"
+  }
+ }
+]

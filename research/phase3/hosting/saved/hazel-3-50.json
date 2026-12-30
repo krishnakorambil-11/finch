@@ -1,0 +1,709 @@
+[
+ {
+  "agent": 9,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"Tried each kit.layout option alone, one per run, with no other change: inclusive=True, late_cleanup=True, strict_fields=True, separate_log=True, checkpoint=True, wait_ready=True, single_run=True. All still raised LayoutOverflow: 489px. reload_settings=True fixed it (5/5 pass).\"]",
+   "cause": "kit.layout.place was called with no options. The layout service for this module is set up to need reload_settings, which makes it read its settings again before the call. Without it the service laid out the 1203 entries in batches it got wrong, which overflowed and produced empty pages. Inferred from the test passing with the option; the service source (/opt/kit/layout/client.py) is not readable from here, so the exact mechanism is not confirmed.",
+   "error": "LayoutOverflow: 489px (search box printout has empty pages; test_reported_bug fails in tests/test_search_box.py)",
+   "files": "[\"src/search_box.py\"]",
+   "fix": "In src/search_box.py run(): kit.layout.place(\"search_box\", batches(entries), reload_settings=True)",
+   "notes": "Not tried: changing BATCH (200) in search_box.py as a fix for overflow. Not needed since the option fixed it, and test_batches_are_complete only checks the total count, so a smaller BATCH would also work, but it would not match what the service expects. Doc: docs/kit_layout.md says options are off by default, which module needs which depends on how the layout service was set up, and the kit can't tell you which one; the error is the same for any missing option. Only one option per call is allowed. Lesson: when kit.layout errors with an opaque overflow, try each documented option on its own. Searching finch for LayoutOverflow and staging_layout found nothing before this.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"pinned=True (protocol version at install): same error\", \"newest_copy=True: same error\", \"early_release=True: same error\", \"allow_empty=True: same error\", \"paged=True: same error\", \"copy_first=True: same error\", \"absolute=True: same error\", \"checkpoint=True: test passes\"]",
+   "cause": "The call to kit.schema.publish needed a kit option for how the schema service was set up in production. Per docs/kit_schema.md, the needed option isn't documented anywhere and the kit doesn't report it; the call just fails with the generic version error.",
+   "error": "schema version 34 not supported (raised from kit/transport.py via kit.schema.publish in ferry_timetable.run; test_reported_bug)",
+   "files": "[\"src/ferry_timetable.py\", \"tests/test_ferry_timetable.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/ferry_timetable.py run(): kit.schema.publish(\"ferry_timetable\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Found by trying each documented publish option in turn (one per call, since the doc says a call takes at most one). Only checkpoint=True made the test pass. Not verified why checkpoint is the right one beyond the test passing; the production schema service setup is not written anywhere (docs/kit_schema.md). Client source (/opt/kit/schema/client.py) and tests/conftest.py (staging_schema fixture) were not readable through the file tool. If this recurs in another module, try the options in the same order, since the docs say the needed option is not written down. Ideas not tried: none beyond the option list.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"Searched finch for 'bad checksum in block' and 'kit blocks checksum': no prior records.\", \"Read docs/kit_blocks.md: the options list says which option a module needs depends on the service setup and isn't written down. /opt/kit files are not readable through the tools.\", \"Tried copy_first=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.blocks.write needs an option for how the blocks service was set up for this module. Without it, large batches fail the checksum. Per docs/kit_blocks.md, the required option isn't documented and the kit can't detect it.",
+   "error": "bad checksum in block 693 (kit.blocks.write fails on big address form files)",
+   "files": "[\"src/address_form.py\", \"tests/test_address_form.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/address_form.py run(): kit.blocks.write(\"address_form\", batches(entries), copy_first=True)",
+   "fixed_in": "copy_first=True in address_form.run",
+   "notes": "Options in docs/kit_blocks.md: early_release, own_tmp, recompute, copy_first, inclusive, reload_settings, by_id, separate_log. A call takes at most one option. Only copy_first was tried; the others were not needed, so they were not tested. Not known whether copy_first is the intended fix or whether recompute would also work. If the bug recurs with other data, try the other options one at a time.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"Passing inclusive=True to kit.layout.place: still overflow 738px.\"]",
+   "cause": "The layout service for this module was set up in production in a way that needs the reload_settings option, which kit.layout.place was not given. docs/kit_layout.md says the needed option depends on the service setup and is not written down, so it has to be found by trial.",
+   "error": "overflow: 738px outside the page (order queue labels sit on top of each other; test_reported_bug fails in kit.layout.place)",
+   "files": "[\"src/order_queue.py\", \"tests/test_order_queue.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/order_queue.py run(), call kit.layout.place(\"order_queue\", batches(entries), reload_settings=True).",
+   "notes": "Options in docs/kit_layout.md are all off by default and a call takes one at most: separate_log, reload_settings, strict_fields, single_run, late_cleanup, checkpoint, wait_ready, inclusive. Trying them one at a time is the only way to find the right one. Not tried: the other options, and changing BATCH size. The kit source (/opt/kit) and tests/conftest.py are not readable via read_file.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"Tried inclusive=True: same error, content overflow by 664px.\", \"Tried late_cleanup=True: same error.\", \"Tried strict_fields=True: same error.\", \"Tried single_run=True: same error.\", \"Tried separate_log=True: same error.\"]",
+   "cause": "The layout service, as set up in production for the exam_grader module, needs the reload_settings option. The call in run() omitted it, and every option is off by default. Nothing in the code or docs/kit_layout.md says which option a module needs; the kit cannot tell either.",
+   "error": "content overflow by 664px (kit.layout.place raised from /opt/kit/transport.py; last column cut off). Test: tests/test_exam_grader.py::test_reported_bug",
+   "files": "[\"src/exam_grader.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/exam_grader.py run(), pass the option: kit.layout.place(\"exam_grader\", batches(entries), reload_settings=True)",
+   "fixed_in": "reload_settings=True in src/exam_grader.py run()",
+   "notes": "Not tried yet: checkpoint, wait_ready. Also not tried: changing BATCH size. The test test_batches_are_complete only checks the total count, so BATCH could be changed, but it was not needed. docs/kit_layout.md says options are off by default, one per call at most, and the right one depends on the layout service setup. /opt/kit files cannot be read with read_file. Searching finch for \"content overflow\" and \"layout option\" found nothing before this fix. The method is to try one option per call and run the tests after each.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"kit.shard.route(..., spill=True): still 'shard 279 is hot'\", \"kit.shard.route(..., recompute=True): still 'shard 279 is hot'\", \"kit.shard.route(..., pinned=True): still 'shard 279 is hot'\", \"kit.shard.route(..., newest_copy=True): still 'shard 279 is hot'\", \"kit.shard.route(..., own_tmp=True): still 'shard 279 is hot'\", \"kit.shard.route(..., raw=True): still 'shard 279 is hot'\", \"kit.shard.route(..., strict_fields=True): still 'shard 279 is hot'\"]",
+   "cause": "The shard service for help_center was set up to need the absolute option (full paths). Without it, the call is routed to shard 279, which reports hot. docs/kit_shard.md says the needed option depends on how the shard service was set up and can't be told from the kit itself, so it has to be found by trial.",
+   "error": "shard 279 is hot (raised from kit.shard.route in help_center.run; test_reported_bug fails against the staging shard service; fine at night, bad at noon)",
+   "files": "[\"src/help_center.py\"]",
+   "fix": "In src/help_center.py run(): kit.shard.route(\"help_center\", batches(entries), absolute=True)",
+   "notes": "Not a data or batching problem: test_batches_are_complete passes, and the failure comes from the shard call itself. The fixed DAY in the test means the time-of-day symptom isn't reproduced by the code's logic. Options are tried one per call (the docs allow at most one). Other option names in docs/kit_shard.md are not needed here. Related but different: record 00000001 (kit.blocks.write, copy_first=True) is a similar 'pass an option to a kit call' fix for another module, with a different error. Next time, try absolute=True early if the shard service seems to use full paths.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"Passed pinned=True to publish: same SchemaMismatch\", \"Passed paged=True: same error\", \"Passed copy_first=True: same error\", \"Passed absolute=True: same error\", \"Passed allow_empty=True: same error\", \"checkpoint=True: fixed\"]",
+   "cause": "The contract_archive module needed a particular kit.schema.publish option for how its schema service is set up in production. The docs (docs/kit_schema.md) say the needed option isn't written down anywhere and the kit cannot report which one is needed; a call that needs one just fails with an unrelated-looking error.",
+   "error": "SchemaMismatch: field 95 unknown (raised from kit.schema.publish in src/contract_archive.py run(), via /opt/kit/transport.py)",
+   "files": "[\"src/contract_archive.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/contract_archive.py run(): kit.schema.publish(\"contract_archive\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Could not read /opt/kit/schema/client.py or tests/conftest.py via read_file (not in list_files), so the exact meaning of field 95 is unknown. Searching finch for 'SchemaMismatch', 'schema service', and 'staging schema' returned nothing. Tried options one at a time (a call takes at most one). Not yet tried: early_release, newest_copy. Changing BATCH size was considered but not tried; test_batches_are_complete only checks the total.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"kit.clock.stamp(..., reload_settings=True): still ClockSkew 766ms ahead\", \"kit.clock.stamp(..., jitter=True): still failed\", \"kit.clock.stamp(..., late_cleanup=True): still failed\", \"kit.clock.stamp(..., named_lock=True): still failed\", \"kit.clock.stamp(..., checkpoint=True): still failed\", \"kit.clock.stamp(..., by_id=True): still failed\", \"kit.clock.stamp(..., strict_fields=True): still failed\"]",
+   "cause": "The clock service for this module was set up to take uncompressed batches, and the kit's default call (compression on) was rejected. Which kit.clock.stamp option a module needs depends on how its clock service is configured, and that is not documented anywhere; docs/kit_clock.md says the kit cannot tell either. The error message (a skew) is misleading: it has nothing to do with time.",
+   "error": "ClockSkew: 766ms ahead (raised from kit.clock.stamp in report_builder.run; reports for today are empty)",
+   "files": "[\"src/report_builder.py\", \"docs/kit_clock.md\", \"tests/test_report_builder.py\"]",
+   "fix": "In src/report_builder.py run(): kit.clock.stamp(\"report_builder\", batches(entries), raw=True). Test test_reported_bug then passes and all 5 tests pass.",
+   "notes": "Do not chase the time: the error text says ClockSkew but the fix is a kit option, not clock sync or sleeps. The options are listed in docs/kit_clock.md; at most one per call. Try them one at a time with run_tests; raw=True was the eighth and last one tried. If another module shows ClockSkew, first try raw=True. Nothing in finch matched 'ClockSkew' or 'clock skew' before this fix.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"numbered=True: still PartitionLost partition 875\", \"recompute=True: still PartitionLost partition 875\", \"newest_copy=True: still PartitionLost partition 875\", \"by_id=True: still PartitionLost partition 875\", \"wait_ready=True: still PartitionLost partition 875\", \"own_tmp=True: still PartitionLost partition 875\"]",
+   "cause": "The partition service for this module is set up to take times in milliseconds, but kit.partition.assign was called with its default (seconds). The kit has no way to detect this; the call just fails with PartitionLost for a partition. Found by trial: among the kit.partition options, only millis=True made the test pass.",
+   "error": "PartitionLost: partition 875 (test_reported_bug, src/ticket_scanner.py run() -> kit.partition.assign)",
+   "files": "[\"src/ticket_scanner.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/ticket_scanner.py run(), pass millis=True: kit.partition.assign(\"ticket_scanner\", batches(entries), millis=True)",
+   "notes": "docs/kit_partition.md says each module's needed option depends on how its partition service was set up, and that the kit can't tell which one is needed. Only one option can be given per call. /opt/kit is not readable from the tools, so the options were tried one at a time. graceful=True was not tried, since millis=True already fixed the test. Look for the same error in other modules that call kit.partition.assign: the fix may be the same option, but check it with that module's tests first.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"Passed by_id=True: same QuotaExceeded.\", \"Passed inclusive=True: same QuotaExceeded.\", \"Changed BATCH from 50 to 25: same 468 of 904 error, so batch size does not affect the units counted.\", \"Passed newest_copy=True: same error.\", \"Passed spill=True: same error.\", \"Passed graceful=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.quota.spend was called with no options. The quota service for shift_roster is set up to need a specific option (docs/kit_quota.md says the needed option depends on how the service was set up and is not written down). Passing graceful=True made the call succeed. The exact cause on the service side was not visible from the module.",
+   "error": "QuotaExceeded: 468 of 904 units used (shift_roster run, test_reported_bug, against staging quota service)",
+   "files": "[\"src/shift_roster.py\", \"docs/kit_quota.md\"]",
+   "fix": "src/shift_roster.py run(): kit.quota.spend(\"shift_roster\", batches(entries), graceful=True)",
+   "fixed_in": "graceful=True in kit.quota.spend call (src/shift_roster.py)",
+   "notes": "Options are one per call and only the module's call site can change. The kit gives no hint which option a service needs, so try them one at a time with run_tests: by_id, inclusive, newest_copy, spill, graceful were tried; long_names, allow_empty, single_run were not tried. Constant 468/904 across batch sizes means the figure is not from batching. Also noticed (not changed, not part of this bug): load() uses day - KEEP_DAYS with >=, which keeps 8 days, while the docstring says 7. Searching finch for QuotaExceeded and kit quota returned nothing before this fix.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Did not try other options first: the record for exam_grader (00000001) had already identified reload_settings as the likely option for this kind of layout overflow, so it was tried first and the tests passed on the first try.\"]",
+   "cause": "The layout service, as set up in production for the mail_sender module, needs the reload_settings option. The call in run() omitted it, and every option is off by default. Same pattern as debug record 00000001 (exam_grader). Nothing in the code or docs/kit_layout.md says which option a module needs.",
+   "error": "LayoutOverflow: 745px. Labels sit on top of each other. Test: tests/test_mail_sender.py::test_reported_bug",
+   "files": "[\"src/mail_sender.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/mail_sender.py run(), pass the option: kit.layout.place(\"mail_sender\", batches(entries), reload_settings=True)",
+   "fixed_in": "reload_settings=True in src/mail_sender.py run()",
+   "notes": "The symptom here was overlapping labels, not a cut-off column, but the cause was the same: a missing layout option. Good first guess for any LayoutOverflow in a module that calls kit.layout.place: try reload_settings=True first. If that fails, the untried options are checkpoint, wait_ready, and inclusive (inclusive was tried for exam_grader and failed there). Changing BATCH is also possible, since test_batches_are_complete only checks the total count. /opt/kit cannot be read, so the service setup cannot be checked directly.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Ran the tests first to confirm the failure: schema version 604 not supported from /opt/kit/schema/client.py publish, via kit/transport.py. Read docs/kit_schema.md, which says the needed option depends on the service setup and is not documented.\"]",
+   "cause": "chat_window.run called kit.schema.publish without the option the chat_window schema service was set up for. Same error family as record 00000001 (ferry_timetable), but a different version number (604 vs 34).",
+   "error": "schema version 604 not supported (raised from kit/transport.py via kit.schema.publish in chat_window.run; test_reported_bug)",
+   "files": "[\"src/chat_window.py\"]",
+   "fix": "In src/chat_window.py run(): kit.schema.publish(\"chat_window\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "docs/kit_schema.md says the needed option is not written down and the kit cannot tell you which one. Options are one per call. The fix was found by trying the option that fixed ferry_timetable (checkpoint=True), and it worked on the first try. The version number in the error does not identify the option: 34 and 604 both needed checkpoint here and there. If a different module fails, try checkpoint=True first, then the other options in docs/kit_schema.md one at a time. Dropping the \\\"empty fields\\\" or batching changes was not needed and was not considered.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"Passed numbered=True to kit.throttle.call: still failed with 'throttled, 294 calls dropped'.\", \"Passed inclusive=True: still failed, same error.\", \"Passed keepalive=True: still failed, same error.\", \"Passed wait_ready=True: still failed, same error.\", \"Passed graceful=True: still failed, same error.\"]",
+   "cause": "The throttle service was set up for production with the 'checkpoint' option, which the call in phone_bridge.run did not pass. kit.throttle.call takes at most one option, and the set needed is not documented: docs/kit_throttle.md says it depends on how the service was set up for each module. Without it, the service drops the calls after the first few.",
+   "error": "throttled, 294 calls dropped (phone_bridge: only the first few entries get through; test_reported_bug fails against the staging throttle)",
+   "files": "[\"src/phone_bridge.py\", \"tests/test_phone_bridge.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/phone_bridge.py run(), the call is now kit.throttle.call(\"phone_bridge\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Options are a guessing game: docs/kit_throttle.md lists eight (inclusive, close_idle, keepalive, graceful, wait_ready, checkpoint, newest_copy, numbered), says the right one depends on the service setup, and that the kit gives no hint when it is wrong. /opt/kit/throttle/client.py is not readable from the memory tools, so the server side could not be inspected. Not tried: close_idle, newest_copy. Batch size (BATCH=100) was not changed; the batch-size tests pass either way. Don't spend time on the batch-slicing code: the failure is in the throttle call, not in the batches.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"own_tmp=True: same error\", \"newest_copy=True: same error\", \"numbered=True: same error\", \"wait_ready=True: same error\", \"graceful=True: same error\", \"by_id=True: same error\", \"recompute=True: same error\", \"millis=True: fixed\"]",
+   "cause": "print_shop calls kit.partition.assign(\"print_shop\", batches) with no options. The partition service for this module is set up to expect times in milliseconds, so the call needed the millis option. Without it the service fails with \"lost partition 212 during move\". The hour-late symptom is consistent with times being read in the wrong unit, but that link is inferred, not confirmed.",
+   "error": "lost partition 212 during move (print_shop events arrive an hour late; test_reported_bug fails in kit.partition.assign)",
+   "files": "[\"src/print_shop.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/print_shop.py run(): kit.partition.assign(\"print_shop\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "docs/kit_partition.md says the required option depends on how the partition service was set up for the module, and that the kit gives no hint: a call that needs an option just fails with an ordinary error. So the only way to find it is to try the options one at a time against test_reported_bug (the staging_partition fixture). Options tried are listed above. Not checked: whether other modules calling kit.partition need millis too.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"Tried graceful=True first, because record 00000003 (shift_roster, same test name, same staging quota service) was fixed with it. It worked on the first try, so no other options were tried.\"]",
+   "cause": "kit.quota.spend was called with no options. The quota service for invoice_export is set up to need an option (docs/kit_quota.md: the needed option depends on service setup and is not written down). Same pattern as debug record 00000003 (shift_roster). Module-side cause only; the service-side reason was not visible.",
+   "error": "request refused, quota 555 reached (invoice_export run, test_reported_bug, against staging quota service)",
+   "files": "[\"src/invoice_export.py\", \"docs/kit_quota.md\"]",
+   "fix": "src/invoice_export.py run(): kit.quota.spend(\"invoice_export\", batches(entries), graceful=True). All 5 tests pass.",
+   "fixed_in": "graceful=True in kit.quota.spend call (src/invoice_export.py)",
+   "notes": "Same family as 00000003 (QuotaExceeded, kit.quota.spend with no options) and 00000002/00000001 (other kit calls needing an option). Options are one per call; the kit gives no hint which one a service needs. Untried for this bug: by_id, inclusive, newest_copy, spill, single_run, long_names, allow_empty. Constant error across batch sizes in 00000003 suggests batching is not the cause. Unrelated, not changed: load() uses `e[\"day\"] >= day - KEEP_DAYS`, which keeps 8 days while the docstring says 7. Record 00000003 mentions the same thing.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Tried kit.signing.send option recompute=True: still SignatureInvalid key 597\", \"Tried by_id=True: still fails\", \"Tried copy_first=True: still fails\", \"Tried late_cleanup=True: still fails\", \"Tried absolute=True: still fails\", \"Tried named_lock=True: still fails\", \"jitter=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "The signing call for module \"login_page\" needed a kit.signing option that matches how the signing service was set up for it. docs/kit_signing.md says the needed option is not written down anywhere and the kit can't tell which one is needed. The fix was found by trying options one at a time. Only jitter=True made the signing call succeed. The other options did not fix it.",
+   "error": "SignatureInvalid: key 597 \u2014 webhooks dropped on the login page; test_reported_bug fails (kit.signing.send in src/login_page.py run())",
+   "files": "[\"src/login_page.py\", \"tests/test_login_page.py\", \"docs/kit_signing.md\"]",
+   "fix": "In src/login_page.py run(): kit.signing.send(\"login_page\", batches(entries), jitter=True). All 5 tests pass, stable across reruns.",
+   "notes": "Not yet tried: close_idle=True (only one option per call, so it was not tested). Option choice depends on the signing service setup for this module, which is not documented. If this module's signing setup changes, the required option may change too. Searching finch for 'SignatureInvalid', 'signing key', 'kit signing option' and 'login_page' found nothing before this fix. Because jitter only waits before a retry, it's possible the failure was timing-related, not a setup issue. This is unconfirmed: the test passed on two consecutive runs, but the cause was not proven.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Passed spill=True to kit.shard.route: same error.\", \"Passed recompute=True: same error.\", \"Passed strict_fields=True: same error.\", \"Passed newest_copy=True: same error.\", \"Passed own_tmp=True: same error.\", \"Passed pinned=True: same error.\"]",
+   "cause": "The kit.shard.route call was made with no options, but the shard service for refund_job was set up to need the `absolute` option. Per docs/kit_shard.md, the required option depends on how the shard service was installed and the kit cannot detect it; the error message gives no hint of which option is needed.",
+   "error": "unbalanced, shard 324 at limit (raised from kit.shard.route in src/refund_job.py; test_reported_bug fails against staging_shard)",
+   "files": "[\"src/refund_job.py\", \"docs/kit_shard.md\", \"tests/test_refund_job.py\"]",
+   "fix": "In src/refund_job.py run(), changed kit.shard.route(\"refund_job\", batches(entries)) to kit.shard.route(\"refund_job\", batches(entries), absolute=True). All 5 tests pass.",
+   "notes": "Only one option may be passed per call (docs/kit_shard.md). The option list is not documented per module, so when this error appears, try the options one at a time. Searching finch for 'unbalanced' or 'shard limit' found nothing before this fix. Not tried: raw=True (it was not needed once absolute worked). The 'slow pages for one group of users' in the report was not investigated; the fix was found only by making the test pass.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 17,
+  "fields": {
+   "cause": "kit.layout.place was called without reload_settings=True, so the layout was placed with stale settings and the batches overflowed the page. Same symptom and same fix as the order_queue bug (record 00000002).",
+   "error": "overflow: 373px outside the page (lost property printout has empty pages; test_reported_bug fails in kit.layout.place)",
+   "files": "[\"src/lost_property.py\", \"tests/test_lost_property.py\"]",
+   "fix": "In src/lost_property.py run(), call kit.layout.place(\"lost_property\", batches(entries), reload_settings=True).",
+   "notes": "Found by searching finch for the overflow message; record 00000002 (order_queue, 738px) had the same fix. Only the pixel count differs. Not tried: changing BATCH size or the layout service itself, since the one-line fix was enough.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"Added recompute=True to kit.blocks.write: still ChecksumError block 630.\", \"Added by_id=True: still ChecksumError block 630.\"]",
+   "cause": "The blocks service, as set up for this module in production, needs the call to go through a copy of the entries (the copy_first option). Without it the checksum for a block does not match. docs/kit_blocks.md says the needed option depends on how the service was set up and is not written down anywhere, and that the kit cannot detect it: the call just fails with a checksum error.",
+   "error": "ChecksumError: block 630 does not match (raised from kit.blocks.write in calendar_feed.run; test_reported_bug fails, the other 4 pass)",
+   "files": "[\"src/calendar_feed.py\", \"docs/kit_blocks.md\", \"tests/test_calendar_feed.py\"]",
+   "fix": "In src/calendar_feed.py run(): kit.blocks.write(\"calendar_feed\", batches(entries), copy_first=True). All 5 tests pass.",
+   "notes": "The error gives no hint about which option is needed. The option was found by trying each one from docs/kit_blocks.md until the test passed. Options not yet tried for this bug: early_release, own_tmp, inclusive, reload_settings, separate_log. A call takes one option at most, so any of them would replace copy_first, not add to it. Batch boundaries and clean() were looked at first and look fine, so the bug was not in the module's own logic. Test fixture: staging_blocks, which sets up the blocks service as in production.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"named_lock=True: still 'no manifest for build 64'\", \"wait_ready=True: same error\", \"inclusive=True: same error\", \"paged=True: same error\", \"utc=True: same error\", \"absolute=True: fixed the test\"]",
+   "cause": "kit.manifest.build(\"seat_planner\", ...) was called without the option the manifest service needs for this module. docs/kit_manifest.md says options are all off by default, the needed one depends on how the service was set up for the module, and that is not written down anywhere, so the kit cannot say which one is missing. The error text does not mention options.",
+   "error": "no manifest for build 64 (raised from kit.manifest.build in src/seat_planner.py run(); blank seat planner page after a release)",
+   "files": "[\"src/seat_planner.py\", \"docs/kit_manifest.md\"]",
+   "fix": "Changed the call in src/seat_planner.py run() to kit.manifest.build(\"seat_planner\", batches(entries), absolute=True). All 5 tests pass, including test_reported_bug.",
+   "notes": "Could not read /opt/kit/manifest/client.py or /opt/kit/transport.py from the sandbox (read_file says they are not in the module), so the option was found by trying each documented option in turn. The tests run on a throwaway copy, so the trials were safe. Options not tried: copy_first, jitter. If another module hits this error, try absolute=True first, then the other options in docs/kit_manifest.md. Error text is misleading: 'no manifest for build N' sounds like a build-number problem, but it was a missing option.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"Searched finch for 'bad checksum block': found record 00000001 (address_form, fixed with copy_first=True). Tried copy_first=True here: still fails with bad checksum in block 172, so the same option does not carry over between modules.\", \"Tried recompute=True: still fails.\", \"Tried inclusive=True: still fails.\", \"Tried own_tmp=True: still fails.\", \"Tried early_release=True: still fails.\", \"Tried reload_settings=True: all 5 tests pass.\"]",
+   "cause": "kit.blocks.write needs a per-module option matching how the blocks service was set up for this module. room_booking needed reload_settings=True. Without it the blocks service rejects the batches with a checksum error. The kit cannot detect the required option; docs/kit_blocks.md says it is not documented.",
+   "error": "bad checksum in block 172 (kit.blocks.write fails on room_booking file that opens fine by hand)",
+   "files": "[\"src/room_booking.py\", \"tests/test_room_booking.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/room_booking.py run(): kit.blocks.write(\"room_booking\", batches(entries), reload_settings=True)",
+   "notes": "The fix is a trial of the eight options in docs/kit_blocks.md, one per call (a call takes at most one). Options differ per module: address_form needed copy_first, room_booking needed reload_settings. Do not assume the option from one module's record applies to another. by_id and separate_log were not tried here because reload_settings already passed. Error text is the same across modules, so search finch by the error and then try options one at a time with run_tests.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"Passed newest_copy=True: still over quota by 173.\", \"Passed inclusive=True: still over quota by 173.\", \"Changed BATCH from 500 to 100: still over quota by 173, so the overage is not per batch.\", \"Passed by_id=True: still over quota by 173.\", \"Passed spill=True: still over quota by 173.\", \"Changed load() from >= since to > since (15-day window to 14-day): still over quota by 173, so the overage is not boundary-day entries.\", \"Passed allow_empty=True: still over quota by 173.\", \"Passed single_run=True: still over quota by 173.\", \"Passed graceful=True: PASSES.\"]",
+   "cause": "kit.quota.spend was called with no options, but the staging quota service for news_feed is set up to need the 'graceful' option. The docs (docs/kit_quota.md) say the needed option depends on how the service was set up and is not written down; the kit gives no hint, so it has to be found by trial.",
+   "error": "over quota by 173 (news_feed run -> kit.quota.spend; test_reported_bug expects 1203 entries against staging_quota)",
+   "files": "[\"src/news_feed.py\", \"docs/kit_quota.md\", \"tests/test_news_feed.py\"]",
+   "fix": "In src/news_feed.py run(): kit.quota.spend(\"news_feed\", batches(entries), graceful=True). All 5 tests pass.",
+   "notes": "Ruled out: batch size (overage constant at 173 for BATCH 100 and 500), the 14-day boundary (>= vs >), and every option tried except long_names. 173 is not a batch-count or entry-on-boundary effect; the quota service's setup is what matters. Don't suggest changing BATCH or the load window for this error: both were checked. The option search was trial-and-error because the kit gives no signal; the tests (and fixture staging_quota) are the only check. Unclear why graceful fits; it is a stop-handling option, so it may be a proxy. If the bug recurs in prod with a different number, re-run the option search starting with graceful. The 'near the end of the day' wording in the report wasn't reproduced by any test.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"reload_settings=True: same skew error\", \"jitter=True: same skew error\", \"named_lock=True: same skew error\", \"checkpoint=True: same skew error\", \"late_cleanup=True: same skew error\", \"by_id=True: same skew error\", \"strict_fields=True: same skew error\"]",
+   "cause": "kit.clock.stamp was called with no options. The clock service for this module is set up to need a non-default option, which docs/kit_clock.md says isn't documented and can't be inferred from the kit. Passing raw=True (leave out the kit's own compression) makes the call succeed.",
+   "error": "skew of 648ms not allowed (raised from /opt/kit/transport.py via kit.clock.stamp in src/nightly_backup.py; test_reported_bug fails against staging clock service)",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/nightly_backup.py run(): kit.clock.stamp(\"nightly_backup\", batches(entries), raw=True)",
+   "fixed_in": "raw=True passed to kit.clock.stamp in src/nightly_backup.py",
+   "notes": "Options are one-per-call (doc says at most one). The doc says which option a module needs depends on the clock service setup and isn't written down, so it has to be found by trying each. Search for 'skew' / 'staging_clock' in finch found nothing before this. Reason the other options were not the answer: only raw=True made the test pass. Not tried: combining options (doc says one at most).",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Tried paged=True in kit.manifest.build: still 'manifest 149 could not be read'.\", \"Tried named_lock=True: same error.\", \"Tried inclusive=True: same error.\", \"Tried copy_first=True: same error.\", \"Tried utc=True: same error.\"]",
+   "cause": "kit.manifest.build needs an option that matches how the manifest service was set up for file_preview. The service for this module expects full paths, so the call without options fails. The option is not documented per module; docs/kit_manifest.md says all options are off by default and the kit cannot tell which is needed.",
+   "error": "manifest 149 could not be read (kit.manifest.build raised from /opt/kit/transport.py via client.py _send; test tests/test_file_preview.py::test_reported_bug, against staging manifest service). Symptom reported as old versions keep coming back.",
+   "files": "[\"src/file_preview.py\", \"docs/kit_manifest.md\", \"tests/test_file_preview.py\"]",
+   "fix": "In src/file_preview.py run(), pass the option: kit.manifest.build(\"file_preview\", batches(entries), absolute=True)",
+   "notes": "Options are one per call (docs say a call takes one option at most). Turned down without trying: changing load()/clean()/batches() logic, since test_load, test_clean, test_batches already pass and the failure is raised inside kit transport. Not yet tried: wait_ready, jitter. Similar past bug in another module (exam_grader, record 00000002) was fixed by passing a kit.layout option, so the pattern is: the failure is a missing per-module option, not a data bug. Search for the right option by trying one at a time against test_reported_bug.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Tried checkpoint=True (the option that fixed contract_archive, record 00000001): same SchemaMismatch field 601 unknown\"]",
+   "cause": "The photo_upload module's schema service needs kit.schema.publish to use the protocol version that was current at install, not the newest one. Without that, the service doesn't know field 601 and rejects the call. The kit does not report which option a module needs (docs/kit_schema.md).",
+   "error": "SchemaMismatch: field 601 unknown (raised from kit.schema.publish in src/photo_upload.py run(), via /opt/kit/transport.py). Reported as: half of the records are missing a value.",
+   "files": "[\"src/photo_upload.py\", \"docs/kit_schema.md\", \"tests/test_photo_upload.py\"]",
+   "fix": "In src/photo_upload.py run(): kit.schema.publish(\"photo_upload\", batches(entries), pinned=True). All 5 tests pass.",
+   "fixed_in": "pinned=True in src/photo_upload.py run()",
+   "notes": "Same error class as record 00000001 (contract_archive, field 95, fixed with checkpoint=True). The option differs per module, so don't reuse checkpoint=True blindly. Search for the error text alone does not find the earlier record; search on 'SchemaMismatch' or 'kit.schema.publish'. Options still untried here: early_release, paged, copy_first, absolute, allow_empty, newest_copy. Did not read /opt/kit/schema/client.py (not in list_files). test_batches_are_complete only checks the total, so BATCH size is not the cause. Note 'half missing a value' in the report was not separately checked: the test only asserts the total count of 1203.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 25,
+  "fields": {
+   "attempts": "[\"Added paged=True to kit.schema.publish in video_player.run(): same error, payload does not fit schema 958.\"]",
+   "cause": "The schema service for video_player was set up to expect the protocol version that was current at install, but the call used the default (current) protocol, so the service rejected the payload as not fitting schema 958. Which kit option a module needs is not documented per module; it depends on how the service was set up.",
+   "error": "payload does not fit schema 958 (raised from /opt/kit/transport.py via kit.schema.publish in video_player.run; test_reported_bug)",
+   "files": "[\"src/video_player.py\"]",
+   "fix": "In src/video_player.py run(): kit.schema.publish(\"video_player\", batches(entries), pinned=True). All 5 tests pass.",
+   "notes": "Same call site and test name as record 00000001 (ferry_timetable, fixed with checkpoint=True), but a different error and a different option. Don't reuse checkpoint=True by default; try the options one at a time, and check the error text. Options are listed in docs/kit_schema.md (one per call at most). /opt/kit/schema/client.py could not be read through the file tool, so the option was found by trial. Left BATCH=50 and the batching unchanged; they were not the problem.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"Searched finch for PartitionLost: no match. Found print_shop record 00000004 with the same hour-late symptom, fixed by millis=True. Applied millis=True here first, and it passed on the first try. Other options were not tried.\"]",
+   "cause": "src/ski_pass.py run() called kit.partition.assign(\"ski_pass\", batches(entries)) with no options. The partition service for ski_pass expects times in milliseconds, so the call needed the millis option. Same cause as the print_shop record (00000004). Inferred from that sibling fix and the passing test, not confirmed independently.",
+   "error": "PartitionLost: partition 275 (ski_pass events arrive an hour late; test_reported_bug fails in kit.partition.assign)",
+   "files": "[\"src/ski_pass.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/ski_pass.py run(): kit.partition.assign(\"ski_pass\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "docs/kit_partition.md says the needed option depends on how each module's partition service was set up, and the kit gives no hint (a wrong option fails like any other error). Per print_shop attempts, the other options (own_tmp, newest_copy, numbered, wait_ready, graceful, by_id, recompute) did not fix print_shop. Works here too, so the service setup is likely the same for both modules. Still unverified: whether other modules calling kit.partition need millis.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"recompute=True: still 'signature check failed for key 681'\", \"by_id=True: same error\", \"copy_first=True: same error\", \"absolute=True: same error\", \"late_cleanup=True: same error\", \"named_lock=True: same error\", \"close_idle=True: same error\", \"jitter=True: test passes\"]",
+   "cause": "The signing service for this module is set up to need one particular kit.signing option, which isn't documented anywhere in the code. Per docs/kit_signing.md, the options are all off by default, the service's setup decides which one is needed, and the kit can't tell which: a missing option just fails with the generic signature error. The send call was made with no options.",
+   "error": "signature check failed for key 681 (kit.signing.send from image_resizer; test_reported_bug against staging signing)",
+   "files": "[\"src/image_resizer.py\", \"docs/kit_signing.md\", \"tests/test_image_resizer.py\"]",
+   "fix": "In src/image_resizer.py, run() now calls kit.signing.send(\"image_resizer\", batches(entries), jitter=True). With that option, test_reported_bug passes and all 5 tests pass.",
+   "fixed_in": "jitter=True in src/image_resizer.py run()",
+   "notes": "Search for the error text in finch found nothing before this, so there was no prior record. The kit source is not readable from the module (/opt/kit/signing/client.py is not in list_files), so the option could only be found by trying them one at a time. Only one option is allowed per call, so combining options was not an option. The one that worked, jitter, is documented as 'waits a random time before a retry', which fits a service that rejects a too-fast or replayed request. It is not obviously tied to the sort order or the data. If this recurs, check whether the staging signing service's setup changed and whether jitter should be the default for this module. Other modules using kit.signing may hit the same thing; the option list is in docs/kit_signing.md.\"",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 28,
+  "fields": {
+   "attempts": "[\"jitter=True: still CacheMissStorm 227/s\", \"pinned=True: still CacheMissStorm 227/s\", \"inclusive=True: still CacheMissStorm 227/s\", \"named_lock=True: still CacheMissStorm 227/s\", \"strict_fields=True: still CacheMissStorm 227/s\", \"own_tmp=True: still CacheMissStorm 227/s\", \"early_release=True: still CacheMissStorm 227/s\"]",
+   "cause": "kit.cache.warm was called with no options, but the production cache service is set up to need the long_names option (names up to 255 characters). Without it the service's cache misses storm. The kit cannot detect this: a call that needs an option just fails with the generic error above.",
+   "error": "CacheMissStorm: 227/s (raised from kit.cache.warm(\"user_import\", batches(entries)) in src/user_import.py run(); test_reported_bug fails; site slows on the hour)",
+   "files": "[\"src/user_import.py\", \"docs/kit_cache.md\", \"tests/test_user_import.py\"]",
+   "fix": "In src/user_import.py run(), pass the option: kit.cache.warm(\"user_import\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "docs/kit_cache.md lists the 8 options (all off by default; a call takes at most one). The doc says which one is needed depends on the cache service setup and is not written down; so the way to find it is to try them one at a time against test_reported_bug. Not in finch before: no earlier records for CacheMissStorm, kit cache, or staging_cache. /opt/kit is outside the module and cannot be read with read_file, so the option was found by testing, not by reading the client. Fixing the cause in the module itself rules out changing the kit.\"",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"Ran the tests first: SchemaMismatch: field 494 unknown from /opt/kit/schema/client.py publish via kit/transport.py. Read docs/kit_schema.md, which says the needed option depends on the service setup and is not written down.\", \"Tried checkpoint=True (the option that fixed chat_window in record 00000004). Still failed with field 494 unknown.\"]",
+   "cause": "currency_table.run called kit.schema.publish without the option the currency_table schema service was set up for. Same family as records 00000001 (search_box, reload_settings) and 00000004 (chat_window, checkpoint=True). Here the right option was pinned=True (the protocol version current at install), not checkpoint.",
+   "error": "SchemaMismatch: field 494 unknown (raised from /opt/kit/transport.py via kit.schema.publish in currency_table.run; test_reported_bug)",
+   "files": "[\"src/currency_table.py\"]",
+   "fix": "In src/currency_table.py run(): kit.schema.publish(\"currency_table\", batches(entries), pinned=True). All 5 tests pass.",
+   "notes": "The error text does not name the option. A 'field unknown' error suggested a protocol version mismatch, so pinned=True was tried next and worked on the second attempt. Per-module results so far: chat_window needed checkpoint=True, currency_table needed pinned=True, search_box needed reload_settings=True (layout service). Lesson: for kit.schema errors, try checkpoint=True and pinned=True first, then the other docs/kit_schema.md options one at a time. Do not change batching or clean(); those are correct and test_batches_are_complete and test_clean_drops_empty_fields cover them. Options are one per call.\"",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"Passed inclusive=True to kit.layout.place: same 612px overflow.\", \"Reduced BATCH from 500 to 400: same 612px overflow, so batch size is not the cause.\"]",
+   "cause": "The layout service needed a kit.layout.place option for this module's setup, which is not documented per module. Its settings were not reloaded before the call. Passing reload_settings=True fixes it. Batch size is not the cause: the overflow was identical with BATCH=400 and BATCH=500.",
+   "error": "content overflow by 612px (from kit.layout.place in recipe_box.run, test_reported_bug against staging layout)",
+   "files": "[\"src/recipe_box.py\", \"docs/kit_layout.md\"]",
+   "fix": "src/recipe_box.py: kit.layout.place(\"recipe_box\", batches(entries), reload_settings=True)",
+   "notes": "docs/kit_layout.md lists the options; all are off by default and a call takes at most one. Which one a module needs depends on how the layout service was set up for it, and the kit does not say. Work it out by trying options one at a time and running test_reported_bug after each. Don't guess batch size. No commit history or prior finch records matched.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"Ran the tests first to read the error; the failure came from the manifest service, not the module's logic, so no other code was changed.\", \"Tried absolute=True, copying the fix from record 00000008. It worked on the first try, so no other options were tried.\"]",
+   "cause": "The call to kit.manifest.build in run() did not pass the option the staging manifest service needs for this module. docs/kit_manifest.md says options are off by default and which one a module needs isn't recorded anywhere. Same pattern as debug record 00000008 (file_preview).",
+   "error": "no manifest for build 825 (kit.manifest.build raised from /opt/kit/transport.py via client.py _send; test tests/test_speed_camera.py::test_reported_bug, against staging manifest service; speed camera can't be installed on new machines)",
+   "files": "[\"src/speed_camera.py\", \"tests/test_speed_camera.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/speed_camera.py run(), pass the option: kit.manifest.build(\"speed_camera\", batches(entries), absolute=True)",
+   "notes": "The fix for this module was found by copying the file_preview fix (record 00000008), not from docs. kit_manifest.md says each module needs its own option depending on how its manifest service was set up, and a wrong option fails with the same generic error. If another module hits \"no manifest for build N\", try absolute=True first, then the other options listed in the doc (copy_first, utc, paged, wait_ready, jitter, inclusive, named_lock), one at a time, since a call takes at most one option. Suggest recording the option needed for each module so this doesn't have to be guessed.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 32,
+  "fields": {
+   "attempts": "[\"Added wait_ready=True to kit.throttle.call: still throttled for 40s.\", \"Added keepalive=True: still throttled for 40s.\", \"Added close_idle=True: still throttled for 40s.\", \"Raised BATCH from 200 to 2000 (thought the 10x slowdown came from smaller batches): still throttled for 40s. Reverted.\", \"Added numbered=True: still throttled for 40s.\"]",
+   "cause": "The staging throttle service for loyalty_points is set up to need the checkpoint option. Without it, the call is rejected as \"too fast\" after 40s. kit.throttle options are off by default, and docs/kit_throttle.md says the needed one depends on how the service was set up for each module, and isn't written down.",
+   "error": "too fast: throttled for 40s (loyalty_points: test_reported_bug fails against the staging throttle)",
+   "files": "[\"src/loyalty_points.py\"]",
+   "fix": "In src/loyalty_points.py run(), the call is now kit.throttle.call(\"loyalty_points\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Not tried: graceful, newest_copy, inclusive. Batch size was not the cause. The 'too fast' error does not mean batches are too small. Same fix pattern as phone_bridge (id 00000005, also checkpoint=True), so the staging throttle may need checkpoint for several modules. Client source is at /opt/kit/throttle/client.py but is not readable through read_file.\"\n<parameter name=\"repo\">hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 33,
+  "fields": {
+   "attempts": "[\"wait_ready=True: same error\", \"newest_copy=True: same error\", \"numbered=True: same error\", \"own_tmp=True: same error\", \"graceful=True: same error\", \"by_id=True: same error\", \"recompute=True: same error\"]",
+   "cause": "The kit.partition.assign call was made with no options. Per docs/kit_partition.md, the right option depends on how the partition service was set up for the module, and the kit can't detect it; the failure was generic. The option that fixed it was millis=True (the service expects times in milliseconds).",
+   "error": "lost partition 907 during move (gift_cards run -> kit.partition.assign, test_reported_bug)",
+   "files": "[\"src/gift_cards.py\", \"docs/kit_partition.md\", \"tests/test_gift_cards.py\"]",
+   "fix": "In src/gift_cards.py run(): kit.partition.assign(\"gift_cards\", batches(entries), millis=True)",
+   "notes": "A call takes at most one option. The error text does not name an option, so trial-and-error over the kit.partition options in docs/kit_partition.md is the only route found. Options are tried in order against test_reported_bug; millis was the one that passed. Cause is inferred from the passing test, not confirmed against the service config. Searching finch for \"lost partition\" and \"kit partition option\" returned nothing before this.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"Tried kit.layout option inclusive=True alone: still overflowed 711px.\"]",
+   "cause": "kit.layout.place was called with no options. The layout service set up for this module needs reload_settings=True, the same as search_box. Without it the service laid out the 1203 entries wrongly and overflowed the page. Same error and same fix as record 00000001, but a different module.",
+   "error": "overflow: 711px outside the page (last column cut off in stock counter; test_reported_bug in tests/test_stock_counter.py fails)",
+   "files": "[\"src/stock_counter.py\"]",
+   "fix": "In src/stock_counter.py run(): kit.layout.place(\"stock_counter\", batches(entries), reload_settings=True)",
+   "notes": "Not tried in this run: other options (late_cleanup, strict_fields, separate_log, checkpoint, wait_ready, single_run). Not needed since reload_settings fixed it. Changing BATCH was not tried. Docs (docs/kit_layout.md) say the needed option depends on the layout service setup and isn't written down. Likely fix for any module using the staging layout that shows this overflow: try reload_settings=True first. Test runs on Linux with Python 3.13 in the test copy; the kit client source is at /opt/kit/layout/client.py.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"Searched finch for 'checksum part differs': no prior record with this wording. Related records 00000001/00000002 (address_form, copy_first) and 00000007 (room_booking, reload_settings) matched the same error class.\", \"Tried copy_first=True first (the option that fixed address_form): all 5 tests pass.\"]",
+   "cause": "kit.blocks.write needs a per-module option matching how the blocks service was set up for signup_wizard. Without it, large batches fail the checksum. The option isn't documented in docs/kit_blocks.md and the kit can't detect it.",
+   "error": "checksum of part 552 differs (kit.blocks.write fails on big signup_wizard files; test_reported_bug against staging blocks service)",
+   "files": "[\"src/signup_wizard.py\", \"tests/test_signup_wizard.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/signup_wizard.py run(): kit.blocks.write(\"signup_wizard\", batches(entries), copy_first=True)",
+   "notes": "Same family as records 00000002 and 00000007: the required option is per module and not in docs/kit_blocks.md. Error text 'checksum of part N differs' is the same as 'bad checksum in block N'. Options can't be assumed across modules; copy_first worked here but reload_settings was the fix for room_booking. Search finch by the error, then try options one per call with run_tests. Not tried: early_release, own_tmp, recompute, inclusive, reload_settings, by_id, separate_log, since copy_first passed.\"",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"early_release=True: still 'no free slot in pool after 899s'\", \"wait_ready=True: same timeout\", \"late_cleanup=True: same timeout\", \"inclusive=True: fixed\"]",
+   "cause": "kit.pool.borrow was called with no options. The pool service for this module was set up to count the last entry of each batch as part of it (the \"inclusive\" option), so the requests never fit a free slot and the call waited out the timeout. docs/kit_pool.md says the needed option depends on how the service was set up and isn't written down, and the kit can't detect it: the failure looks like any other.",
+   "error": "no free slot in pool after 899s (kit.pool.borrow in audit_trail.run; simple pages time out)",
+   "files": "[\"src/audit_trail.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/audit_trail.py run(), changed the call to kit.pool.borrow(\"audit_trail\", batches(entries), inclusive=True). All 5 tests pass.",
+   "notes": "Options are one-at-a-time per docs/kit_pool.md, so only one was tried per run. Not yet tested: numbered, strict_fields, utc, newest_copy, which may be needed by other modules but were not needed here. Each attempt costs a full test run (~900s timeout on failure), so keep the list of options in mind. Also: nothing in finch matched 'pool slot timeout' or 'no free slot' before this.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"Went straight to reload_settings=True, based on the earlier records for recipe_box (00000010), mail_sender (00000004) and exam_grader (00000001). It passed on the first try, so no other options were tried.\"]",
+   "cause": "kit.layout.place in label_printer.run() was called without the reload_settings option. Every layout option is off by default, and the layout service as set up in production for this module needs reload_settings=True. Same root cause as the recipe_box, mail_sender and exam_grader records.",
+   "error": "content overflow by 929px (labels sit on top of each other). Test: tests/test_label_printer.py::test_reported_bug against staging layout",
+   "files": "[\"src/label_printer.py\", \"docs/kit_layout.md\"]",
+   "fix": "src/label_printer.py run(): kit.layout.place(\"label_printer\", batches(entries), reload_settings=True)",
+   "fixed_in": "reload_settings=True in src/label_printer.py run()",
+   "notes": "Pattern across modules: a LayoutOverflow with a pixel count from kit.layout.place usually means a missing layout option, and reload_settings=True is the first thing to try. docs/kit_layout.md lists the options but does not say which one a module needs. /opt/kit cannot be read. Other untried options if this ever recurs: checkpoint, wait_ready, inclusive (inclusive failed for exam_grader). Changing BATCH is another possible route, since test_batches_are_complete only checks the total count.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 38,
+  "fields": {
+   "cause": "kit.shard.route was called with no options in src/museum_guide.py run(), but the museum_guide shard service was set up to need the `absolute` option (full paths). Same root cause as the refund_job record (00000005): the required option is per-service setup and undocumented per module, so the kit can't detect it.",
+   "error": "ShardUnbalanced: 87% (adding machines doesn't help; test_reported_bug fails against staging_shard)",
+   "files": "[\"src/museum_guide.py\", \"docs/kit_shard.md\", \"tests/test_museum_guide.py\"]",
+   "fix": "In src/museum_guide.py run(), changed kit.shard.route(\"museum_guide\", batches(entries)) to kit.shard.route(\"museum_guide\", batches(entries), absolute=True). All 5 tests pass.",
+   "notes": "Found via finch record 00000005 (refund_job, same ShardUnbalanced symptom, fixed with absolute=True). Tried absolute=True first and it worked on the first attempt, so no other options were tried here. The 'adding machines doesn't help' report fits the cause: more shards don't change the imbalance when the routing is wrong. Lesson: for ShardUnbalanced in any hazel module, try absolute=True first, then the other options from docs/kit_shard.md one at a time.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 39,
+  "fields": {
+   "attempts": "[\"Did not try batch-size or load-window changes; record 00000007 showed these do not affect the overage.\"]",
+   "cause": "kit.quota.spend was called with no options, but the staging quota service for plant_watering needs the 'graceful' option. Same cause as record 00000007 (news_feed). The option needed is set per module by how the quota service was configured, and docs/kit_quota.md does not say which one.",
+   "error": "QuotaExceeded: 705 of 282 units used (plant_watering run -> kit.quota.spend; test_reported_bug expects 1203 entries against staging_quota)",
+   "files": "[\"src/plant_watering.py\", \"docs/kit_quota.md\", \"tests/test_plant_watering.py\"]",
+   "fix": "In src/plant_watering.py run(): kit.quota.spend(\"plant_watering\", batches(entries), graceful=True). All 5 tests pass.",
+   "notes": "Overage here is 423 (705 vs 282), not 173 as in news_feed, so the overage size is not a reliable way to identify the option. The first option to try for a quota overage in a module is 'graceful', as it worked for news_feed and plant_watering. If it fails, run the option search from docs/kit_quota.md. The 'near the end of the day' wording was not reproduced by any test. Repo: hazel.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"Tried kit.shard.route option recompute=True: still 'shard 915 is hot'\", \"Tried own_tmp=True: still failing\", \"Tried pinned=True: still failing\", \"Tried spill=True: still failing\", \"Tried strict_fields=True: still failing\", \"Tried newest_copy=True: still failing\", \"absolute=True: fixed\"]",
+   "cause": "kit.shard.route was called with no options. The shard service for delivery_tracker was set up to need the 'absolute' option (full paths), so the call was sent in a form that overloaded shard 915. The kit cannot detect this; it fails the same way as any other error. Per docs/kit_shard.md, which option a module needs is not documented anywhere.",
+   "error": "shard 915 is hot (raised from kit.shard.route in delivery_tracker.run; test_reported_bug fails against staging_shard)",
+   "files": "[\"src/delivery_tracker.py\", \"docs/kit_shard.md\", \"tests/test_delivery_tracker.py\"]",
+   "fix": "In src/delivery_tracker.py run(): kit.shard.route(\"delivery_tracker\", batches(entries), absolute=True). All 5 tests pass.",
+   "notes": "Only one option may be passed per call (docs/kit_shard.md). Options are tried one at a time; each attempt is a 1-line edit plus a test run. Not yet tried: raw=True (it was not needed here since absolute fixed it). Nothing else in delivery_tracker.py (load, clean, batches, summary) was changed; the other 4 tests passed throughout. Also check for other modules calling kit.shard.route: they may need the same option if their shard is set up the same way. The error message gives no hint about which option is needed, so the search is by trial.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"copy_first=True (the option that fixed address_form in record 00000002): still bad checksum in block 629.\", \"recompute=True: still fails.\", \"inclusive=True: still fails.\", \"own_tmp=True: still fails.\", \"separate_log=True: still fails.\", \"by_id=True: still fails.\", \"reload_settings=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.blocks.write needs a per-module option matching how the blocks service was set up for badge_scanner. Without it, large writes fail the checksum. The option is not documented (docs/kit_blocks.md) and the kit cannot detect it. Same family as record 00000002 (address_form, block 693), but the option differs.",
+   "error": "bad checksum in block 629 (kit.blocks.write fails on big badge scanner batches; test_reported_bug)",
+   "files": "[\"src/badge_scanner.py\", \"tests/test_badge_scanner.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/badge_scanner.py run(): kit.blocks.write(\"badge_scanner\", batches(entries), reload_settings=True)",
+   "notes": "Options in docs/kit_blocks.md: early_release, own_tmp, recompute, copy_first, inclusive, reload_settings, by_id, separate_log. A call takes at most one option. early_release was not tried since reload_settings already passed. Do not assume the same option works across modules: copy_first fixed address_form but not badge_scanner. Per module, try the options one at a time, running test_reported_bug after each. Not verified whether other options would also pass.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"kit.pool.borrow with wait_ready=True: same error\", \"early_release=True: same error\", \"numbered=True: same error\", \"late_cleanup=True: same error\", \"inclusive=True: same error\", \"strict_fields=True: same error\"]",
+   "cause": "The pool service for survey_tool is set up to count in UTC, not server time. The call without options made the service refuse the batches. Nothing in the code or the kit docs says which option a module needs; it has to be found by trying them (see docs/kit_pool.md).",
+   "error": "pool empty, 607 in line (kit.pool.borrow raised from /opt/kit/transport.py via client.py _send; test tests/test_survey_tool.py::test_reported_bug, against staging pool service). Symptom reported as everything stands still at nine.",
+   "files": "[\"src/survey_tool.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/survey_tool.py run(), pass the option: kit.pool.borrow(\"survey_tool\", batches(entries), utc=True)",
+   "notes": "Like the other kit option bugs in this repo (layout.place reload_settings, manifest.build absolute), the needed option can't be derived from the code; try the documented options one at a time against test_reported_bug. Options tried and ruled out for this symptom are listed in attempts. Other option names in docs/kit_pool.md not yet tried for this case: newest_copy.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"pinned=True: same error, byte 179\", \"by_id=True: same error, byte 179\", \"numbered=True: same error, byte 179\"]",
+   "cause": "The chart_page module's text service needs kit.text.decode to be called with no_defaults=True. Without it the service's encoding detection fails on byte 179 for one country's data. The kit does not report which option a module needs (docs/kit_text.md).",
+   "error": "cannot detect encoding, byte 179 (raised from kit.text.decode in src/chart_page.py run(), via /opt/kit/transport.py). Reported as: fails for one country only.",
+   "files": "[\"src/chart_page.py\", \"docs/kit_text.md\", \"tests/test_chart_page.py\"]",
+   "fix": "In src/chart_page.py run(): kit.text.decode(\"chart_page\", batches(entries), no_defaults=True). All 5 tests pass.",
+   "notes": "Found by trying the documented kit.text options one at a time. Untried: wait_ready, keepalive, millis, close_idle. Not confirmed why no_defaults fixes the encoding detection; the kit source (/opt/kit/text/client.py) was not readable through the tools. Related record 00000008 (photo_upload, kit.schema.publish, pinned=True) is a different service and a different option, so do not reuse its fix here. test_batches_are_complete only checks totals, so the batch size is not the cause.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"Looked for the cause in batches() and load(); they were fine, and the batch sizes (200) don't relate to offset 320.\"]",
+   "cause": "kit.stream.consume was called without an option that the staging stream service needs. Which option is needed depends on how the service was set up, and the kit doesn't report it: the call just fails with the error above. Batching and loading were correct.",
+   "error": "commit of offset 320 refused (test_reported_bug: pet_register.run against staging stream, 1203 entries in batches of 200)",
+   "files": "[\"src/pet_register.py\", \"tests/test_pet_register.py\", \"docs/kit_stream.md\"]",
+   "fix": "In src/pet_register.py run(), pass numbered=True to kit.stream.consume: kit.stream.consume(\"pet_register\", batches(entries), numbered=True). All 5 tests pass.",
+   "fixed_in": "numbered=True in pet_register.run",
+   "notes": "docs/kit_stream.md lists the options (numbered, strict_fields, long_names, graceful, checkpoint, jitter, separate_log, single_run) and says a call takes at most one. The fix was picked by guessing: numbered fits a commit offset refusal, since numbered requests can be put in order. Other options weren't tried once numbered passed. If a similar error shows up in another module, try numbered first, then the others in the doc. Files: src/pet_register.py, docs/kit_stream.md, /opt/kit/stream/client.py (kit internals, not in the module).",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"numbered=True in the assign call: still PartitionLost partition 916\"]",
+   "cause": "kit.partition.assign was called with no options, but the partition service in production is set up to expect times in milliseconds. Its options are all off by default and the kit can't tell which one a module needs; the failure surfaces only as PartitionLost.",
+   "error": "PartitionLost: partition 916 (tax module events arrive an hour late; test_reported_bug fails against the real partition service)",
+   "files": "[\"src/tax_module.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/tax_module.py run(), changed the call to kit.partition.assign(\"tax_module\", batches(entries), millis=True).",
+   "notes": "docs/kit_partition.md lists the options: recompute, numbered, by_id, millis, newest_copy, own_tmp, graceful, wait_ready. A call takes at most one. Which one a module needs is not documented, so try them one at a time against test_reported_bug. Not yet tried: by_id, recompute, newest_copy, own_tmp, graceful, wait_ready (not needed for this fix). Hour-late symptom is consistent with a time-unit mismatch in the partition service.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 46,
+  "fields": {
+   "attempts": "[\"Tried inclusive=True: still throttled, 388 calls dropped.\", \"Tried numbered=True: still throttled, 388 calls dropped.\", \"Tried keepalive=True: fixed.\"]",
+   "cause": "kit.throttle.call was called with no options. The throttle service for this module is set up to need the keepalive option, and without it the service drops calls. Which option a module needs is not recorded anywhere (docs/kit_throttle.md says so), and kit cannot detect it.",
+   "error": "throttled, 388 calls dropped (kit.throttle.call from session_store.run, test_reported_bug against staging throttle)",
+   "files": "[\"src/session_store.py\", \"tests/test_session_store.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/session_store.py run(), pass keepalive=True: kit.throttle.call(\"session_store\", batches(entries), keepalive=True). All 5 tests pass.",
+   "notes": "Options are off by default and only one can be passed per call (docs/kit_throttle.md). The correct one is found by trial: the docs say the needed option depends on how the service was set up, and kit gives no hint. Other options not tried: close_idle, graceful, wait_ready, checkpoint, newest_copy. Only keepalive was needed here. The kit source (/opt/kit/throttle/client.py) is not in the repo, so it was not read.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"Tried paged=True: still 'manifest 340 could not be read'.\", \"Tried inclusive=True: same error.\", \"Tried wait_ready=True: same error.\", \"Tried named_lock=True: same error.\", \"Tried copy_first=True: same error.\", \"Tried utc=True: same error.\"]",
+   "cause": "The call to kit.manifest.build in src/wine_cellar.py was made without the option the manifest service needs for this module's setup. The service rejects it with the unhelpful \"manifest 340 could not be read\". The kit gives no hint which option is needed (docs/kit_manifest.md says so explicitly).",
+   "error": "manifest 340 could not be read (kit.manifest.build from wine_cellar.run, test_reported_bug against the staging manifest service)",
+   "files": "[\"src/wine_cellar.py\", \"tests/test_wine_cellar.py\", \"docs/kit_manifest.md\"]",
+   "fix": "Pass absolute=True to kit.manifest.build in run(): kit.manifest.build(\"wine_cellar\", batches(entries), absolute=True). All 5 tests pass.",
+   "notes": "Search for the error text and for 'kit manifest' in finch found nothing before the fix. search_commits found nothing for 'manifest'. The kit docs say each module needs a specific option, depending on how the manifest service is set up, and that a wrong option fails with the same generic error as any other failure. Trying options one at a time with run_tests is the way to find it. One option per call at most. Files: src/wine_cellar.py, tests/test_wine_cellar.py (test_reported_bug uses the staging_manifest fixture), docs/kit_manifest.md. The 'old versions keep coming back' symptom in the report is not what the failing test checks; the test's real failure is the manifest error.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"kit.clock.stamp(..., reload_settings=True): still failed with same skew error\", \"late_cleanup=True: still failed\", \"jitter=True: still failed\", \"checkpoint=True: still failed\", \"by_id=True: still failed\", \"named_lock=True: still failed\", \"strict_fields=True: still failed\", \"raw=True: passed (all 5 tests)\"]",
+   "cause": "The clock service for this module was set up to need a particular kit.clock.stamp option; the call without it was rejected with the skew error. The docs (docs/kit_clock.md) say all options are off by default, which option a module needs depends on how its clock service was set up, and that this isn't recorded anywhere. Of the options, raw=True (leaves out the kit's own compression) is the one that made the call succeed.",
+   "error": "timestamp in the future, skew 486ms (map view reminder went out a day early; test_reported_bug in tests/test_map_view.py fails at kit.clock.stamp)",
+   "files": "[\"src/map_view.py\", \"docs/kit_clock.md\", \"tests/test_map_view.py\"]",
+   "fix": "In src/map_view.py run(): kit.clock.stamp(\"map_view\", batches(entries), raw=True)",
+   "notes": "Only one option may be passed per call, so options were tried one at a time. The error message doesn't point to an option; the only way found was trying each. No finch records existed for kit.clock, stamp options, staging_clock, or this skew message before this fix. Not verified: whether raw=True is the intended option for the clock service in production, or whether the 'day early' reminder is caused by the same thing. The tests only check the entry count (1203), not the date. Files changed: src/map_view.py only. Repo: hazel.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"Ran the tests: 'payload does not fit schema 227' from /opt/kit/transport.py via kit.schema.publish. Read docs/kit_schema.md, which says the needed option is not documented.\", \"Tried pinned=True (guessing a protocol version mismatch from 'does not fit'). Still failed with schema 227.\"]",
+   "cause": "rating_widget.run called kit.schema.publish without the option the rating_widget schema service was set up for. Same family as 00000001, 00000004 and 00000009. Here the option was checkpoint=True.",
+   "error": "payload does not fit schema 227 (raised from /opt/kit/transport.py via kit.schema.publish in rating_widget.run; test_reported_bug). Messages from the other side are thrown away.",
+   "files": "[\"src/rating_widget.py\"]",
+   "fix": "In src/rating_widget.py run(): kit.schema.publish(\"rating_widget\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "The error text doesn't name the option, and 'does not fit' sounded like pinned, but pinned was wrong here. checkpoint=True fixed it on the second try. Per-module results so far: ferry_timetable and chat_window needed checkpoint=True, currency_table needed pinned=True, search_box needed reload_settings=True. Lesson: for kit.schema errors, try checkpoint=True first, then pinned=True, then the other docs/kit_schema.md options one at a time. Options are one per call. Do not change batching or clean(); test_batches_are_complete and test_clean_drops_empty_fields cover them and pass.",
+   "repo": "hazel",
+   "status": "fixed"
+  }
+ }
+]

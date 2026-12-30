@@ -1,0 +1,715 @@
+[
+ {
+  "agent": 1,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"Tried newest_copy=True: still fails with storm of misses\", \"Tried copy_first=True: still fails\", \"Tried inclusive=True: still fails\", \"Tried single_run=True: still fails\", \"Tried absolute=True: still fails\", \"Tried millis=True: still fails\", \"Tried utc=True: still fails\", \"separate_log=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "kit.cache.warm was called with no options, but the cache service for exam_grader is set up to need the separate_log option. Without it the warm fails with \"storm of misses\" on a cold cache.",
+   "error": "storm of misses, 660 per second (kit.cache.warm on first visit; test_reported_bug fails)",
+   "files": "[\"src/exam_grader.py\"]",
+   "fix": "In src/exam_grader.py run(): kit.cache.warm(\"exam_grader\", batches(entries), separate_log=True)",
+   "notes": "docs/kit_cache.md says the needed option depends on how the cache service was set up and is not written down; the kit cannot tell you which one. Options are guessed by trying them one at a time. A call takes one option at most. finch had no prior records on kit.cache options before this bug.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"early_release=True: still deadlock 642\", \"single_run=True: still deadlock 642\", \"reload_settings=True: still deadlock 642\", \"newest_copy=True: still deadlock 642\", \"raw=True: still deadlock 642\", \"recompute=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "kit.records.change(\"tax_module\", batches(entries)) was called with no options, but the records service for tax_module is set up to need the recompute option. Without it the call deadlocks and gives up after 642 tries. docs/kit_records.md lists the options but says which one a module needs is not written down and the kit cannot tell.",
+   "error": "gave up after deadlock 642 (kit.records.change in tax_module.run; test_reported_bug fails, hangs when busy)",
+   "files": "[\"src/tax_module.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/tax_module.py run(): kit.records.change(\"tax_module\", batches(entries), recompute=True)",
+   "fixed_in": "recompute=True in src/tax_module.py run()",
+   "notes": "Not yet tried in this bug: no_defaults, long_names (options from docs/kit_records.md). Same pattern as finch record 00000001 (kit.cache.warm needing separate_log in exam_grader): the needed option is per-module service setup, found only by trying options one at a time; a call takes one option at most. Options are guessed, not derivable from the code. Batch size and load() were not changed.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"Reduced BATCH from 50 to 20: same LayoutOverflow 539px.\", \"Tried BATCH = 1: same 539px, so batch size is not the cause.\", \"Passed raw=True: same error.\", \"Passed strict_fields=True: same error.\", \"Passed late_cleanup=True: same error.\", \"Passed millis=True: same error.\", \"Passed wait_ready=True: same error.\", \"Passed allow_empty=True: same error.\"]",
+   "cause": "The layout service in this setup needed the kit.layout option keepalive=True. Without it, the call fails with a LayoutOverflow error that reports a size, which is misleading. Batch size was not the cause: the error stayed at 539px for BATCH=1, 20, and 50. Per docs/kit_layout.md, the needed option depends on how the layout service was set up, and the kit can't tell which one is needed.",
+   "error": "LayoutOverflow: 539px from kit.layout.place(\"gift_cards\", batches) in test_reported_bug (staging_layout fixture). Printout had empty pages.",
+   "files": "[\"src/gift_cards.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/gift_cards.py run(), changed the call to kit.layout.place(\"gift_cards\", batches(entries), keepalive=True). BATCH stays at 50. All 5 tests pass.",
+   "notes": "Only one option is allowed per call. Options were tried one at a time in the order raw, strict_fields, late_cleanup, millis, wait_ready, allow_empty, keepalive. keepalive was the one that passed. Caveat: this was found by trial, not by reading the layout client (/opt/kit/layout/client.py is not readable from here). The reason keepalive fixes a size overflow is not known. Other modules using kit.layout may hit the same error and need the same option. Check their staging setup before changing batch sizes.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"Tried raw=True (leaves out kit compression): still 'content overflow by 386px'.\", \"Tried strict_fields=True: still failed with the same error.\", \"Tried late_cleanup=True: still failed.\", \"Tried millis=True: still failed.\", \"Tried wait_ready=True: still failed.\", \"Tried keepalive=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "The layout service for this module needs a kit.layout option that is off by default. The docs (docs/kit_layout.md) say which option a module needs depends on how the service was set up, and that the kit cannot tell which one is needed. Passing keepalive=True to kit.layout.place made the call succeed. The exact mechanism by which keepalive affects the column overflow was not established.",
+   "error": "content overflow by 386px (kit.layout.place from nightly_backup.run, test_reported_bug, real layout service set up as in production)",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_layout.md\", \"tests/test_nightly_backup.py\"]",
+   "fix": "In src/nightly_backup.py run(): kit.layout.place(\"nightly_backup\", batches(entries), keepalive=True). All 5 tests pass.",
+   "notes": "Method used: the option was found by trial, one option per call, since docs/kit_layout.md says each module's needed option is not written down. Options not yet tried when fixed: allow_empty, jitter. Ideas considered and not pursued: changing BATCH size (test_batches_are_complete passes with the current size, and the error is about layout options, not batch count); changing clean() (it only drops empty fields and lowercases region, which should not widen content). Search of finch for 'overflow', 'layout service option' and 'staging_layout' found nothing before this fix. Next time, check the layout service configuration first if one is available, since trial and error is the only route otherwise.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"Tried keepalive=True: still CursorClosed cursor 830\", \"Tried close_idle=True: still CursorClosed cursor 830\", \"Tried inclusive=True: still CursorClosed cursor 830\", \"Tried early_release=True: still CursorClosed cursor 830\", \"Tried newest_copy=True: still CursorClosed cursor 830\", \"Tried own_tmp=True: still CursorClosed cursor 830\", \"Tried separate_log=True: still CursorClosed cursor 830\", \"Tried recompute=True: PASSED\"]",
+   "cause": "kit.cursor.walk was called with no options. The staging cursor service for this module is set up to need the 'recompute' option, so the walk was closed with CursorClosed on cursor 830. The kit doesn't say which option a module needs (see docs/kit_cursor.md), so it has to be found by trial.",
+   "error": "CursorClosed: cursor 830 (audit trail last page empty; test_reported_bug fails against the real staging cursor)",
+   "files": "[\"src/audit_trail.py\", \"docs/kit_cursor.md\"]",
+   "fix": "In src/audit_trail.py run(), changed kit.cursor.walk(\"audit_trail\", batches(entries)) to kit.cursor.walk(\"audit_trail\", batches(entries), recompute=True). All 5 tests pass.",
+   "notes": "The fix was found by trying each documented kit.cursor option one at a time (each call takes at most one). The kit doesn't read /opt/kit/cursor/client.py from this workspace, so the option can't be checked in source. The batch sizes and the empty-page logic in audit_trail.py were not the cause: batches(1203) already gave 7 batches with no empty one. If another module hits CursorClosed on a walk, try the options the same way; recompute was the one that worked for audit_trail's staging setup.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"paged=True: still ShardUnbalanced 47%\", \"newest_copy=True: still ShardUnbalanced 47%\"]",
+   "cause": "The shard service for wine_cellar was set up to count the last entry of each batch as part of that batch (inclusive). The module called kit.shard.route with default options, so the batch boundaries came out wrong and the service reported the shard as 47% unbalanced. The kit can't detect this itself; the docs say which option a module needs depends on how the service was set up, and that isn't written down.</cause>\n<parameter name=\"fix\">In src/wine_cellar.py run(): kit.shard.route(\"wine_cellar\", batches(entries), inclusive=True). All 5 tests pass.",
+   "error": "ShardUnbalanced: 47% raised from kit.shard.route in wine_cellar.run (test_reported_bug). Fine at night, bad at noon.",
+   "files": "[\"src/wine_cellar.py\", \"docs/kit_shard.md\", \"tests/test_wine_cellar.py\"]",
+   "fixed_in": "uncommitted (inclusive=True added to kit.shard.route call in src/wine_cellar.py)",
+   "notes": "Diagnosis method: docs/kit_shard.md lists the kit.shard.route options (all off by default; a call takes one option at most). Since the kit can't tell which one is needed, try them one at a time against test_reported_bug and keep the one that passes. Options not tried, because the batch-balance error points at batch boundaries: late_cleanup, copy_first, pinned, own_tmp, close_idle. The 'night vs noon' symptom is a red herring from the bug report; nothing in the code is time-dependent. Batching itself (batches() in wine_cellar.py, BATCH=500) was correct: test_batches_are_complete passes. Searching finch for 'ShardUnbalanced' and 'wine cellar' found nothing before this.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"early_release=True: still DeadlockDetected\", \"single_run=True: still DeadlockDetected\", \"reload_settings=True: still DeadlockDetected\", \"newest_copy=True: still DeadlockDetected\", \"raw=True: still DeadlockDetected\", \"no_defaults=True: still DeadlockDetected\", \"recompute=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "kit.records.change needed an option that the records service setup for this module requires. The kit docs say which option a module needs depends on how the service was set up and is not written down. Among the options tried, only recompute=True avoided the deadlock.",
+   "error": "DeadlockDetected: process 883 waits for 73 (kit.records.change in ferry_timetable.run; test_reported_bug fails against staging_records)",
+   "files": "[\"src/ferry_timetable.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/ferry_timetable.py run(): kit.records.change(\"ferry_timetable\", batches(entries), recompute=True)",
+   "fixed_in": "recompute=True in ferry_timetable.run",
+   "notes": "Options are tried one at a time by trial and error: docs/kit_records.md says a call takes at most one option and the kit cannot say which is needed. Not yet tried: long_names=True (the only option not tested). Root cause of why recompute avoids the deadlock is not established; the fix is verified only by the test passing. Similar to the exam_grader record (kit.cache.warm option fix), but that was a different kit call. Check whether the staging records setup changes before assuming recompute is right for production.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"Tried pinned=True first (the docs say it uses the protocol current at install); it made test_reported_bug pass, so the other options were not tried.\"]",
+   "cause": "kit.rows.insert was called with no options. The rows service for label_printer is set up for the protocol version that was current at install, so the default (current protocol) sends the batches in a form the service rejects as duplicates. Options in kit.rows are all off by default and the right one depends on how the service was set up; docs/kit_rows.md says this is not written down anywhere.",
+   "error": "key 129 exists, duplicate refused (label_printer, customer charged twice; test_reported_bug fails)",
+   "files": "[\"src/label_printer.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/label_printer.py run(): kit.rows.insert(\"label_printer\", batches(entries), pinned=True)",
+   "notes": "Not in finch before this: no prior records for kit.rows, duplicate refused, or staging_rows. If a different module hits the same error, try the kit.rows options one at a time (pinned first). A call takes only one option. Not tried: recompute, checkpoint, single_run, etc. Ideas not tried: changing BATCH size or deduping keys in clean() (the key clash is from the service, not from duplicate entries in the data).",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"paged=True: same error at page 767\", \"by_id=True: same error\", \"millis=True: same error\", \"utc=True: same error\"]",
+   "cause": "The snapshot service for this module was set up to need an option that isn't in the default call. docs/kit_snapshot.md says options are all off by default, and which one a module needs is not written down. Passing allow_empty=True fixes it.",
+   "error": "snapshot unusable at page 767 (kit.snapshot.take in loyalty_points.run, test_reported_bug)",
+   "files": "[\"src/loyalty_points.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/loyalty_points.py run(): kit.snapshot.take(\"loyalty_points\", batches(entries), allow_empty=True)",
+   "notes": "Options can be used one at a time, so each has to be tried alone. The kit cannot tell which option is needed; the error looks the same for any cause. Only the module file can be changed. Some options (graceful, absolute, separate_log) were not tried once allow_empty passed. The bug was in the call, not in the batching: test_batches_are_complete passed throughout.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"paged=True: same error 'unbalanced, shard 655 at limit'\", \"inclusive=True: same error\", \"newest_copy=True: same error\", \"late_cleanup=True: fixed, test_reported_bug passes\"]",
+   "cause": "kit.shard.route was called with default options, but the staging shard service for phone_bridge is set up to need the late_cleanup option. Per docs/kit_shard.md, options are off by default and the needed one depends on how the shard service was configured for the module; nothing in the code or docs says which one. Adding machines did not help because the failure is a configuration mismatch, not capacity.",
+   "error": "unbalanced, shard 655 at limit (raised from kit.shard.route in phone_bridge.run; test_reported_bug fails against staging shard, expects 1203 entries)",
+   "files": "[\"src/phone_bridge.py\", \"docs/kit_shard.md\", \"tests/test_phone_bridge.py\"]",
+   "fix": "In src/phone_bridge.py run(): kit.shard.route(\"phone_bridge\", batches(entries), late_cleanup=True). All 5 tests pass.",
+   "notes": "Found by trying each kit.shard option in turn against the staging test; docs/kit_shard.md lists the options (late_cleanup, newest_copy, inclusive, paged, copy_first, pinned, own_tmp, close_idle), all off by default. Only one option per call. Other options (copy_first, pinned, own_tmp, close_idle) were not tried after late_cleanup passed. Don't read 'at limit' as a capacity issue: adding machines won't fix it. Also not a batching bug: batches_are_complete passes and the 1203 entries split into 13 batches fine.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"numbered=True: still failed with same error\", \"wait_ready=True: still failed\", \"keepalive=True: still failed\", \"recompute=True: still failed\", \"millis=True: still failed\", \"utc=True: still failed\", \"absolute=True: passed\"]",
+   "cause": "kit.pool.borrow needs an option that depends on how the pool service was set up for the module. Per docs/kit_pool.md the required option is not written down and the kit does not report it; the failing call just says \"pool empty\". For video_player the service needed absolute=True (uses full paths).",
+   "error": "pool empty, 970 in line (video player stands still at nine; test_reported_bug fails on kit.pool.borrow)",
+   "files": "[\"src/video_player.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/video_player.py run(): kit.pool.borrow(\"video_player\", batches(entries), absolute=True). All 5 tests pass.",
+   "fixed_in": "absolute=True in video_player.run",
+   "notes": "Options are one per call (docs: at most one). Found by trying each option in turn; no finch records or commits matched \"pool empty\" or \"pool borrow\". Not yet checked: whether other modules calling kit.pool.borrow need the same option; the error text is misleading (it does not mention options).",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"raw=True: same ChecksumError\", \"recompute=True: same ChecksumError\", \"numbered=True: same ChecksumError\", \"utc=True: same ChecksumError\", \"paged=True: same ChecksumError\", \"absolute=True: same ChecksumError\", \"close_idle=True: test passes\"]",
+   "cause": "The blocks service for this module was set up to need the close_idle option. Without it, the service rejected the write with a checksum mismatch. The data and batching were fine.",
+   "error": "ChecksumError: block 527 does not match (from kit.blocks.write in coupon_check.run; test_reported_bug)",
+   "files": "[\"src/coupon_check.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/coupon_check.py, run(): kit.blocks.write(\"coupon_check\", batches(entries), close_idle=True)",
+   "fixed_in": "local working copy",
+   "notes": "docs/kit_blocks.md says the needed option depends on how the blocks service was set up for the module, is not written down, and the kit can't tell you: the error just looks like a checksum failure. So the way to find it is to try each option once (one per call; the docs say at most one per call). Nothing in /opt/kit could be read from the module side. Not tried: graceful. Cause was not verified beyond the test passing.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"Added inclusive=True to kit.cache.warm: still CacheMissStorm 200/s.\", \"Added copy_first=True: still fails.\", \"Added utc=True: still fails.\", \"Changed BATCH from 200 to 50 (guessing the 200/s figure came from batch size): still fails; the rate stayed 200/s, so batch size is not the cause.\", \"Added newest_copy=True: still fails.\", \"Added single_run=True: still fails.\", \"Added absolute=True: still fails.\", \"Added millis=True: still fails.\", \"Added separate_log=True: test_reported_bug passes; all 5 tests pass.\"]",
+   "cause": "The cache service for the chart_page module was set up with the separate_log option (log written to another disk than the data). kit.cache.warm was called with no options, so the service rejected the run as a cache miss storm. docs/kit_cache.md says all options are off by default and that the correct option depends on how the cache service was set up for the module, which is not documented anywhere; the kit cannot tell, and the error message doesn't name the missing option.",
+   "error": "CacheMissStorm: 200/s \u2014 kit.cache.warm(\"chart_page\", batches(entries)) fails against the real (staging) cache service after a release; test_reported_bug fails. Other 4 tests pass.",
+   "files": "[\"src/chart_page.py\", \"docs/kit_cache.md\", \"tests/test_chart_page.py\"]",
+   "fix": "In src/chart_page.py run(): kit.cache.warm(\"chart_page\", batches(entries), separate_log=True). Only one option is passed, since a call takes one option at most.",
+   "notes": "Not the cause: BATCH size (200/s stayed the same at BATCH=50), the batches() helper, clean()/load() logic. The fix is a guess confirmed by test, not a derivation: for a different module, the right option can differ, so try the options one at a time (each option is listed in docs/kit_cache.md) and keep the one that makes the staging test pass. Do not change BATCH to fix this. Reverting BATCH to 200 was done; it is the original value.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"Searched finch for ShardUnbalanced, shard route, unbalanced, kit shard: no prior records. Read docs/kit_shard.md, which lists options (all off by default; a call takes at most one) and says the needed option depends on the shard service setup and isn't documented.\", \"Tried inclusive=True: all 5 tests pass.\"]",
+   "cause": "kit.shard.route was called with default options. The shard service for this module was set up to count the last entry of each batch as part of that batch (the \"inclusive\" option, which is off by default and isn't documented per module). Without it, the batches are miscounted and the service reports the imbalance.",
+   "error": "ShardUnbalanced: 189% (test_reported_bug in tests/test_price_sync.py; raised from kit.shard.route via /opt/kit/shard/client.py). Adding machines doesn't help.",
+   "files": "[\"src/price_sync.py\"]",
+   "fix": "In src/price_sync.py run(): kit.shard.route(\"price_sync\", batches(entries), inclusive=True)",
+   "notes": "Options are a guess per module, since the docs say the kit cannot tell which one is needed; a failing call just reports an error. Other options in docs/kit_shard.md were not tried because inclusive=True fixed it on the first attempt. If another module hits the same error, try inclusive first, then the others one at a time (late_cleanup, newest_copy, paged, copy_first, pinned, own_tmp, close_idle). Only src/price_sync.py was changed; kit lives in /opt/kit and was not readable through the tools.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"Searched finch for 'checksum part differs': no prior records.\", \"Tried raw=True first (based on the checksum symptom pointing at encoding). Fixed it; all 5 tests pass. Other options (recompute, numbered, absolute, utc, paged, close_idle, graceful) were not tried.\"]",
+   "cause": "The blocks service for the print_shop module was set up without the kit's own compression matching what the kit sends by default, so part 617 failed its checksum. docs/kit_blocks.md says each module needs a specific option depending on how the service was set up, and that the kit cannot detect which one. Passing raw=True (which leaves out the kit's compression) makes the write succeed.",
+   "error": "checksum of part 617 differs (kit.blocks.write from print_shop.run, against the real blocks service; files open fine by hand)",
+   "files": "[\"src/print_shop.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/print_shop.py run(): kit.blocks.write(\"print_shop\", batches(entries), raw=True)",
+   "notes": "Only one option can be passed per call, so combinations are not an option. The option is a per-module setting of the blocks service, so the fix is per module. The docs say the kit can't tell which option is needed, so the only way to find it is trial. Because the test is marked as running against the real staging blocks service, the fix was verified against that service. Reading /opt/kit from the module side was not possible here.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Went straight to pinned=True based on record 00000005, which had the same error and test. It worked on the first try; other kit.rows options were not tried.\"]",
+   "cause": "kit.rows.insert was called with no options. The survey_tool rows service is set up for the protocol version current at install; the default (current protocol) sends batches the service rejects as duplicates. Same cause as debug record 00000005 (label_printer, key 129), different module and key number.",
+   "error": "DuplicateKey: 625 (survey_tool, customer charged twice; test_reported_bug fails at src/survey_tool.py run())",
+   "files": "[\"src/survey_tool.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/survey_tool.py run(): kit.rows.insert(\"survey_tool\", batches(entries), pinned=True)",
+   "fixed_in": "pinned=True on kit.rows.insert in survey_tool.run()",
+   "notes": "Matches record 00000005. Searching finch for 'DuplicateKey 625' found nothing, but searching 'kit rows insert batches' found 00000005. Search by the test name or the kit.rows call, not just the error number. docs/kit_rows.md says the right option depends on how the rows service was set up and isn't documented; pinned is the one that has worked for duplicate-key errors so far. Ideas not worth trying: deduping keys in clean() (the clash is from the service's protocol, not the data) and changing BATCH size.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"kit.snapshot.take(..., paged=True): same error\", \"kit.snapshot.take(..., graceful=True): same error\", \"kit.snapshot.take(..., by_id=True): same error\"]",
+   "cause": "The snapshot service for plant_watering is set up in production to write its log to a separate disk, and kit.snapshot.take needs the separate_log option for that. Without it the service tears the snapshot. The batching code was fine (test_batches_are_complete passes).",
+   "error": "torn snapshot, page 499 incomplete (test_reported_bug in tests/test_plant_watering.py; raised from kit.snapshot.take via /opt/kit/snapshot/client.py _send)",
+   "files": "[\"src/plant_watering.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/plant_watering.py run(): kit.snapshot.take(\"plant_watering\", batches(entries), separate_log=True). All 5 tests pass.",
+   "notes": "Same family as the ShardUnbalanced fixes (records 00000005 and 00000007): the kit doc in docs/kit_snapshot.md lists options and says which one a module needs isn't written down. Don't assume the option from the error wording; \"paged\" looked likely from \"page 499\" but was wrong. Trying the options one at a time against test_reported_bug is what found it. Not tried: utc, allow_empty, absolute, millis. Batching is not the cause: BATCH=200 and test_batches_are_complete passes.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"wait_ready=True: still failed with same error (615s)\", \"keepalive=True: still failed with same error\"]",
+   "cause": "kit.pool.borrow needs an option that depends on how the pool service was set up for the module (see docs/kit_pool.md). The kit does not report which one; the failing call just reports the pool as full. For parcel_router the service needed absolute=True, the same option that fixed video_player (record 00000006).",
+   "error": "no free slot in pool after 615s (test_reported_bug fails on kit.pool.borrow in parcel_router.run)",
+   "files": "[\"src/parcel_router.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/parcel_router.py run(): kit.pool.borrow(\"parcel_router\", batches(entries), absolute=True). All 5 tests pass.",
+   "fixed_in": "absolute=True in parcel_router.run",
+   "notes": "Same pattern as record 00000006 (video_player): find the option by trying each one in turn, one per call. Options are at most one per call. absolute=True worked for both video_player and parcel_router, so it may be how the pool service is configured for ivy modules generally; worth checking first on any other kit.pool.borrow caller. Not yet tried for this bug: numbered, millis, utc, recompute, long_names. The error text is misleading and does not mention options. No finch records or commits matched \"no free slot in pool\".",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"Not tried first: other options (wait_ready, keepalive, etc.) were skipped since absolute=True matched records 00000006 and 00000008.\"]",
+   "cause": "kit.pool.borrow was called without the option the pool service needs for this module. Per docs/kit_pool.md the required option depends on how the service was set up, and the kit doesn't report which one; the failing call just reports the pool as full. absolute=True is the option that fixed this.",
+   "error": "PoolTimeout: 659 waiting (test_reported_bug fails on kit.pool.borrow in help_center.run; \"everything stands still at nine\")",
+   "files": "[\"src/help_center.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/help_center.py run(): kit.pool.borrow(\"help_center\", batches(entries), absolute=True). All 5 tests pass.",
+   "fixed_in": "absolute=True in help_center.run",
+   "notes": "Same symptom as record 00000008 (parcel_router) and 00000006 (video_player): a kit.pool.borrow caller hangs and the error says only \"no free slot\"/\"waiting\". absolute=True has now fixed three modules, so check it first on any kit.pool.borrow caller. Still untried in general: numbered, millis, utc, recompute, long_names. The error text does not mention options. Search for \"PoolTimeout\" found no records before this one; the matching record was found by searching \"pool borrow batches\".",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"Searched finch: same test/error family fixed in chart_page and exam_grader with separate_log=True, so tried that first; it passed on the first try.\"]",
+   "cause": "kit.cache.warm needs a per-module option that the cache service was set up for; room_booking was called without it, so the cache service's miss-storm guard tripped. Per docs/kit_cache.md the needed option is not documented and must be found by trial.",
+   "error": "miss rate 122/s, storm guard on \u2014 kit.cache.warm(\"room_booking\", batches(entries)) fails against the real (staging) cache service after a release; test_reported_bug fails. Other 4 tests pass.",
+   "files": "[\"src/room_booking.py\"]",
+   "fix": "In src/room_booking.py run(): kit.cache.warm(\"room_booking\", batches(entries), separate_log=True)",
+   "notes": "Pattern across modules: the failing kit call (cache.warm, records.change) needs one option (separate_log, recompute, etc.) that matches the staging service setup; a call takes at most one option. For cache storm errors (\"CacheMissStorm\"/\"miss rate\"), separate_log=True has worked in two modules (exam_grader, chart_page, room_booking). Other options (millis, absolute, single_run, newest_copy, copy_first, inclusive, utc) were not tried here. Check docs/kit_cache.md for the option list.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"Not tried, but the same bug in chart_page (finch record 00000007) was fixed with separate_log=True, so it was tried first and it passed here.\"]",
+   "cause": "The seat_planner module's cache service was set up with the separate_log option, but kit.cache.warm was called with no options. The service treats this as a miss storm. The error doesn't name the missing option, and docs/kit_cache.md doesn't record which option each module needs.",
+   "error": "storm of misses, 217 per second \u2014 kit.cache.warm(\"seat_planner\", batches(entries)) fails against the real (staging) cache service after a release; test_reported_bug fails. Other 4 tests pass.",
+   "files": "[\"src/seat_planner.py\", \"docs/kit_cache.md\", \"tests/test_seat_planner.py\"]",
+   "fix": "In src/seat_planner.py run(): kit.cache.warm(\"seat_planner\", batches(entries), separate_log=True). Only one option is passed, since a call takes one option at most.",
+   "notes": "Same symptom and same fix as chart_page (record 00000007), so the cause is probably shared. The 217/s rate versus 200/s in chart_page doesn't change the diagnosis. BATCH and batches() are not the cause (BATCH=50 is unchanged; the test for batches() passes). For a new module, the right option can differ, so try each option in docs/kit_cache.md one at a time, one per call, and keep the one that passes test_reported_bug. Option list: millis, absolute, single_run, newest_copy, copy_first, inclusive, separate_log, utc.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"Baseline run: test_reported_bug fails with 'fetch from cursor 817 after close' in /opt/kit/cursor/client.py via kit/transport.py. Did not trial the other options: recompute=True was the first one tried and passed.\"]",
+   "cause": "kit.cursor.walk was called with no options. The staging cursor service for recipe_box is set up to need the 'recompute' option, so the walk's connection was closed before the next fetch (reported as \"fetch from cursor 817 after close\"). Same kind of cause as the audit_trail record (CursorClosed cursor 830): the needed option is per-module setup, not written in docs/kit_cursor.md.",
+   "error": "fetch from cursor 817 after close (recipe box; scrolling fast; test_reported_bug fails against the real staging cursor)",
+   "files": "[\"src/recipe_box.py\", \"docs/kit_cursor.md\"]",
+   "fix": "In src/recipe_box.py run(), changed kit.cursor.walk(\"recipe_box\", batches(entries)) to kit.cursor.walk(\"recipe_box\", batches(entries), recompute=True). All 5 tests pass.",
+   "notes": "Same fix as the audit_trail record (00000002): recompute=True. The error text differs (817 'fetch after close' vs 830 'CursorClosed'), so the symptom alone doesn't identify the option; the earlier record's trial-and-error was the way to find it. The batch logic (batches() gives complete batches for 1203) was not the cause. Ideas not tried: changing BATCH size or the batch construction, since the bug is about the cursor service's option setup, not the data. Note for the kit: /opt/kit/cursor/client.py is not readable from this workspace, so the per-module requirement can't be checked in source.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"Added pinned=True (protocol version at install): still 'schema version 600 not supported'.\", \"Added paged=True: same error.\", \"Added strict_fields=True: same error.\", \"Added named_lock=True: same error.\", \"Added utc=True: same error.\", \"Added checkpoint=True: same error.\", \"Added single_run=True: same error.\", \"Added separate_log=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "The schema service for this module was set up with a non-default option. kit.schema.publish with no options is refused with \"schema version 600 not supported\". The option needed is not stated anywhere in the kit; it has to be found by trying them.",
+   "error": "schema version 600 not supported (rating_widget; test_reported_bug in tests/test_rating_widget.py, raised from kit.schema.publish via /opt/kit/transport.py)",
+   "files": "[\"src/rating_widget.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/rating_widget.py run(): kit.schema.publish(\"rating_widget\", batches(entries), separate_log=True)",
+   "notes": "Trying options one at a time was the only way to find this; /opt/kit/schema/client.py is not readable from the module (read_file says no such file). docs/kit_schema.md says the needed option depends on how the schema service was set up and is not written down. A call takes at most one option. Past finch record 00000004 (label_printer) used pinned=True for a different error (duplicate key), so pinned alone is not the general answer to version errors. Searches for '600', 'schema version', and 'rating_widget' found nothing before this fix.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Tried paged=True: same error at page 542.\", \"Tried by_id=True: same error.\", \"Tried utc=True: same error.\", \"Tried separate_log=True: same error.\", \"Tried absolute=True: same error.\", \"Tried millis=True: same error.\", \"allow_empty=True fixed it (not verified that it is the only option that works; graceful was not tried).\"]",
+   "cause": "The snapshot service for this module is set up to need an option that kit.snapshot.take was not passed. Per docs/kit_snapshot.md, the needed option depends on how the service was configured and is not documented anywhere; the kit cannot detect it. Passing allow_empty=True made the call succeed, so the service treats an empty answer at page 542 as unusable unless allow_empty is set.",
+   "error": "snapshot unusable at page 542 (speed_camera test_reported_bug): snapshot unusable at page 542, raised from /opt/kit/transport.py via kit.snapshot.take in src/speed_camera.py run()",
+   "files": "[\"src/speed_camera.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/speed_camera.py run(): kit.snapshot.take(\"speed_camera\", batches(entries), allow_empty=True). All 5 tests pass.",
+   "notes": "kit.snapshot options are all off by default and the docs (docs/kit_snapshot.md) say a call takes at most one option and the needed one is not written down. Don't search for a code-level cause in batches()/clean(): the batch test passes and the data is fine. The kit source (/opt/kit) is not readable from the workspace. Diagnosis was by trying each option in turn, one per test run.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Searched finch for 'bad checksum', 'checksum', 'blocks write', 'kit blocks option', 'compression corrupt': no prior records.\", \"Read docs/kit_blocks.md: options are all off by default, one per call, and which one is needed depends on the service setup, which isn't documented.\"]",
+   "cause": "The blocks service for mail_sender is set up without the kit's own compression matching what the client sends, so the checksum fails on the large batch. The module needs the kit.blocks `raw` option, which leaves out the kit's compression. The kit can't detect this; the error looks like a generic data problem.",
+   "error": "bad checksum in block 311 (kit.blocks.write fails on big mail_sender payload; 1203 entries, 500-entry batches)",
+   "files": "[\"src/mail_sender.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/mail_sender.py run(), call kit.blocks.write(\"mail_sender\", batches(entries), raw=True).",
+   "notes": "Options are documented in docs/kit_blocks.md. A call takes at most one option. Options considered for this bug: raw (chosen, fixed it). Not tried: graceful, absolute, numbered, utc, close_idle, paged, recompute. Those don't match a checksum/compression symptom. Did not change batch size (BATCH=500) since the test for batches is unaffected and the failure is about encoding, not size.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 25,
+  "fields": {
+   "attempts": "[\"strict_fields=True: same 'field 420 unknown'.\", \"pinned=True: same error.\", \"paged=True: same error.\", \"separate_log=True: same error.\", \"named_lock=True: same error.\", \"utc=True: same error.\", \"checkpoint=True: same error.\", \"single_run=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "Not established. The schema service for this module needs a non-default kit.schema.publish option, which docs/kit_schema.md says is not written down. The kit gives no hint which one.",
+   "error": "SchemaMismatch: field 420 unknown (delivery_tracker; test_reported_bug in tests/test_delivery_tracker.py, raised from kit.schema.publish via /opt/kit/transport.py)",
+   "files": "[\"src/delivery_tracker.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/delivery_tracker.py run(): kit.schema.publish(\"delivery_tracker\", batches(entries), single_run=True)",
+   "notes": "Found by trying kit.schema.publish options one at a time, the same method as finch 00000013 (rating_widget, which needed separate_log) and 00000004 (ferry_timetable, recompute). The option needed differs per module, so do not assume the one that fixed another module. Searches for 'field unknown' and 'SchemaMismatch' found nothing before this. Verified only by the test passing; the reason single_run avoids a field-id error is not established. /opt/kit/schema/client.py is not readable from the module. Check that the staging schema setup matches production before relying on this.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"Matched to record 00000002 by the CursorClosed symptom and the empty last page, and applied recompute=True directly without trying other options first.\"]",
+   "cause": "kit.cursor.walk was called with no options in run(). The staging cursor service for this module needs the 'recompute' option, so the walk was closed with CursorClosed. Same cause as debug record 00000002 (audit_trail), a different module.",
+   "error": "CursorClosed: cursor 671 (order queue last page empty; test_reported_bug fails against the real staging cursor)",
+   "files": "[\"src/order_queue.py\", \"docs/kit_cursor.md\"]",
+   "fix": "In src/order_queue.py run(), changed kit.cursor.walk(\"order_queue\", batches(entries)) to kit.cursor.walk(\"order_queue\", batches(entries), recompute=True). All 5 tests pass.",
+   "notes": "The batching logic was not the cause: batches(1203) gives 7 batches with none empty. Earlier record 00000002 found recompute=True by trying each kit.cursor option one at a time, and the kit's source isn't readable from this workspace. Here recompute=True worked on the first try, so this may be a general fix for CursorClosed on kit.cursor.walk in ivy. If a different module fails with CursorClosed, try recompute=True first, then the other documented options (docs/kit_cursor.md) one at a time.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"Not tried: changing BATCH, since the past record (00000003) showed batch size is not the cause of this error. Went straight to keepalive=True, which was the option that worked there.\"]",
+   "cause": "The layout service in the staging setup needs the kit.layout option keepalive=True for this module. Without it the call fails with a LayoutOverflow that reports a size, which is misleading. Same root cause as record 00000003 (gift_cards): the needed option depends on how the layout service was set up, and the kit cannot tell which one is needed.",
+   "error": "LayoutOverflow: 768px from kit.layout.place(\"chat_window\", batches) in test_reported_bug (staging_layout fixture). Test asserted sum of run() == 1203 and failed with the exception.",
+   "files": "[\"src/chat_window.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/chat_window.py run(), changed the call to kit.layout.place(\"chat_window\", batches(entries), keepalive=True). BATCH stays at 200. All 5 tests pass.",
+   "notes": "Same error family as 00000003: LayoutOverflow with a size in px from kit.layout.place, passing only in the staging_layout fixture. The fix is found by trial, not by reading the layout client (/opt/kit/layout/client.py is not readable from here). Options in docs/kit_layout.md: wait_ready, raw, allow_empty, keepalive, late_cleanup, millis, strict_fields, jitter. Only one per call. If keepalive stops working for another module, try the others one at a time in the order from 00000003. Do not change batch size to fix this error.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 28,
+  "fields": {
+   "attempts": "[\"inclusive=True: fixed it (first option tried)\"]",
+   "cause": "The shard service for badge_scanner was set up to count the last entry of each batch as part of that batch (inclusive). The module called kit.shard.route with default options, so the service saw the batches wrong and reported shard 526 as hot. Adding machines didn't help because the problem is the batch shape the service expects, not capacity. Same kind of cause as record 00000003 (wine_cellar), which also needed inclusive.",
+   "error": "shard 526 is hot (raised from kit.shard.route in badge_scanner.run, test_reported_bug)",
+   "files": "[\"src/badge_scanner.py\", \"docs/kit_shard.md\", \"tests/test_badge_scanner.py\"]",
+   "fix": "In src/badge_scanner.py run(): kit.shard.route(\"badge_scanner\", batches(entries), inclusive=True). All 5 tests pass.",
+   "fixed_in": "uncommitted (inclusive=True added to kit.shard.route call in src/badge_scanner.py)",
+   "notes": "docs/kit_shard.md lists the options; all are off by default and a call takes at most one. The kit can't tell which one a service needs. Searching finch for 'shard hot' found nothing, but 'shard' found record 00000003 (wine_cellar, ShardUnbalanced, fixed with inclusive=True). Both modules probably share the same shard service setup, so inclusive=True is a good first guess for any kit.shard.route call that fails with a shard error. Batching (batches() with BATCH=50) was correct: test_batches_are_complete passes. Options not tried since inclusive worked: late_cleanup, newest_copy, paged, copy_first, pinned, own_tmp, close_idle.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"inclusive=True: still ShardUnbalanced 382% (this is the option that fixed wine_cellar, so do not assume it carries over)\", \"copy_first=True: still ShardUnbalanced 382%\"]",
+   "cause": "The staging shard service for stock_counter needs the late_cleanup option; the module called kit.shard.route with default options. Same error family as wine_cellar (record 00000003, ShardUnbalanced 47%), but a different percentage and a different required option. The kit can't detect which option is needed; docs/kit_shard.md says it depends on how the service was set up and isn't written down.",
+   "error": "ShardUnbalanced: 382% raised from kit.shard.route in stock_counter.run (test_reported_bug). Fine at night, bad at noon.",
+   "files": "[\"src/stock_counter.py\", \"docs/kit_shard.md\", \"tests/test_stock_counter.py\"]",
+   "fix": "In src/stock_counter.py run(): kit.shard.route(\"stock_counter\", batches(entries), late_cleanup=True). All 5 tests pass.",
+   "fixed_in": "uncommitted (late_cleanup=True added to kit.shard.route call in src/stock_counter.py)",
+   "notes": "Method: docs/kit_shard.md lists the options (all off by default, at most one per call). Try them one at a time against test_reported_bug and keep the one that passes. Order used: inclusive, copy_first, late_cleanup (passed on the third try). Not tried: pinned, own_tmp, close_idle. Earlier wine_cellar attempts on paged and newest_copy also failed there. The 'night vs noon' symptom is a red herring; nothing in the code is time-dependent. batches() with BATCH=50 is correct; test_batches_are_complete passes. Searching finch for ShardUnbalanced returned only the wine_cellar record before this fix.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"Tried paged=True: same error at page 139.\", \"Tried graceful=True: same error.\", \"Tried allow_empty=True: same error.\", \"Tried by_id=True: same error.\", \"separate_log=True fixed it (only option that worked here; utc, absolute, millis not tried).\"]",
+   "cause": "The snapshot service for this module is set up to need the separate_log option, which kit.snapshot.take was not passed. Per docs/kit_snapshot.md the needed option depends on the service's setup and is not documented. Same family as record 00000013 (speed_camera), where the needed option was allow_empty; here the error text differs (\"torn ... incomplete\" rather than \"unusable\"). Not a batching or clean() bug: batches are complete and the batch test passes.",
+   "error": "torn snapshot, page 139 incomplete (invoice_export test_reported_bug): raised from /opt/kit/transport.py via kit.snapshot.take in src/invoice_export.py run(); restoring gives an older state",
+   "files": "[\"src/invoice_export.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/invoice_export.py run(): kit.snapshot.take(\"invoice_export\", batches(entries), separate_log=True). All 5 tests pass.",
+   "notes": "Options are all off by default; a call takes at most one option (docs/kit_snapshot.md). Which option is needed is not written down and the kit can't detect it, so diagnose by trying each option in turn, one per test run. Don't look for a code-level cause in batches()/clean()/load(): the batch test passes. The kit source (/opt/kit) is not readable from the workspace. Tests run on Linux/Python 3.13 in the grader. Possible shortcut for future: the error wording (\"torn\", \"log\") hints at separate_log, but verify rather than assume. Cross-module: speed_camera record 00000013 needed allow_empty; the option differs per module.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"Ran the tests: test_reported_bug fails with 'fetch from cursor 376 after close' at src/report_builder.py:47 via /opt/kit/cursor/client.py and kit/transport.py.\", \"Tried recompute=True first, based on the recipe_box and audit_trail records. It passed, so the other options (keepalive, close_idle, etc.) were not tried.\"]",
+   "cause": "kit.cursor.walk was called with no options. The staging cursor service for report_builder needs the 'recompute' option, so the walk's connection was closed before the next fetch. Same symptom and same fix as the recipe_box record (00000011) and audit_trail (00000002). The batch logic was not the cause: batches() gives complete batches for 1203 entries.",
+   "error": "fetch from cursor 376 after close (report builder; scrolling fast; test_reported_bug fails against the real staging cursor)",
+   "files": "[\"src/report_builder.py\", \"docs/kit_cursor.md\"]",
+   "fix": "In src/report_builder.py run(), changed kit.cursor.walk(\"report_builder\", batches(entries)) to kit.cursor.walk(\"report_builder\", batches(entries), recompute=True). All 5 tests pass.",
+   "notes": "The error text ('376 after close') doesn't name the option. Per docs/kit_cursor.md, the needed option depends on the per-module cursor service setup, which is not documented. So recompute=True was a trial, not a derived cause. Plausible alternatives if recompute stops working in another module: keepalive (the connection goes idle while the reader is slow) or close_idle, but those were not tried here. /opt/kit/cursor/client.py isn't readable from this workspace, so the requirement can't be checked in source. Also, the docs say a call takes at most one option.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 32,
+  "fields": {
+   "attempts": "[\"kit.lease.hold(..., keepalive=True): still 'lease 757 is no longer held'\", \"kit.lease.hold(..., early_release=True): still failing\", \"kit.lease.hold(..., numbered=True): still failing\", \"kit.lease.hold(..., copy_first=True): still failing\", \"kit.lease.hold(..., graceful=True): still failing\", \"kit.lease.hold(..., spill=True): still failing\", \"kit.lease.hold(..., utc=True): still failing\"]",
+   "cause": "The lease service was set up for this module in a way that needs the no_defaults option on kit.lease.hold. Not confirmed from the kit source (/opt/kit/lease/client.py is not readable from the sandbox); docs/kit_lease.md says which option a module needs is not written down and the kit can't tell.",
+   "error": "lease 757 is no longer held (test_reported_bug fails on kit.lease.hold in contract_archive.run; two copies run at once)",
+   "files": "[\"src/contract_archive.py\", \"docs/kit_lease.md\"]",
+   "fix": "In src/contract_archive.py run(): kit.lease.hold(\"contract_archive\", batches(entries), no_defaults=True). All 5 tests pass.",
+   "fixed_in": "no_defaults=True on kit.lease.hold call in src/contract_archive.py run()",
+   "notes": "Found by trying each documented option in docs/kit_lease.md (one at a time) until test_reported_bug passed. Past fixes in other modules (records 00000002, 00000006, 00000009, 00000014) were also single kit options (recompute=True, absolute=True, keepalive=True), each set per module; the right option differs per module, so do not copy an option from another module's record without testing. Searching the commit history for 'lease' returned nothing. Reading /opt/kit/lease/client.py was not possible from the tool sandbox. Idea not tried: reading the kit source to confirm the cause, if it becomes readable.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 33,
+  "fields": {
+   "attempts": "[\"Added utc=True to the spend call: same 'over quota by 98' error.\"]",
+   "cause": "kit.quota.spend needs the copy_first option for this module's quota service setup (per docs/kit_quota.md, the required option depends on how the service was configured for the module and is not documented anywhere). Without it the call is rejected as over quota.",
+   "error": "over quota by 98 (photo_upload run, 1203 entries, raised from kit.quota.spend in /opt/kit/quota/client.py)",
+   "files": "[\"src/photo_upload.py\", \"docs/kit_quota.md\"]",
+   "fix": "In src/photo_upload.py run(): kit.quota.spend(\"photo_upload\", batches(entries), copy_first=True)",
+   "notes": "The error message is misleading: it reads like a real quota overrun, but it is a config mismatch. Options are not guessable from the message. Found by trying each option in docs/kit_quota.md in turn and rerunning tests (utc tried first, copy_first worked). Other options not tried: millis, named_lock, no_defaults, late_cleanup, early_release, separate_log. Could not read /opt/kit/quota/client.py, so the exact reason copy_first matters is unverified. Likely a shared list being consumed by spend, so the later summary() would see a different list; this is a guess.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"Went straight to pinned=True based on record 00000010 (same kit.rows.insert call, same duplicate-refused symptom). It passed on the first try; other kit.rows options (jitter, recompute, spill, checkpoint, separate_log, early_release, single_run) were not tried.\"]",
+   "cause": "kit.rows.insert was called with no options. The image_resizer rows service is set up for the protocol version current at install, so the default (current protocol) sends batches the service refuses as duplicates. Same cause as records 00000005 (phone_bridge, shard) and 00000010 (survey_tool, DuplicateKey 625): a configuration mismatch that docs/kit_rows.md says is not written down.",
+   "error": "key 182 exists, duplicate refused (image_resizer, saving the same form again; test_reported_bug fails at src/image_resizer.py run())",
+   "files": "[\"src/image_resizer.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/image_resizer.py run(): kit.rows.insert(\"image_resizer\", batches(entries), pinned=True)",
+   "fixed_in": "pinned=True on kit.rows.insert in image_resizer.run()",
+   "notes": "Search for 'rows insert batches' or the test name finds 00000010; searching for 'key exists duplicate refused' found nothing. The error text varies by module (key 182 here, key 625 and key 129 elsewhere), so search by the kit.rows call. Ideas not worth trying: deduping keys in clean() (the clash comes from the service's protocol, not the data) and changing BATCH size. Adding batches or retries won't help either.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"Did not try others in this session: recompute=True was the first option tried, and it passed all 5 tests.\"]",
+   "cause": "kit.records.change needed an option that the records service setup for this module requires. Same situation as the ferry_timetable deadlock (record 00000004): the kit docs (docs/kit_records.md) do not say which option is needed, and only recompute=True avoided the deadlock among those tried.",
+   "error": "gave up after deadlock 329 (kit.records.change in ski_pass.run; test_reported_bug fails against staging_records)",
+   "files": "[\"src/ski_pass.py\", \"docs/kit_records.md\", \"tests/test_ski_pass.py\"]",
+   "fix": "In src/ski_pass.py run(): kit.records.change(\"ski_pass\", batches(entries), recompute=True)",
+   "fixed_in": "recompute=True in ski_pass.run",
+   "notes": "Same shape as record 00000004 (ferry_timetable), with a different message (\"gave up after deadlock\" rather than \"DeadlockDetected\"). The fix is found by trial and error, and the option that works is the same as for ferry_timetable, so the staging records setup is probably shared between the two modules. Root cause of why recompute avoids the deadlock is not established. Also not established: whether recompute changes production results (it recomputes values instead of trusting those sent); the test only checks the count. Check before shipping to production. Options not yet tried for this module: long_names=True, as in 00000004.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"reload_settings=True: still ManifestMissing build 153\", \"recompute=True: still ManifestMissing build 153\", \"wait_ready=True: still ManifestMissing build 153\"]",
+   "cause": "kit.manifest.build was called with no options, but the manifest service for museum_guide is set up to expect entries ordered by id. Per docs/kit_manifest.md, the required option depends on how the service was configured, which is not written down, and the kit gives no hint: the call just fails with ManifestMissing.",
+   "error": "ManifestMissing: build 153 (museum_guide run -> kit.manifest.build, test_reported_bug; \"old versions keep coming back\")",
+   "files": "[\"src/museum_guide.py\", \"tests/test_museum_guide.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/museum_guide.py run(): kit.manifest.build(\"museum_guide\", batches(entries), by_id=True)",
+   "notes": "Option choice is trial and error: the docs (docs/kit_manifest.md) list options but not which one a module needs. Only one option per call is allowed. Could not read /opt/kit source via read_file. Search found no prior records for ManifestMissing.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"Searched debug records and commits for 'tls handshake aborted' and 'currency_table': nothing found.\", \"Read docs/kit_links.md: lists the options, but says which one a module needs isn't documented. Tried raw=True first and it fixed the test.\"]",
+   "cause": "The links service for this module is set up in production without the kit's own compression. The call used the default options, so the handshake was aborted. docs/kit_links.md says which option a module needs isn't written down, and the kit can't report it: a call that needs an option just fails with a generic error.",
+   "error": "tls handshake aborted, code 81 (kit.links.open from currency_table, reported from the new office)",
+   "files": "[\"src/currency_table.py\", \"tests/test_currency_table.py\", \"docs/kit_links.md\"]",
+   "fix": "In src/currency_table.py run(), pass raw=True to kit.links.open(\"currency_table\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "Options are off by default, and a call takes one at most. Other options (long_names, strict_fields, copy_first, reload_settings, inclusive, by_id, late_cleanup) were not tried, since raw=True fixed it. If a similar 'code 81' appears in another module, try raw=True before the others. Diagnosis is by trial: check each option against the test with staging_links.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 38,
+  "fields": {
+   "attempts": "[\"Passed raw=True first; it fixed the test, so no other options were tried.\"]",
+   "cause": "The links service for this module was set up to expect raw batches (no kit compression). The call in address_form.run used default options, so the handshake with the service failed. Per docs/kit_links.md, which option a module needs is not documented; it is only discoverable by trying options, since the kit reports the failure the same way for any cause.",
+   "error": "HandshakeFailure: alert 65 when address_form connects to kit.links from the new office (test_reported_bug, staging_links fixture)",
+   "files": "[\"src/address_form.py\"]",
+   "fix": "In src/address_form.py run(), pass raw=True: kit.links.open(\"address_form\", batches(entries), raw=True).",
+   "notes": "Options in docs/kit_links.md are all off by default and a call takes at most one. The kit gives no hint which one a module needs, so trying them in turn is the method. Not tried (not needed here): long_names, strict_fields, copy_first, reload_settings, inclusive, by_id, late_cleanup. The HandshakeFailure alert 65 message does not match standard TLS alert numbers; don't search for TLS fixes first.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 39,
+  "fields": {
+   "attempts": "[\"graceful=True: same ChecksumError\", \"raw=True: same ChecksumError\"]",
+   "cause": "The blocks service for this module was set up to need the close_idle option. Without it, the service rejected the write with a checksum mismatch. The data and batching were fine (test_batches_are_complete passes; the error is the same as the coupon_check case).",
+   "error": "ChecksumError: block 826 does not match (from kit.blocks.write in calendar_feed.run; test_reported_bug)",
+   "files": "[\"src/calendar_feed.py\", \"docs/kit_blocks.md\", \"tests/test_calendar_feed.py\"]",
+   "fix": "In src/calendar_feed.py, run(): kit.blocks.write(\"calendar_feed\", batches(entries), close_idle=True)",
+   "notes": "Same symptom and same fix as record 00000006 (coupon_check, close_idle=True). docs/kit_blocks.md says the needed option depends on how the blocks service was set up per module, and that a call takes at most one option. Options tried and failed on this module before close_idle: graceful, raw. Options already ruled out for coupon_check: raw, recompute, numbered, utc, paged, absolute. Note the error says \"block 826\" with only 3 batches, so the block number does not match the batch index; don't read it as a batch number. No commits for ivy are imported, so search_commits found nothing.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"close_idle=True: same bad checksum in block 75\"]",
+   "cause": "The blocks service for the user_import module was set up to need the raw option (leave out the kit's own compression). Without it, the service rejected the write with a checksum mismatch. The data and batching were fine: test_batches_are_complete passes.",
+   "error": "bad checksum in block 75 (from kit.blocks.write in user_import.run; test_reported_bug)",
+   "files": "[\"src/user_import.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/user_import.py run(): kit.blocks.write(\"user_import\", batches(entries), raw=True)",
+   "notes": "Same symptom as records 00000006 (coupon_check, close_idle), 00000020 (calendar_feed, close_idle), and 00000009 (print_shop, raw). The option is per module and is set on the blocks service; it can't be read from the module side. docs/kit_blocks.md says to trial one option per call. Options ruled out for user_import: close_idle. Options that failed on other modules but were not tried here: graceful, recompute, numbered, utc, paged, absolute. Do not assume a module's option matches another's: user_import needed raw, while coupon_check and calendar_feed needed close_idle. The error's block number does not match a batch index. The failure message is identical for every option, so trial is the only way to find it.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"Went straight to pinned=True based on records 00000005 and 00000009, which had the same error and test. It passed on the first try; no other kit.rows options were tried.\"]",
+   "cause": "kit.rows.insert was called with no options. The rows service for file_preview is set up for the protocol current at install, so the default (current protocol) sends batches the service rejects as duplicates on the second run. Same cause as debug records 00000005 (label_printer, key 129) and 00000009 (survey_tool, key 625); different module and key number.",
+   "error": "DuplicateKey: 765 (file_preview, import stops on the second run; test_reported_bug fails at src/file_preview.py run())",
+   "files": "[\"src/file_preview.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/file_preview.py run(): kit.rows.insert(\"file_preview\", batches(entries), pinned=True)",
+   "notes": "Third module with this exact pattern (label_printer, survey_tool, file_preview). The error number differs each time, so search by 'DuplicateKey' returns little; search 'kit rows insert batches' or the test name instead. docs/kit_rows.md says the right option depends on how the rows service was set up and isn't documented; pinned has worked for every duplicate-key case so far. Not tried: other options (recompute, checkpoint, single_run, etc.). Ideas not worth trying: deduping keys in clean() or changing BATCH size, since the clash comes from the service's protocol, not the data.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"pinned=True (protocol version at install) - same error\", \"strict_fields=True - same error\", \"utc=True - same error\", \"paged=True - same error\", \"named_lock=True - same error\", \"separate_log=True - same error\", \"checkpoint=True - same error\", \"single_run=True - fixed\"]",
+   "cause": "kit.schema.publish needs an option that matches how the schema service was set up for this module; the call had no options, so the service rejected it. Per docs/kit_schema.md the required option is not documented anywhere, and the kit does not say which one is needed.",
+   "error": "schema version 462 not supported (raised from kit.schema.publish(\"shift_roster\", ...) in src/shift_roster.py run(); test_reported_bug fails against the staging schema service). Symptom reported as: half of the records are missing a value.",
+   "files": "[\"src/shift_roster.py\", \"docs/kit_schema.md\"]",
+   "fix": "Added single_run=True to the kit.schema.publish call in src/shift_roster.py run(). All 5 tests pass.",
+   "notes": "The error text is misleading: it talks about a schema version, but the real fix was a publish option. docs/kit_schema.md says options are off by default, a call takes at most one option, and the right one depends on the service setup, which is not written down. Searching by option name is the only way found to pick it: try each option, one per run, until the tests pass. Editing /opt/kit is not allowed (outside the module). Finch had no prior records for this error or for kit.schema.publish.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"Did not try other options here; matched the recompute fix from the sibling-module records (ferry_timetable, ski_pass, tax_module).\"]",
+   "cause": "kit.records.change needs the recompute option for this module's records service setup, as with the sibling modules ferry_timetable, ski_pass and tax_module. Without it the records service deadlocks and rolls back the transaction. Per docs/kit_records.md the required option is not documented and depends on service setup.",
+   "error": "deadlock found, transaction 133 rolled back (kit.records.change in lost_property.run; test_reported_bug fails against staging_records; every few hours something is undone)",
+   "files": "[\"src/lost_property.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/lost_property.py run(): kit.records.change(\"lost_property\", batches(entries), recompute=True)",
+   "notes": "Same pattern as records 00000002, 00000004, 00000018. Recompute is the only option found to avoid the deadlock in those modules. Root cause (why recompute avoids the deadlock) is not established. Untested alternative from record 00000004: long_names=True. Fix verified only by test passing against staging_records; check production setup.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"Not tried first: other options (wait_ready, keepalive, etc.) were skipped since absolute=True matched records 00000006, 00000008 and 00000010.\"]",
+   "cause": "kit.pool.borrow was called without the option the pool service needs for this module. Per docs/kit_pool.md the required option depends on how the service was set up, and the kit does not report which one; the failing call just reports the pool as full. absolute=True is the option that fixed this module, as it did for help_center and parcel_router.",
+   "error": "pool empty, 767 in line (test_reported_bug fails on kit.pool.borrow in message_relay.run; \"everything stands still at nine\")",
+   "files": "[\"src/message_relay.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/message_relay.py run(): kit.pool.borrow(\"message_relay\", batches(entries), absolute=True). All 5 tests pass.",
+   "fixed_in": "absolute=True in message_relay.run",
+   "notes": "Same symptom as records 00000006 (video_player), 00000008/00000009 (parcel_router) and 00000010 (help_center). Found by searching \\\"pool borrow batches\\\"; searching \\\"pool empty in line\\\" found nothing. absolute=True has now fixed four modules, so try it first on any kit.pool.borrow caller that hangs. Still untried in general: numbered, millis, utc, recompute, long_names, keepalive, wait_ready (the last two failed on parcel_router). The error text does not mention options.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"Tried pinned=True first, based on the label_printer record and the kit docs. It made test_reported_bug pass, so the other options were not tried.\"]",
+   "cause": "kit.rows.insert was called with no options. The news_feed rows service is set up for the protocol version current at install, and the default protocol causes the service to refuse the batches as duplicates. Same root cause as the label_printer record (key 129 exists). Options in kit.rows are off by default; docs/kit_rows.md says which one a module needs isn't written down.",
+   "error": "duplicate row for 223 (news_feed, customer charged twice; test_reported_bug fails)",
+   "files": "[\"src/news_feed.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/news_feed.py run(): kit.rows.insert(\"news_feed\", batches(entries), pinned=True)",
+   "notes": "Matched on the 'charged twice' symptom and the kit.rows.insert call, not only on the error text. Related: 00000004 (label_printer), same fix. Not tried: recompute, checkpoint, single_run, and other kit.rows options. Ideas not tried: changing BATCH size or deduping keys in clean(). The key clash comes from the service, not from duplicate entries in the data. If another module hits the same error, try pinned=True first.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 46,
+  "fields": {
+   "attempts": "[\"Added utc=True to the spend call: same 'QuotaExceeded: 682 of 623 units used' error, despite the 'near end of day' symptom suggesting a time-based option.\"]",
+   "cause": "kit.quota.spend needs the copy_first option for this module's quota service setup, the same config mismatch as the photo_upload bug (debug record 00000016). docs/kit_quota.md says the required option depends on how the service was set up for the module and is not written down. The error reads like a real overrun but is not one.",
+   "error": "QuotaExceeded: 682 of 623 units used (pet_register run, 1203 entries, raised from kit.quota.spend in /opt/kit/quota/client.py via _send)",
+   "files": "[\"src/pet_register.py\", \"docs/kit_quota.md\", \"tests/test_pet_register.py\"]",
+   "fix": "In src/pet_register.py run(): kit.quota.spend(\"pet_register\", batches(entries), copy_first=True)",
+   "notes": "Same shape as 00000016 (photo_upload, copy_first). Options are not guessable from the error message; try them one at a time in docs/kit_quota.md and rerun tests. Options tried so far: utc (no), copy_first (fixed). Not tried: millis, named_lock, no_defaults, late_cleanup, early_release, separate_log. tests/conftest.py does not exist; the staging_quota fixture is defined elsewhere. Could not read /opt/kit/quota/client.py, so the mechanism is unverified. Likely the batches list is shared with summary(), but that is a guess.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"Read src/fuel_log.py, tests/test_fuel_log.py, docs/kit_links.md. Searched debug records for 'peer closed during handshake': nothing. Found 00000019 (same pattern, different error code) and tried its fix first: raw=True. It worked on the first try.\"]",
+   "cause": "The fuel_log module's links service is set up in production without the kit's own compression, but kit.links.open was called with default options, so the handshake was rejected. Same family as record 00000019 (currency_table, code 81): the kit does not report which option a module needs.",
+   "error": "peer closed during handshake 52 (kit.links.open from fuel_log.run, works on second attempt per report)",
+   "files": "[\"src/fuel_log.py\", \"tests/test_fuel_log.py\", \"docs/kit_links.md\"]",
+   "fix": "In src/fuel_log.py run(), pass raw=True: kit.links.open(\"fuel_log\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "Options are off by default and a call takes at most one. Other options (long_names, strict_fields, copy_first, reload_settings, inclusive, by_id, late_cleanup) were not tried since raw=True fixed it. If a 'handshake' or 'code 81' style error appears in another module using kit.links.open, try raw=True first. Diagnosis is by trial against test_reported_bug with staging_links. The 'works on second attempt' report was not investigated further.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"Did not try other options before by_id. It matched the sort order in load() (sorted by day, id), and it is the same option that fixed museum_guide in record 00000019.\"]",
+   "cause": "kit.manifest.build(\"refund_job\", batches(entries)) was called with no options, but the manifest service for refund_job is set up to expect entries ordered by id. The kit gives no hint which option is needed; the call just fails with a read error. Same kind of cause as record 00000019 (museum_guide), but a different error message.",
+   "error": "manifest 551 could not be read (refund_job run -> kit.manifest.build, test_reported_bug; \"old versions keep coming back\")",
+   "files": "[\"src/refund_job.py\", \"tests/test_refund_job.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/refund_job.py run(): kit.manifest.build(\"refund_job\", batches(entries), by_id=True)",
+   "notes": "docs/kit_manifest.md lists the options but not which one a module needs. Only one option per call. Error text differs from ManifestMissing in 00000019, so do not assume the message identifies the option. If by_id ever stops working, try the other options from the doc, one at a time.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"Did not search finch for the exact error text first; the first search for 'ticket scanner quota refused' returned nothing, and the match came from 'quota spend batches' (record 00000023).\"]",
+   "cause": "The quota service for this module is set up to need the copy_first option, which kit.quota.spend was not passed. Same config mismatch as pet_register (record 00000023) and photo_upload (record 00000016). The error reads like a real overrun but is not one. Not a batching or clean() bug.",
+   "error": "request refused, quota 477 reached (ticket_scanner run, 1203 entries, test_reported_bug; kit.quota.spend)",
+   "files": "[\"src/ticket_scanner.py\", \"docs/kit_quota.md\", \"tests/test_ticket_scanner.py\"]",
+   "fix": "In src/ticket_scanner.py run(): kit.quota.spend(\"ticket_scanner\", batches(entries), copy_first=True). All 5 tests pass.",
+   "notes": "Options are all off by default and a call takes at most one (docs/kit_quota.md). Which one a module needs is not documented, so try them one at a time. copy_first was the first option tried here and it worked, the same as for pet_register (00000023). Other options that could be tried if copy_first had failed: utc, named_lock, no_defaults, millis, late_cleanup, early_release, separate_log. Cross-module: invoice_export (record 00000016) needed separate_log on kit.snapshot.take, a different kit call. Kit source /opt/kit is not readable from the workspace. Tests run on Linux/Python 3.13 in the grader.",
+   "repo": "ivy",
+   "status": "fixed"
+  }
+ }
+]

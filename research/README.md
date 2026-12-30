@@ -7,7 +7,7 @@ How should an agent's memory work, to get the most right answers for the least o
 | [1: causal memory](phase1/PLAN.md) | How much detail is worth saving about a bug, given the overhead? | [Everything finch has a field for](phase1/PLAN.md#results): error, fix, cause, failed tries and rejected ideas. The whole conversation cost more and was no better |
 | 1, [first test](phase1/GRAPH.md) | Does Claude answer better when it can follow recorded causes as a graph, compared with the same causes as text? | [Not in our tests](phase1/results/README.md), though it takes less work. So the C++ graph layer is on hold |
 | 2: finch against Postgres, Redis and a vector database | None: we had no reason to expect a difference | [Dropped](#why-there-is-no-phase-2) |
-| [3: shared memory](phase3/HOSTING.md) | How much smarter does each added agent make the others, and from how many does that pay for hosting a shared finch? | Built and practiced, not run yet |
+| [3: shared memory](phase3/HOSTING.md) | How much smarter does each added agent make the others, and from how many does that pay for hosting a shared finch? | [35% fewer tries with 10 agents sharing, and each one adds less after 5](phase3/HOSTING.md#results). At Opus prices and 50 bugs a month each, about 7 agents pay for a $6 server. But no memory at all is still the cheapest |
 | 3, [first test](phase3/PLAN.md) | Do agents that share a memory solve repeat bugs with less work than agents with their own? | [Yes, a little less, and they solve more](phase3/PLAN.md#results): 75% against 63% overall. But when a wrong try is cheap, as in this test, no memory at all is the better deal |
 
 Phase 1 is done on made-up conversations. Real ones are still to be tested.

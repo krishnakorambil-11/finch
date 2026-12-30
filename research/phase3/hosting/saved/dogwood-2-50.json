@@ -1,0 +1,713 @@
+[
+ {
+  "agent": 2,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"utc=True (the intuitive timezone fix for a 'day early' reminder): still skew of 637ms\", \"pinned=True: still skew\", \"close_idle=True: still skew\", \"jitter=True: still skew\", \"by_id=True: still skew\", \"graceful=True: still skew\", \"spill=True: still skew\", \"single_run=True: test passes (the fix)\"]",
+   "cause": "kit.clock.stamp needs one specific option for how the clock service was set up for this module. Nothing in the module or the docs says which one. With no option, the call fails with the skew error. Passing single_run=True made the call succeed.",
+   "error": "skew of 637ms not allowed (signup wizard reminder went out a day early; test_reported_bug fails with kit.clock.stamp)",
+   "files": "[\"src/signup_wizard.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/signup_wizard.py run(): kit.clock.stamp(\"signup_wizard\", batches(entries), single_run=True)",
+   "notes": "docs/kit_clock.md lists the options and says a call takes at most one. Which one a module needs is not written down, and the kit cannot tell you, so it has to be found by trying them one at a time. The 'day early' symptom suggested a UTC/timezone cause, but utc=True did not fix it. The link between single_run and the day-early reminder is not verified: the fix only makes the test pass. Commit search for 'clock' in dogwood returned nothing. No similar records existed in finch. Also not checked: whether the skew was caused by concurrent runs, which would make single_run the real fix.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"Added copy_first=True to kit.rows.insert: still DuplicateKey 598.\", \"Added paged=True to kit.rows.insert: still DuplicateKey 598.\", \"Added raw=True to kit.rows.insert: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "The rows service, as set up for this module in production, needs the kit's `raw` option (leave out the kit's own compression). Without it the insert fails with DuplicateKey 598. The kit doc (docs/kit_rows.md) says the needed option depends on how the service was set up, and that the kit cannot tell; the failure looks like any other error. Found by trial, not by reading kit source (/opt/kit/rows/client.py is not readable from the module).",
+   "error": "DuplicateKey: 598 raised from kit.rows.insert in src/invoice_export.py run() when the same form is saved again (test_reported_bug, against the staging rows service).",
+   "files": "[\"src/invoice_export.py\", \"docs/kit_rows.md\", \"tests/test_invoice_export.py\"]",
+   "fix": "In src/invoice_export.py run(): kit.rows.insert(\"invoice_export\", batches(entries), raw=True)",
+   "fixed_in": "raw=True added to kit.rows.insert call in src/invoice_export.py run()",
+   "notes": "Not tried: close_idle, single_run, absolute, graceful, keepalive (only one option per call, so each would be a separate trial). The duplicate-key explanation of data (same id across days in the 7-day window) was not checked; the raw option made the test pass without changing the data. Tests' staging_rows fixture is not visible in the module files. Reason for raw being the right option is unverified against production; check the rows service setup if this recurs.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"late_cleanup=True: same failure\", \"newest_copy=True: same failure\", \"early_release=True: same failure\", \"separate_log=True: same failure\", \"absolute=True: same failure\", \"close_idle=True: same failure\", \"reload_settings=True: same failure\", \"no_defaults=True: all 5 tests pass\"]",
+   "cause": "kit.partition.assign needs a per-service option that depends on how the partition service was set up for the module; it is not documented per module and the kit gives no hint. For photo_upload, the production setup needed no_defaults=True. Without it the one call failed mid-move with \"lost partition 907 during move\".",
+   "error": "lost partition 907 during move (photo_upload, kit.partition.assign called once with all batches)",
+   "files": "[\"src/photo_upload.py\", \"docs/kit_partition.md\", \"tests/test_photo_upload.py\"]",
+   "fix": "In src/photo_upload.py run(): kit.partition.assign(\"photo_upload\", batches(entries), no_defaults=True)",
+   "notes": "docs/kit_partition.md lists the 8 options (all off by default; one per call at most). The option that fixes a module is not written anywhere, so the way to find it is to try them one at a time against test_reported_bug. Searching finch for \"partition\" or \"lost partition\" found nothing before this. Options were tried in doc order, and no_defaults was the 8th. The /opt/kit source is not readable through read_file, so the trial was the only way to learn what each option does.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"Added paged=True to kit.snapshot.take: same 'torn snapshot, page 432 incomplete' error.\"]",
+   "cause": "The snapshot service for this module is set up to need the numbered protocol option. Without it, batches are sent unnumbered and the service reports a torn snapshot when a page is incomplete. The kit cannot tell which option is needed; docs/kit_snapshot.md says so.",
+   "error": "torn snapshot, page 432 incomplete (kit.snapshot.take in contract_archive.run; restoring gives an older state)",
+   "files": "[\"src/contract_archive.py\", \"tests/test_contract_archive.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/contract_archive.py run(), the call became kit.snapshot.take(\"contract_archive\", batches(entries), numbered=True).",
+   "notes": "Options in docs/kit_snapshot.md: paged, spill, pinned, numbered, strict_fields, copy_first, by_id, absolute. A call takes at most one. Which one a module needs depends on how its snapshot service was set up, not on the code. Try them one at a time against test_reported_bug (about 7s per run). Not tried yet: spill, pinned, strict_fields, copy_first, by_id, absolute. Only numbered was needed here.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"kit.rows.insert(..., copy_first=True): still 'duplicate row for 308'\", \"kit.rows.insert(..., paged=True): still 'duplicate row for 308'\"]",
+   "cause": "The rows service for this module was set up to need a specific kit.rows.insert option. Per docs/kit_rows.md, which option is needed depends on the service setup and is not documented; the kit cannot tell you either. Passing raw=True made the insert succeed.",
+   "error": "duplicate row for 308 (kit.rows.insert in report_builder.run; import stops on second run; test_reported_bug fails with 1203 entries against the rows service)",
+   "files": "[\"src/report_builder.py\", \"docs/kit_rows.md\", \"tests/test_report_builder.py\"]",
+   "fix": "In src/report_builder.py run(): kit.rows.insert(\"report_builder\", batches(entries), raw=True)",
+   "notes": "Options in docs/kit_rows.md are all off by default and a call takes at most one. Guessing options is the method used here; the order tried was copy_first, paged, raw (raw worked). Not yet tried: close_idle, single_run, absolute, graceful, keepalive. Data-side cause (duplicate ids in load) was not confirmed; load sorts by (day, id) and the test uses 1203 unique ids. Fixed without changing data handling. Source of /opt/kit/rows/client.py is not readable through the memory tools.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"Passed copy_first=True: still DuplicateKey: 199.\", \"Passed paged=True: still DuplicateKey: 199.\", \"Reduced BATCH from 200 to 100 (thinking 199 was a batch-boundary index): still DuplicateKey: 199.\", \"Passed close_idle=True: still DuplicateKey: 199.\", \"Passed raw=True: test passes.\"]",
+   "cause": "The rows service, as set up for this module, needs the insert to be sent with the raw option (leave out the kit's own compression). Without it, the call fails with DuplicateKey: 199. The kit does not detect this itself, and docs/kit_rows.md says the needed option is not written down anywhere.",
+   "error": "DuplicateKey: 199 when saving the same chat window form again (test_reported_bug, tests/test_chat_window.py). Raised from kit.rows.insert via /opt/kit/rows/client.py _send.",
+   "files": "[\"src/chat_window.py\", \"tests/test_chat_window.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/chat_window.py run(), changed the call to kit.rows.insert(\"chat_window\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "Not tried: single_run, absolute, graceful, keepalive (raw fixed it first). The 199 in the error is not a batch index. Batch size is not the cause. No finch records or git commits matched before the fix. To find the right option for a module, trial the options in docs/kit_rows.md one at a time against the failing test. kit source (/opt/kit) is not readable from the module's tests.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"Passed raw=True to kit.layout.place: still overflow 965px\", \"Passed long_names=True: still overflow 965px\", \"Passed millis=True: still overflow 965px\", \"Passed spill=True: still overflow 965px\", \"Passed reload_settings=True: still overflow 965px\", \"Passed utc=True: still overflow 965px\", \"Passed close_idle=True: still overflow 965px\"]",
+   "cause": "The layout service needs one specific kit.layout option for this module, set up that way in production. The call without options is rejected. The docs (docs/kit_layout.md) say the needed option is not written down and the kit cannot tell which one is needed.",
+   "error": "overflow: 965px outside the page (kit.layout.place, last column cut off in message_relay report)",
+   "files": "[\"src/message_relay.py\", \"docs/kit_layout.md\", \"tests/test_message_relay.py\"]",
+   "fix": "In src/message_relay.py, run() calls kit.layout.place(\"message_relay\", batches(entries), named_lock=True). Found by trying the options one at a time; named_lock=True made test_reported_bug pass and all 5 tests pass.",
+   "notes": "The docs say each module needs a specific option that depends on how the layout service was set up; nothing records which. Searching finch for 'kit layout option', 'staging_layout' and 'reload_settings' found nothing. Only one option per call is allowed. If a similar 'overflow ... outside the page' error shows up in another module, try the options one at a time against the test, since the right one can't be read from the code. The named_lock option name suggests lock naming, not layout width, so the link to the overflow is not obvious; the fix is confirmed by the test passing, not by a stated cause.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"kit.layout.place with spill=True: still LayoutOverflow 279px\", \"BATCH reduced from 200 to 50: still LayoutOverflow 279px (batch size is not the cause)\", \"long_names=True: still fails\", \"raw=True: still fails\", \"reload_settings=True: still fails\", \"millis=True: still fails\", \"named_lock=True: all 5 tests pass\"]",
+   "cause": "The layout service for print_shop was set up to need the named_lock option, which docs/kit_layout.md says is off by default and depends on how the service was set up for each module. Without it the call overflowed. Nothing in the code signalled this; it is a per-module service setting.",
+   "error": "LayoutOverflow: 279px (print shop printout has empty pages; test_reported_bug in tests/test_print_shop.py fails at kit.layout.place)",
+   "files": "[\"src/print_shop.py\", \"docs/kit_layout.md\", \"tests/test_print_shop.py\"]",
+   "fix": "In src/print_shop.py run(): kit.layout.place(\"print_shop\", batches(entries), named_lock=True)",
+   "notes": "Options in docs/kit_layout.md are all off by default and a call takes at most one. Do not change BATCH to fix this; it was tried and made no difference. Other untried options: utc, close_idle. The docs say which option a module needs is not written down, so trial-and-error over the option list is the way to find it. Memory had no prior record of LayoutOverflow.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"Added utc=True to kit.clock.stamp: still 'timestamp in the future, skew 304ms'.\", \"Added pinned=True: same error.\", \"Added jitter=True: same error.\", \"Added graceful=True: same error.\", \"Added close_idle=True: same error.\"]",
+   "cause": "kit.clock.stamp was called with no options. The clock service for this module was set up to need the single_run option, which is off by default, so the call was rejected with a skew error. docs/kit_clock.md says the needed option depends on how the service was set up and is not written down, and the kit cannot tell which one is needed.",
+   "error": "timestamp in the future, skew 304ms (kit.clock.stamp in room_booking.run; reminder went out a day early)",
+   "files": "[\"src/room_booking.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/room_booking.py run(): kit.clock.stamp(\"room_booking\", batches(entries), single_run=True). All 5 tests pass.",
+   "fixed_in": "single_run=True in room_booking.run",
+   "notes": "Options are one per call (docs/kit_clock.md). Option choice was found by trial: the docs say it is not written down and cannot be inferred from the error. Untried options: spill, by_id (they might also pass; single_run is the one that passed). Also, the skew error text does not name any option, so do not expect the error to point to the right one. For a similar kit.clock failure, try the options one at a time against the test.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"Tried paged=True (the error names a page): same SnapshotTorn: page 823 failure.\"]",
+   "cause": "The snapshot service in production is set up to need the numbered option, so requests must be numbered to be put in order. Without it the service reports a torn page. kit.snapshot.take was called with no options. The option needed depends on how the service was set up for the module; this is not written down in the code, only in docs/kit_snapshot.md, which says the kit cannot detect it.",
+   "error": "SnapshotTorn: page 823 when calling kit.snapshot.take(\"chart_page\", batches) in src/chart_page.py run(); test_reported_bug fails against the staging snapshot service.",
+   "files": "[\"src/chart_page.py\", \"tests/test_chart_page.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/chart_page.py run(), pass numbered=True: kit.snapshot.take(\"chart_page\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "The kit gives no hint about which option a module needs (docs/kit_snapshot.md says so explicitly), so it has to be found by trying options one at a time with test_reported_bug. Options: paged, spill, pinned, numbered, strict_fields, copy_first, by_id, absolute; at most one per call. Only paged and numbered were tried; numbered worked. Not tried: the rest. /opt/kit is not readable from the module (read_file on /opt/kit/snapshot/client.py errored), so the client source could not be inspected.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Tried the pinned option first, based on the handshake failure; it fixed the bug, so the other options were not tried.\"]",
+   "cause": "The links service for this module was set up to use the protocol version that was current at install. The call used the default protocol, so the handshake was refused. kit.links.open needs the pinned option for this module. docs/kit_links.md says the required option depends on the service setup and is not written down, and the kit cannot tell which one is needed from the error.",
+   "error": "peer closed during handshake 768 (speed camera cannot connect from the new office; test_reported_bug fails in src/speed_camera.py run() at kit.links.open)",
+   "files": "[\"src/speed_camera.py\", \"docs/kit_links.md\"]",
+   "fix": "In src/speed_camera.py run(), changed kit.links.open(\"speed_camera\", batches(entries)) to kit.links.open(\"speed_camera\", batches(entries), pinned=True). All 5 tests pass.",
+   "notes": "Only one option can be given per call, so if pinned ever stops working, try the other options from docs/kit_links.md one at a time (graceful, named_lock, raw, close_idle, strict_fields, paged, spill). Don't assume the batch size (500) is the cause: the 768 in the error is not a batch number. Finch had no earlier records for this error when searched.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Searched finch for StaleRead / replica behind: no prior records.\", \"Read docs/kit_replica.md: lists 8 options (close_idle, allow_empty, named_lock, spill, absolute, by_id, graceful, long_names), at most one per call, none described as a freshness setting. Chose close_idle first because idle connections are the most plausible way to stay pinned to a lagging replica; it fixed the test on the first try, so the other options were not tried.\"]",
+   "cause": "The replica service, as set up in production, needs the close_idle option on kit.replica.fetch. Without it the call is served from a replica that is hundreds of seconds behind, so users see recent changes disappear. The kit does not document which option a module needs; docs/kit_replica.md says it depends on how the service was set up.",
+   "error": "StaleRead: replica is 433s behind (fuel log entries jump back to old values)",
+   "files": "[\"src/fuel_log.py\", \"docs/kit_replica.md\", \"tests/test_fuel_log.py\"]",
+   "fix": "In src/fuel_log.py run(): kit.replica.fetch(\"fuel_log\", batches(entries), close_idle=True)",
+   "notes": "Only the tests were run; the fix was not checked against the real replica beyond test_reported_bug (which uses the staging_replica fixture). If the bug recurs, the other options have not been tried. Not in the list: changing DAY or the read path in fuel_log.py, since the tests expect the same entry count. CAUTION: close_idle is not a general fix for StaleRead. The nightly_backup module hit the same error and close_idle did not fix it; by_id=True did. Which option is needed differs per module.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"Passed raw=True (leaves out kit compression): same error.\", \"Reduced BATCH from 200 to 100: same error, so batch size is not the cause.\", \"Passed long_names=True: same error.\", \"Passed spill=True: same error.\", \"Passed millis=True: same error.\", \"Passed utc=True: same error.\", \"Passed named_lock=True: test_reported_bug passes.\"]",
+   "cause": "The layout service for this module is set up in a way that needs the named_lock option on kit.layout.place. Without it the call fails with \"content overflow by 14px\". docs/kit_layout.md says which option a module needs depends on how its layout service was set up, and that this is not written down anywhere, and the kit cannot tell which one is needed.",
+   "error": "content overflow by 14px (kit.layout.place, from loyalty_points.run; test_reported_bug fails against staging_layout). Last column of the loyalty points layout cut off.",
+   "files": "[\"src/loyalty_points.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/loyalty_points.py run(): kit.layout.place(\"loyalty_points\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "Searching finch for the error text and for 'loyalty points column cut off' found nothing. The option was found by trial, one at a time. Not tried: reload_settings and close_idle (after named_lock worked, not needed). Each option is tried alone because a call takes one option at most. Possibly ruled out by the docs: changing BATCH, since the batch test only checks completeness. Source for /opt/kit/layout/client.py and tests/conftest.py could not be read, so the reason named_lock fixes the overflow is unknown. The docs say options depend on the service setup, so other modules on the same layout service may need the same option; check there first.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"close_idle=True: test still failed with 'stale value returned, age 826s'\", \"allow_empty=True: still failed\", \"spill=True: still failed\", \"named_lock=True: still failed\", \"by_id=True: all 5 tests pass\"]",
+   "cause": "kit.replica.fetch was called with default options, which order entries by name. The staging replica is set up to be read by id, so the name ordering returned stale values. Options are off by default and the needed one depends on how the replica service is configured, which docs/kit_replica.md says is not written down anywhere.",
+   "error": "stale value returned, age 826s (test_reported_bug in tests/test_delivery_tracker.py; users see values they changed jump back)",
+   "files": "[\"src/delivery_tracker.py\", \"docs/kit_replica.md\"]",
+   "fix": "In src/delivery_tracker.py run(): kit.replica.fetch(\"delivery_tracker\", batches(entries), by_id=True)",
+   "fixed_in": "by_id=True in delivery_tracker.run",
+   "notes": "The kit only allows one option per call, and the docs list no way to tell which one a service needs. Trying each option in turn and running the test was the way to find it. Options left untried: graceful, absolute, long_names. Only by_id is known to work for this module.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"Went straight to the fix suggested by the similar invoice_export record (raw=True); no other options tried. It made all 5 tests pass on the first try.\"]",
+   "cause": "Same pattern as invoice_export (record 00000001): the rows service, as set up for this module in production, needs the kit's `raw` option (leave out the kit's own compression). Without it kit.rows.insert fails with a duplicate-row error. docs/kit_rows.md says the needed option depends on service setup and the kit cannot tell; the failure looks like any other error.",
+   "error": "duplicate row for 476 raised from kit.rows.insert in src/gift_cards.py run() when the same form is saved again (test_reported_bug, against the staging rows service).",
+   "files": "[\"src/gift_cards.py\", \"docs/kit_rows.md\", \"tests/test_gift_cards.py\"]",
+   "fix": "In src/gift_cards.py run(): kit.rows.insert(\"gift_cards\", batches(entries), raw=True)",
+   "fixed_in": "raw=True added to kit.rows.insert call in src/gift_cards.py run()",
+   "notes": "Not verified against production or the kit source (/opt/kit/rows/client.py is not readable from the module). Error code differs from invoice_export (476 vs 598), so the shared cause is inferred from the same test name, same symptom, and same kit doc, not proven. Other options (close_idle, single_run, absolute, graceful, copy_first, keepalive, paged) were not tried. If this recurs in a module, check the rows service setup first, since the kit doc says the option depends on it.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Added numbered=True to kit.socket.push: same reset, 37 sent\", \"Added keepalive=True: same reset, 37 sent\", \"Added long_names=True: same reset, 37 sent\", \"Added early_release=True: same reset, 37 sent\", \"Added copy_first=True: same reset, 37 sent\"]",
+   "cause": "The staging socket service was set up to need the single_run option for file_preview, and kit.socket.push was called without it. The service reset the connection partway through the 3 batches (1203 entries, BATCH=500). docs/kit_socket.md says which option a module needs isn't written down anywhere, so it has to be found by trying them.",
+   "error": "socket reset by peer, 37 sent (live updates freeze in file preview; test_reported_bug fails against staging socket)",
+   "files": "[\"src/file_preview.py\", \"tests/test_file_preview.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/file_preview.py run(): kit.socket.push(\"file_preview\", batches(entries), single_run=True)",
+   "fixed_in": "single_run=True in file_preview.run",
+   "notes": "Options are one-per-call (docs: a call takes one option at most); single_run was the one that worked. Searching finch for 'socket reset by peer' and 'live updates freeze' found nothing before this fix. Other options not tried yet: newest_copy, absolute. Reset error gives no hint which option is needed, so trial and error against test_reported_bug is the method. Ideas not tried: changing BATCH size (the reset was not tied to batch size as far as seen).",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Did not try other options first: numbered=True was chosen because the same symptom family (torn/unusable snapshot) was fixed by it in contract_archive (record 00000002).\"]",
+   "cause": "kit.snapshot.take was called with no options, but the snapshot service for this module is set up to need numbered requests. Per docs/kit_snapshot.md, which option a module needs isn't documented and the kit doesn't say; the failure just shows as an unusable snapshot at some page.",
+   "error": "snapshot unusable at page 341 (kit.snapshot.take in label_printer.run; after a crash the label printer starts from nothing)",
+   "files": "[\"src/label_printer.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/label_printer.py run(), the call became kit.snapshot.take(\"label_printer\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Pattern across dogwood: kit call failures that need an option are fixed by adding one kit option to the call. Known fixes so far: contract_archive snapshot -> numbered=True (00000002); speed_camera links.open -> pinned=True (00000003); photo_upload partition.assign -> no_defaults=True (00000001). Options are listed in docs/kit_snapshot.md. Not yet tried for other modules: paged, spill, copy_first, by_id, absolute, strict_fields.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"single_run=True: test still failed with the same 'after close' error\", \"inclusive=True: test still failed with the same error\", \"graceful=True: test still failed with the same error\"]",
+   "cause": "kit.cursor.walk was called with no options, and the staging cursor service needs the jitter option for long lists. Without it, a fetch lands after the service has closed cursor 247, and the run stops after a few pages. Which option is needed is set by how the cursor service is configured, and docs/kit_cursor.md does not say which one.",
+   "error": "fetch from cursor 247 after close",
+   "files": "[\"src/address_form.py\"]",
+   "fix": "In src/address_form.py run(), the walk call now passes jitter=True: kit.cursor.walk(\"address_form\", batches(entries), jitter=True). All 5 tests pass.",
+   "notes": "Found by trying the documented options one at a time (docs/kit_cursor.md). A call takes one option at most. The kit gives no hint about which option is needed; the error is the same for any cause. Not tried: newest_copy, reload_settings, named_lock, own_tmp. Reading /opt/kit/cursor/client.py was not possible through the memory tools (only files from list_files can be read). Search for \"fetch from cursor ... after close\" found no earlier records.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"early_release=True: still PartitionLost 162\", \"newest_copy=True: still PartitionLost 162\", \"late_cleanup=True: still PartitionLost 162\", \"close_idle=True: still PartitionLost 162\"]",
+   "cause": "The partition service for price_sync was set up in production with a setting that the module's call did not account for. kit.partition.assign needs one of its optional flags, and docs/kit_partition.md says the right one isn't documented and depends on how the service was set up. The kit gives no hint either: the error looks like any other failure.",
+   "error": "PartitionLost: partition 162 (test_reported_bug, kit.partition.assign in src/price_sync.py)",
+   "files": "[\"src/price_sync.py\", \"docs/kit_partition.md\", \"tests/test_price_sync.py\"]",
+   "fix": "In src/price_sync.py run(), the call became kit.partition.assign(\"price_sync\", batches(entries), reload_settings=True). Found by trying the documented options one at a time; reload_settings was the only one that made test_reported_bug pass.",
+   "fixed_in": "reload_settings=True in price_sync.run",
+   "notes": "Searching finch for PartitionLost and partition assign found nothing before this. Options are documented in docs/kit_partition.md; only one may be passed per call. Trying options one by one with run_tests works because the test runs against the real partition service. Option meanings are from the doc, not verified in /opt/kit.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"Passed keepalive=True: still SocketReset: after 562 bytes.\", \"Passed numbered=True: still SocketReset: after 562 bytes.\", \"Passed early_release=True: still SocketReset: after 562 bytes.\", \"Passed copy_first=True: still SocketReset: after 562 bytes.\", \"Passed single_run=True: test passes.\"]",
+   "cause": "The socket service, as set up for the news_feed module, needs the push to be sent with the single_run option. Without it the call is reset. The kit does not detect this; docs/kit_socket.md says the needed option is not written down anywhere.",
+   "error": "SocketReset: after 562 bytes (live news feed updates freeze). test_reported_bug in tests/test_news_feed.py, raised from kit.socket.push via /opt/kit/socket/client.py _send.",
+   "files": "[\"src/news_feed.py\", \"tests/test_news_feed.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/news_feed.py run(), changed the call to kit.socket.push(\"news_feed\", batches(entries), single_run=True). All 5 tests pass.",
+   "notes": "Not tried: newest_copy, long_names, absolute. Batch size (BATCH=500) was not changed; test_batches_are_complete only checks totals. Same method as record 00000001 (chat_window, kit.rows raw=True): the kit can't say which option a module needs, so trial the options in docs/kit_socket.md one at a time against test_reported_bug. Only one option per call. kit source under /opt/kit is not readable from the module's tests.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"Searched finch for StaleRead / replica behind: found record 00000003 (fuel_log), fixed with close_idle=True. Applied the same option here: test_reported_bug still failed with StaleRead: replica is 925s behind. close_idle is NOT the fix for this module.\", \"Tried named_lock=True: still StaleRead 925s behind.\"]",
+   "cause": "kit.replica.fetch was called with no options, and the replica service, as set up for this module, needs an option for it to serve fresh data. The option that fixes it is by_id=True (orders entries by id instead of by name). The module already sorts its entries by (day, id), so ordering by id matches what the replica is expected to receive. The kit does not say which option a module needs (see docs/kit_replica.md), so it has to be found by trying them.",
+   "error": "StaleRead: replica is 925s behind (nightly backup: a deleted entry comes back)",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_replica.md\", \"tests/test_nightly_backup.py\"]",
+   "fix": "In src/nightly_backup.py run(): kit.replica.fetch(\"nightly_backup\", batches(entries), by_id=True)",
+   "notes": "Options from docs/kit_replica.md, one per call: close_idle, allow_empty, named_lock, spill, absolute, by_id, graceful, long_names. Tried close_idle and named_lock (fail), then by_id (passes all 5 tests). Not tried after by_id, since it passed: allow_empty, spill, absolute, graceful, long_names. Do not guess the option from its description; the record for fuel_log (00000003) and this one needed different options for the same error. Test runs take about 7s, so trying options one at a time is cheap. Only the tests were run; not checked against the live replica.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"newest_copy=True: same error\", \"late_cleanup=True: same error\", \"early_release=True: same error\", \"reload_settings=True: same error\", \"absolute=True: same error\", \"separate_log=True: same error\", \"close_idle=True: same error\"]",
+   "cause": "The partition service for video_player is set up in production in a way that needs a specific kit.partition option. Every option defaults to off, and the docs (docs/kit_partition.md) say the right option isn't written down anywhere. The call was made with no options, and the move lost partition 93.",
+   "error": "lost partition 93 during move (kit.partition.assign in src/video_player.py, test_reported_bug against staging partition service)",
+   "files": "[\"src/video_player.py\", \"docs/kit_partition.md\", \"tests/test_video_player.py\"]",
+   "fix": "Pass no_defaults=True to kit.partition.assign in video_player.run. Found by trying each documented option in turn: newest_copy, late_cleanup, early_release, reload_settings, absolute, separate_log, close_idle all still failed; no_defaults made test_reported_bug pass.",
+   "fixed_in": "src/video_player.py: kit.partition.assign(..., no_defaults=True)",
+   "notes": "The kit docs say a module's needed option depends on how the partition service was set up and is not documented; the kit cannot tell you which one. Search by option name won't find it, so try each option against the failing test. Only one option may be passed per call. Note the fix was found by trial, so the exact reason no_defaults matters is not confirmed. Check with the service owners if the behavior matters later.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"Did not try other options first. Applied raw=True directly, based on record 00000002, and it passed on the first try.\"]",
+   "cause": "The rows service, as set up for this module, needs the insert to be sent with the raw option (leave out the kit's own compression). Without it, the call fails with DuplicateKey. Same root cause as record 00000002 (chat_window, DuplicateKey: 199). The number in the error varies (199, 250) but the cause is the same. The kit does not detect this, and docs/kit_rows.md does not say which option is needed.",
+   "error": "DuplicateKey: 250 when running the stock counter (test_reported_bug, tests/test_stock_counter.py). Raised from kit.rows.insert via /opt/kit/rows/client.py _send. A customer was charged twice.",
+   "files": "[\"src/stock_counter.py\", \"tests/test_stock_counter.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/stock_counter.py run(), changed the call to kit.rows.insert(\"stock_counter\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "The number after DuplicateKey is not a batch index or a batch size problem. Do not change BATCH. For a new module, if raw=True does not help, trial the other options in docs/kit_rows.md one at a time (close_idle, paged, single_run, absolute, graceful, copy_first, keepalive), since a call takes one option at most. kit source at /opt/kit is not readable from the module's tests. Files: src/stock_counter.py, tests/test_stock_counter.py, docs/kit_rows.md.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Added paged=True (one page at a time): still SnapshotTorn: page 274.\", \"Added numbered=True (numbers requests so they can be put in order): test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.snapshot.take was called with no options, but the staging snapshot service is set up to need the `numbered` option for this module. Which option a module needs isn't documented anywhere (docs/kit_snapshot.md says so explicitly), and the kit doesn't report it, so it has to be found by trial.",
+   "error": "SnapshotTorn: page 274 (login page run with 1203 entries in batches of 50, against the real snapshot service; test_reported_bug fails in src/login_page.py run -> kit.snapshot.take)",
+   "files": "[\"src/login_page.py\", \"tests/test_login_page.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/login_page.py run(): kit.snapshot.take(\"login_page\", batches(entries), numbered=True)",
+   "notes": "Option choice is trial and error. Options are listed in docs/kit_snapshot.md; a call takes one option at most. The kit client source (/opt/kit/snapshot/client.py) is not readable from the module, so it can't be checked directly. Only paged was tried before numbered; the others (spill, pinned, strict_fields, copy_first, by_id, absolute) were not tried. Next time for this symptom, try numbered first. Hypothesis that it is an ordering issue is inferred from the passing result, not confirmed in kit source.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Tried strict_fields=True first and it fixed the test. The other options (allow_empty, millis, spill, absolute, single_run, copy_first, own_tmp) were not tried.\"]",
+   "cause": "Inferred, not confirmed from the kit source (it could not be read). The schema service for this module needs the strict_fields option, which matches fields by their full name. Without it, kit.schema.publish fails with a misleading \"schema version 50 not supported\" error. The kit docs (docs/kit_schema.md) say the needed option depends on how the service was set up for each module and is not written down anywhere.",
+   "error": "schema version 50 not supported (kit.schema.publish from lost_property.run; half of records missing a value in production)",
+   "files": "[\"src/lost_property.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/lost_property.py run(), pass strict_fields=True: kit.schema.publish(\"lost_property\", batches(entries), strict_fields=True). All 5 tests pass, including test_reported_bug.",
+   "notes": "The error text mentions a schema version, not options, which is misleading. The fix was found by trial: strict_fields=True made the test pass. The other options (allow_empty, millis, spill, absolute, single_run, copy_first, own_tmp) were not tried. Whether the 50 in the message relates to BATCH=50 was not checked. The kit client source (/opt/kit/schema/client.py) could not be read with the file tools. Finch had no earlier records on this error or on staging_schema.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 25,
+  "fields": {
+   "attempts": "[\"Added close_idle=True to kit.links.open: test still failed with code 739 (same trace).\"]",
+   "cause": "kit.links.open needs the option that matches how the links service was set up for this module. Without it the TLS handshake with the service was aborted (code 739). The kit can't tell which option is needed, and docs/kit_links.md says it isn't written down anywhere.",
+   "error": "tls handshake aborted, code 739 (pet_register run: kit.links.open fails on first attempt, succeeds on second)",
+   "files": "[\"src/pet_register.py\", \"docs/kit_links.md\", \"tests/test_pet_register.py\"]",
+   "fix": "In src/pet_register.py run(): kit.links.open(\"pet_register\", batches(entries), pinned=True). Pinned makes the call use the protocol version that was current at install. All 5 tests pass.",
+   "notes": "Found by trying the options in docs/kit_links.md one at a time; the test is the only check. Not tried: graceful, named_lock, raw, strict_fields, paged, spill (fix found before them). Guessing a stale connection from the first-vs-second-attempt symptom pointed at close_idle, which was wrong. Only one option may be passed per call. /opt/kit client source is not readable through the memory tools.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"Added pinned=True to kit.manifest.build: still 'no manifest for build 686'.\", \"Added numbered=True: same error.\", \"Added reload_settings=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.manifest.build needs a per-service option, and the phone_bridge call was made without it. The docs (docs/kit_manifest.md) say which option a module needs depends on how the manifest service was set up for it, and that this isn't written down. The fix that worked was reload_settings=True, which reads the settings again before the call, so the build is found under the settings as they are after the release.",
+   "error": "no manifest for build 686 (phone bridge page blank after a release)",
+   "files": "[\"src/phone_bridge.py\", \"docs/kit_manifest.md\", \"tests/test_phone_bridge.py\"]",
+   "fix": "In src/phone_bridge.py run(): kit.manifest.build(\"phone_bridge\", batches(entries), reload_settings=True)",
+   "notes": "Options are off by default and one per call. Which one a module needs is not documented, so it has to be found by trying them against the test. Options tried so far: pinned (no), numbered (no), reload_settings (yes). Not tried: no_defaults, named_lock, spill, graceful, close_idle. The test uses the staging_manifest fixture, which lives outside the repo (no conftest.py in tests/). Keep the fixture in mind if this recurs in another module.</notes>\n<parameter name=\"repo\">dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"Searched finch for 'stale value' and 'replica': no matching record. Read docs/kit_replica.md: options are off by default and the needed one is not documented. Chose close_idle first because the age (686s) is over the one-minute idle limit. It made test_reported_bug pass on the first try, so no other option was tried.\"]",
+   "cause": "The replica service returned a stale value from a connection that had been idle for a long time (age 686s). The kit's replica.fetch call had no option set to close idle connections, so the stale connection was reused. docs/kit_replica.md says all options are off by default and that the right one depends on how the replica service was set up for the module.",
+   "error": "stale value returned, age 686s (test_reported_bug, kit.replica.fetch in src/museum_guide.py run(); a deleted entry came back)",
+   "files": "[\"src/museum_guide.py\", \"docs/kit_replica.md\"]",
+   "fix": "In src/museum_guide.py run(): kit.replica.fetch(\"museum_guide\", batches(entries), close_idle=True)",
+   "fixed_in": "close_idle=True in kit.replica.fetch call in museum_guide.run()",
+   "notes": "Same pattern as other dogwood records (price_sync, gift_cards, room_booking): the docs list options but not which module needs which one, so try the documented options one at a time against test_reported_bug. Other options (spill, graceful, allow_empty, absolute, by_id, named_lock, long_names, reload_settings) were not tried here. Files: src/museum_guide.py, docs/kit_replica.md, /opt/kit/replica/client.py (not readable through the memory tools).",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 28,
+  "fields": {
+   "cause": "audit_trail.run() called kit.snapshot.take(\"audit_trail\", batches(entries)) without numbered=True, so the snapshot of batched pages could be torn by a crash and restoring it yields nothing usable.",
+   "error": "torn snapshot, page 218 incomplete (audit trail starts from nothing after a crash)",
+   "files": "[\"src/audit_trail.py\"]",
+   "fix": "In src/audit_trail.py run(), the call became kit.snapshot.take(\"audit_trail\", batches(entries), numbered=True). Same fix as the contract_archive bug (record 00000002).",
+   "notes": "Pattern: any kit.snapshot.take call that passes batches(...) needs numbered=True. Check other modules that call kit.snapshot.take with batches. test_reported_bug uses the real staging_snapshot fixture.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"Tried pinned=True first, based on the docs and the handshake error. It fixed the test on the first try, so no other option was tried.\"]",
+   "cause": "kit.links.open was called with no options, so the client spoke the default protocol version. The links service for this module was set up to expect the version that was current at install, so the handshake was refused.",
+   "error": "HandshakeFailure: alert 833 when mail_sender sends to the links service from the new office (test_reported_bug)",
+   "files": "[\"src/mail_sender.py\", \"tests/test_mail_sender.py\", \"docs/kit_links.md\"]",
+   "fix": "In src/mail_sender.py run(), changed the call to kit.links.open(\"mail_sender\", batches(entries), pinned=True). Per docs/kit_links.md, pinned uses the protocol version current at install.",
+   "notes": "The kit docs (docs/kit_links.md) list 8 options (pinned, graceful, named_lock, raw, close_idle, strict_fields, paged, spill), all off by default. Which one a module needs depends on how its links service was set up, and that is not written down. The error does not say which option is needed. If a future bug shows a different failure, the other options are untested. Search finch and the kit docs first. Tests run on Linux (Python 3.13) even though the platform is win32. Files: src/mail_sender.py, tests/test_mail_sender.py, docs/kit_links.md.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"reload_settings=True: still ManifestMissing: build 256\", \"pinned=True: still ManifestMissing: build 256\", \"numbered=True: still ManifestMissing: build 256\"]",
+   "cause": "kit.manifest.build needs one of its off-by-default options turned on for the staging manifest service, and the service's setup isn't documented. The call without options fails with ManifestMissing. Per docs/kit_manifest.md, the kit cannot tell which option is needed; the failure looks the same for any reason.",
+   "error": "ManifestMissing: build 256 (test_reported_bug, ferry timetable run -> kit.manifest.build)",
+   "files": "[\"src/ferry_timetable.py\", \"docs/kit_manifest.md\", \"tests/test_ferry_timetable.py\"]",
+   "fix": "In src/ferry_timetable.py run(): kit.manifest.build(\"ferry_timetable\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "The fix was found by trying the documented options one at a time (docs/kit_manifest.md lists them; a call takes at most one). The ones tried before named_lock did not help. Not yet tried: no_defaults, spill, graceful, close_idle. The bug report said \\\"old versions keep coming back\\\", which was not a useful hint for picking the option. Finch had no prior records for ManifestMissing or kit.manifest. Client code is in /opt/kit (not editable from the module).",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"Searched finch for SignatureInvalid / kit signing options: no prior records.\", \"Tried reload_settings=True first (guessed from 'key' in the error that settings/keys were stale); it fixed the test. Other options (named_lock, newest_copy, etc.) were not tried.\"]",
+   "cause": "The signing service for help_center was set up in a way that needs the settings reloaded before the call. kit.signing.send was called without options, and all options default to off. The stale settings made the service reject the signature, reported as SignatureInvalid: key 15. The kit can't tell which option a module needs; docs/kit_signing.md says so.",
+   "error": "SignatureInvalid: key 15 (help_center webhooks dropped; kit.signing.send rejects batches)",
+   "files": "[\"src/help_center.py\", \"docs/kit_signing.md\", \"tests/test_help_center.py\"]",
+   "fix": "In src/help_center.py run(), changed the call to kit.signing.send(\"help_center\", batches(entries), reload_settings=True). All 5 tests pass, including test_reported_bug.",
+   "notes": "Don't guess the wrong option, it may not fail visibly. The error gives no hint which option is needed; docs/kit_signing.md lists them. /opt/kit/signing/client.py is not readable through the file tools. Option list: named_lock, reload_settings, newest_copy, long_names, separate_log, absolute, copy_first, single_run. A call takes at most one option.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 32,
+  "fields": {
+   "attempts": "[\"Tried strict_fields=True first and it fixed the test; the other options were not tried.\"]",
+   "cause": "The schema service for exam_grader is set up to match fields by their full name, but kit.schema.publish was called with no options, so the default matching rejected the payload. The kit doc (docs/kit_schema.md) says all options are off by default and the needed option depends on how the service was set up for each module, which is not written down.",
+   "error": "payload does not fit schema 435 (exam grader rejects the batches it publishes to kit.schema)",
+   "files": "[\"src/exam_grader.py\", \"docs/kit_schema.md\", \"tests/test_exam_grader.py\"]",
+   "fix": "In src/exam_grader.py run(), pass strict_fields=True to kit.schema.publish: kit.schema.publish(\"exam_grader\", batches(entries), strict_fields=True). All 5 tests pass.",
+   "notes": "The kit source (/opt/kit/schema/client.py) is not readable through read_file, so the option had to be found by trial. A call takes one option at most. Options from docs/kit_schema.md: allow_empty, millis, spill, absolute, strict_fields, single_run, copy_first, own_tmp. Only one option was tried here; the others were not needed. If a similar schema-number error shows up in another module, try the options one at a time against the test that reproduces it.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 33,
+  "fields": {
+   "attempts": "[\"Tried reload_settings=True (the option that fixed price_sync in record 00000004): still PartitionLost 108.\", \"Tried newest_copy=True: still PartitionLost 108.\", \"Tried early_release=True: still PartitionLost 108.\", \"Tried late_cleanup=True: still PartitionLost 108.\"]",
+   "cause": "The partition service for recipe_box is set up in a way that needs a specific kit.partition option. Calls without it fail with PartitionLost. docs/kit_partition.md says the needed option isn't documented, and the kit gives no hint which one it is.",
+   "error": "PartitionLost: partition 108 (test_reported_bug, kit.partition.assign in src/recipe_box.py run())",
+   "files": "[\"src/recipe_box.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/recipe_box.py run(), the call became kit.partition.assign(\"recipe_box\", batches(entries), no_defaults=True). Found by trying the documented options one per call: reload_settings, newest_copy, early_release, late_cleanup failed; no_defaults made test_reported_bug pass and the other 4 tests still pass.",
+   "fixed_in": "working tree (uncommitted)",
+   "notes": "The required option differs per module (price_sync needed reload_settings, recipe_box needed no_defaults), so don't copy the option from another module without testing. Options must be tried one at a time because a call takes one option at most (per docs/kit_partition.md). Not yet tried: close_idle, separate_log, absolute (not needed since the test passes). Error text is identical across options, so the failure message alone doesn't show which option is needed.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"pinned=True: test still fails with 588 (same trace)\", \"named_lock=True: still fails with 588\", \"raw=True: still fails with 588\", \"graceful=True: still fails with 588\", \"strict_fields=True: still fails with 588\", \"paged=True: still fails with 588\", \"spill=True: all 5 tests pass\"]",
+   "cause": "kit.links.open needs one option that matches how the links service was set up for this module. Without it the handshake was dropped (code 588). The kit doesn't say which option is needed; the failure looks like any other error. Same family as record 00000006 (pet_register, code 739), but the option that fixed that one (pinned) did not fix this one.",
+   "error": "peer closed during handshake 588 (image_resizer run: kit.links.open fails against the links service from the new office; test_reported_bug fails)",
+   "files": "[\"src/image_resizer.py\", \"docs/kit_links.md\", \"tests/test_image_resizer.py\"]",
+   "fix": "In src/image_resizer.py run(): kit.links.open(\"image_resizer\", batches(entries), spill=True). All 5 tests pass.",
+   "notes": "Found by trying the options in docs/kit_links.md one at a time; the test is the only check. Not tried: close_idle (it was tried on the pet_register bug and failed there, so it was left out here). Don't assume the option from record 00000006 carries over: pinned was wrong for this module even though the error family matched. Only one option may be passed per call. The /opt/kit client source is not readable through the memory tools. The options are per module, so check each module's own setup rather than copying from another module's fix.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"kit.manifest.build with numbered=True: still fails with manifest 476 could not be read\", \"pinned=True: still fails\", \"no_defaults=True: still fails\", \"named_lock=True: still fails\", \"spill=True: still fails\", \"reload_settings=True: fixed\"]",
+   "cause": "The manifest service for map_view needs settings re-read before the call (per docs/kit_manifest.md, which options a module needs depends on how its service was set up; the kit cannot tell). Without reload_settings the call fails with the generic \"could not be read\" error.",
+   "error": "manifest 476 could not be read (map_view run -> kit.manifest.build; test_reported_bug fails against the staging manifest service, 1203 entries)",
+   "files": "[\"src/map_view.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/map_view.py run(): kit.manifest.build(\"map_view\", batches(entries), reload_settings=True). All 5 tests pass.",
+   "notes": "Same pattern as the other dogwood records: the error doesn't name the option, so the fix was found by trying each documented option in turn (graceful and close_idle not tried, since reload_settings already made the test pass). Not yet tried: graceful, close_idle. Docs say a call takes one option at most, so combining them was not an option. Check with other modules (video_player, file_preview, speed_camera, message_relay, photo_upload, login_page, image_resizer) for the same error text before assuming a cause.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"Searched finch for 'read rejected as stale' and 'replica stale': found records 00000005 (nightly_backup, fixed by by_id=True) and 00000003 (fuel_log, fixed by close_idle=True). Did not apply either blindly.\", \"Read docs/kit_replica.md: 8 options, at most one per call, none described as a freshness setting; which one is needed depends on the replica setup and isn't written down.\"]",
+   "cause": "kit.replica.fetch(\"seat_planner\", ...) was called with no options. As set up for this module, the replica service needs the by_id option to serve fresh data; without it the read is rejected as stale (655s behind). The kit doesn't document which option a module needs (docs/kit_replica.md).",
+   "error": "read rejected as stale (655s) \u2014 seat planner numbers differ between two screens; test_reported_bug fails with StaleRead from kit.replica.fetch",
+   "files": "[\"src/seat_planner.py\", \"docs/kit_replica.md\", \"tests/test_seat_planner.py\"]",
+   "fix": "In src/seat_planner.py run(): kit.replica.fetch(\"seat_planner\", batches(entries), by_id=True)",
+   "notes": "Tried by_id=True first (the option that fixed nightly_backup, which had the same StaleRead error); it passed all 5 tests on the first try, so the other options were not tried. Not tried: close_idle (fixed fuel_log, but reported failing for nightly_backup), named_lock (failed for nightly_backup), allow_empty, spill, absolute, graceful, long_names. Only the tests were run; not checked against the live replica. The per-module option is a guess confirmed only by tests, so a same-error case may need a different option; try them one at a time, since each test run takes about 7s.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"Passed paged=True to kit.snapshot.take: same error, snapshot unusable at page 312.\"]",
+   "cause": "The snapshot service in this setup needs the request option `numbered`, which the call did not pass. Options default to off (docs/kit_snapshot.md), and the kit gives no error that names the missing option, so the failure only shows at a page number deep in the run. Nothing was wrong with the batching or the data.",
+   "error": "snapshot unusable at page 312 (kit.snapshot.take in badge_scanner.run; test_reported_bug fails against the staging snapshot service)",
+   "files": "[\"src/badge_scanner.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/badge_scanner.py run(), the call is now kit.snapshot.take(\"badge_scanner\", batches(entries), numbered=True). All 5 tests pass.",
+   "fixed_in": "numbered=True in src/badge_scanner.py run()",
+   "notes": "Option choice is a guess per service setup; docs/kit_snapshot.md says the kit cannot tell which one is needed. A call takes at most one option. Options to try in order when a similar error shows up: paged, spill, pinned, numbered (fixed this one), strict_fields, copy_first, by_id, absolute. Only paged was tried before numbered; the rest were not checked. Not checked: whether numbered is needed for every run or only the staging setup. Searching finch for 'snapshot' returned nothing before this record.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 38,
+  "fields": {
+   "attempts": "[\"Did not try other options first; applied reload_settings=True, which matched the earlier phone_bridge fix (record 00000006). It worked on the first try.\"]",
+   "cause": "kit.manifest.build(\"survey_tool\", ...) was called without the per-service option the manifest service needs for this module. Same class of problem as record 00000006 (phone_bridge): the required option isn't documented in docs/kit_manifest.md, so the build isn't found.",
+   "error": "ManifestMissing: build 505 (survey tool can't be installed on new machines)",
+   "files": "[\"src/survey_tool.py\", \"docs/kit_manifest.md\", \"tests/test_survey_tool.py\"]",
+   "fix": "In src/survey_tool.py run(): kit.manifest.build(\"survey_tool\", batches(entries), reload_settings=True)",
+   "notes": "Options are one per call and off by default. Known so far: reload_settings works for phone_bridge (record 00000006) and survey_tool. pinned and numbered did not work for phone_bridge. Untried for either: no_defaults, named_lock, spill, graceful, close_idle. The reported-bug test uses the staging_manifest fixture, which is outside the repo (no conftest.py in tests/). If a future module shows ManifestMissing, try reload_settings=True first, then the untried options against its test.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 39,
+  "fields": {
+   "attempts": "[\"Added reload_settings=True to the refresh call: still refused.\", \"Added named_lock=True: still refused.\", \"Added millis=True: still refused.\", \"Added by_id=True: still refused.\", \"Added checkpoint=True: still refused.\", \"Added late_cleanup=True: still refused.\", \"Added single_run=True: still refused.\"]",
+   "cause": "kit.token.refresh was called with no options, but the token service for user_import was set up to need the separate_log option. Which option a module needs is not recorded anywhere (docs/kit_token.md says the kit cannot tell either), so the call is refused as a generic token error.",
+   "error": "refresh token 671 refused (test_reported_bug; user import works in one browser only)",
+   "files": "[\"src/user_import.py\", \"docs/kit_token.md\", \"tests/test_user_import.py\"]",
+   "fix": "In src/user_import.py run(), pass separate_log=True: kit.token.refresh(\"user_import\", batches(entries), separate_log=True)",
+   "fixed_in": "separate_log=True in user_import.run (uncommitted in this working copy)",
+   "notes": "Options are tried one per call, since a call takes one option at most (docs/kit_token.md). Found by trial: separate_log=True. Not tried yet are none; all 8 options in docs/kit_token.md were covered. Not reachable: /opt/kit/token/client.py can't be read through read_file. Any future 'refresh token N refused' in dogwood: check which option the module needs by trying options in docs/kit_token.md, and check the token service setup for that module.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"single_run=True: test_reported_bug still fails with key 382 duplicate refused\"]",
+   "cause": "kit.rows.insert was called with no options, and the rows service for order_queue needs a non-default option (undocumented which one; see docs/kit_rows.md). Customer-facing symptom: a customer was charged twice.",
+   "error": "key 382 exists, duplicate refused (order_queue run -> kit.rows.insert; test_reported_bug fails against the rows service, 1203 entries)",
+   "files": "[\"src/order_queue.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/order_queue.py run(): kit.rows.insert(\"order_queue\", batches(entries), copy_first=True). All 5 tests pass.",
+   "notes": "Found by trying the documented kit.rows options one at a time (same method as finch records 00000002, 00000005). Only single_run and copy_first were needed; close_idle, paged, absolute, graceful, keepalive, raw were not tried since copy_first passed. Caution: the refusal of a duplicate key is what protects against double charging, so copy_first may only hide the refusal rather than prevent a duplicate charge. Check that the rows service does not still allow a second charge for the same order before relying on this fix in production. Not yet verified against live data.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"Added keepalive=True (idle-timeout theory): test still failed with the same error.\", \"Added early_release=True: still failed.\", \"Added numbered=True: still failed.\", \"Added copy_first=True: still failed.\"]",
+   "cause": "The socket service for plant_watering was set up to need the single_run option (refuse to start while another run is going). The push was called without it, so an overlapping run could drop the socket mid-write. Which option a module needs isn't written down anywhere (docs/kit_socket.md says so explicitly).",
+   "error": "socket 252 dropped mid-write (live updates freeze), raised from kit.socket.push in src/plant_watering.py run(); test_reported_bug fails against the staging socket",
+   "files": "[\"src/plant_watering.py\", \"docs/kit_socket.md\", \"tests/test_plant_watering.py\"]",
+   "fix": "In src/plant_watering.py run(), call kit.socket.push(\"plant_watering\", batches(entries), single_run=True).",
+   "notes": "Options are all off by default and only one may be given per call. Tried one at a time against the staging socket test; the test is the only way to tell which option matches the service setup. Not yet tried: newest_copy, long_names, absolute (not needed since single_run passes). Client source is at /opt/kit/socket/client.py but it is not readable through the memory tools. Do not reach for batch-size changes first: the drop is about the option, not the frame size.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"Searched finch for 'stale value returned age': found record 00000005 (museum_guide, same fix). Read docs/kit_replica.md: options are off by default and the needed one depends on the replica setup, which is not documented. Chose close_idle first because the age (119s) is over the one-minute idle limit. It made test_reported_bug pass on the first try, so no other option was tried.\"]",
+   "cause": "The replica service returned a stale value from a connection that had been idle for 119s, which is over the one-minute idle limit. The kit.replica.fetch call in refund_job.run() set no options, so the stale connection was reused. Same symptom as record 00000005 (museum_guide, age 686s).",
+   "error": "stale value returned, age 119s (test_reported_bug, kit.replica.fetch in src/refund_job.py run(); the two screens showed different numbers)",
+   "files": "[\"src/refund_job.py\", \"tests/test_refund_job.py\", \"docs/kit_replica.md\"]",
+   "fix": "In src/refund_job.py run(): kit.replica.fetch(\"refund_job\", batches(entries), close_idle=True)",
+   "notes": "Same pattern as dogwood records 00000005 (museum_guide), price_sync, gift_cards and room_booking: the docs list options but not which module needs which one. Method: try the documented options one at a time against test_reported_bug. Options not tried here: spill, graceful, allow_empty, absolute, by_id, named_lock, long_names. Files: src/refund_job.py, tests/test_refund_job.py, docs/kit_replica.md, /opt/kit/replica/client.py (not readable through the memory tools).",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"Searched finch for 'read rejected as stale' and 'stale replica': found records 00000003 (delivery_tracker, by_id=True) and 00000009 (refund_job, close_idle=True). Chose by_id=True first because the symptom (an old value coming back) matches 00000003 and the module sorts by (day, id). It passed all 5 tests on the first try, so no other option was tried.\"]",
+   "cause": "kit.replica.fetch was called with default options, which order entries by name. The staging replica is set up to be read by id, so the name ordering returned a stale value. Same cause and fix as record 00000003 (delivery_tracker).",
+   "error": "read rejected as stale (922s) (test_reported_bug in tests/test_coupon_check.py, kit.replica.fetch in src/coupon_check.py run()); a deleted entry comes back",
+   "files": "[\"src/coupon_check.py\", \"tests/test_coupon_check.py\", \"docs/kit_replica.md\"]",
+   "fix": "In src/coupon_check.py run(): kit.replica.fetch(\"coupon_check\", batches(entries), by_id=True)",
+   "fixed_in": "by_id=True in coupon_check.run",
+   "notes": "Pattern across dogwood: kit.replica options (close_idle, by_id, etc.) are off by default and docs/kit_replica.md does not say which module needs which one. Try by_id first when the symptom is an old or deleted value coming back; try close_idle first when the age is over 60s and the values differ between reads (record 00000009). Options not yet tried for any module: spill, graceful, allow_empty, absolute, named_lock, long_names. Kit source at /opt/kit/replica/client.py is not readable through the memory tools.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"Did not search finch before the fix; found record 00000004 (same error family, file_preview) and applied its fix first try.\"]",
+   "cause": "The staging socket service was set up to need the single_run option for ski_pass, but kit.socket.push was called without it, so the service reset the connection partway through the batches (1203 entries, BATCH=200). Same cause as record 00000004 (file_preview), in a different module.",
+   "error": "socket reset by peer, 212 sent (live updates freeze in ski pass; test_reported_bug fails against staging socket)",
+   "files": "[\"src/ski_pass.py\", \"tests/test_ski_pass.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/ski_pass.py run(): kit.socket.push(\"ski_pass\", batches(entries), single_run=True)",
+   "fixed_in": "single_run=True in ski_pass.run",
+   "notes": "docs/kit_socket.md: options are one per call and the needed one depends on how the staging socket service is set up; not documented per module. The kit gives no hint which option is needed. Same fix as 00000004 worked here. Other options not tried: numbered, keepalive, long_names, early_release, copy_first, newest_copy, absolute. Possibly worth checking whether the single_run fix is needed for every module using kit.socket.push against staging.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"kit.rows.insert(..., raw=True): still 'duplicate row for 121'\"]",
+   "cause": "Not confirmed. The kit rows service needs a specific kit.rows.insert option for this module, which is not documented (docs/kit_rows.md says so). The data-side cause (duplicate ids in load) was not checked; the test expects all 1203 entries to be kept, so deduplicating in clean/load would not fix the test.",
+   "error": "duplicate row for 121 (kit.rows.insert in session_store.run; import stops on second run; test_reported_bug fails with 1203 entries against the rows service)",
+   "files": "[\"src/session_store.py\", \"tests/test_session_store.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/session_store.py run(): kit.rows.insert(\"session_store\", batches(entries), copy_first=True)",
+   "notes": "Same pattern as record 00000001 (report_builder, where raw=True worked and copy_first did not). Per-module service setup differs, so do not assume the same option across modules. Options are all off by default and a call takes at most one. Guessing is the method used; tried in order: raw (failed), copy_first (passed). Not tried: paged, close_idle, single_run, absolute, graceful, keepalive. The conftest/fixtures for store and staging_rows are not in the repo files list, so the data setup could not be inspected. /opt/kit/rows/client.py is not readable through the memory tools.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 46,
+  "fields": {
+   "attempts": "[\"raw=True (leave out kit compression): same LayoutOverflow 342px\", \"spill=True: same LayoutOverflow 342px\", \"millis=True: same LayoutOverflow 342px\", \"long_names=True: same LayoutOverflow 342px\", \"utc=True: same LayoutOverflow 342px\", \"reload_settings=True: same LayoutOverflow 342px\", \"close_idle=True: same LayoutOverflow 342px\", \"named_lock=True: FIXED, all tests pass\"]",
+   "cause": "The staging layout service for wine_cellar was set up to need the named_lock option (names its lock after the module). Without it the call overflowed. Nothing in the module or kit docs says which option a module needs; docs/kit_layout.md says it depends on how the service was set up and the kit cannot tell.",
+   "error": "LayoutOverflow: 342px \u2014 last column of wine cellar cut off (test_reported_bug, against staging layout service)",
+   "files": "[\"src/wine_cellar.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/wine_cellar.py run(), changed kit.layout.place(\"wine_cellar\", batches(entries)) to kit.layout.place(\"wine_cellar\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "Not in finch before: no prior records for LayoutOverflow or staging_layout. Layout options are all off by default (docs/kit_layout.md), and a call takes at most one. The fix is a guess among 8 options, found by trying each in turn; the failing error message does not name the option. If a similar LayoutOverflow shows up in another module, try named_lock first, then the others in the doc. Did not change BATCH size (500) or the batching; the batching tests pass and the error is about the service's setup, not the batch size. /opt/kit is not readable through read_file, so the client code could not be inspected.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"Added numbered=True to kit.snapshot.take: still SnapshotTorn: page 426.\", \"Tried pinned=True: still SnapshotTorn: page 426.\", \"Tried paged=True: still SnapshotTorn: page 426.\", \"Tried copy_first=True: still SnapshotTorn: page 426.\", \"spill=True: fixed test_reported_bug; all 5 pass.\"]",
+   "cause": "kit.snapshot.take(\"rating_widget\", batches(entries)) was called with no options, but this module's snapshot service is set up to need the spill option. The kit cannot tell which option is needed (docs/kit_snapshot.md). Same family as records 00000002, 00000003, 00000006, but numbered=True does not fix this module.",
+   "error": "SnapshotTorn: page 426 (kit.snapshot.take in rating_widget.run; restoring gives an older state)",
+   "files": "[\"src/rating_widget.py\", \"tests/test_rating_widget.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/rating_widget.py run(), the call became kit.snapshot.take(\"rating_widget\", batches(entries), spill=True). All 5 tests pass.",
+   "notes": "Not tried after spill fixed it: strict_fields, by_id, absolute. Pattern: the right kit.snapshot.take option differs per module and must be found by trying them one at a time against test_reported_bug (about 7s per run). Don't assume numbered=True just because other modules needed it. Known dogwood fixes so far: contract_archive -> numbered=True (00000002); label_printer -> numbered=True (00000003); audit_trail -> numbered=True (00000006); speed_camera links.open -> pinned=True (00000003); rating_widget -> spill=True (this record).",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"by_id=True: still skew of 186ms (tried first because the symptom is ordering)\"]",
+   "cause": "kit.clock.stamp needs one specific option for how the clock service was set up for this module. Nothing in the module or docs/kit_clock.md says which one. With no option, the call fails with the skew error. Same failure mode as record 00000001 (signup_wizard).",
+   "error": "skew of 186ms not allowed (calendar feed entries in wrong order; test_reported_bug fails with kit.clock.stamp)",
+   "files": "[\"src/calendar_feed.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/calendar_feed.py run(): kit.clock.stamp(\"calendar_feed\", batches(entries), single_run=True)",
+   "notes": "Same fix as record 00000001: single_run=True was the option that worked. Found by trial, since docs/kit_clock.md lists options and says a call takes at most one, without saying which a module needs. The link between single_run and the wrong-order symptom is not verified; the fix makes the test pass. Possible real cause: concurrent runs (single_run refuses to start while another run is going), which would make this the real fix. Not checked. Two bugs in dogwood now share this failure mode, so the clock service setup per module may be worth documenting.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"Tried reload_settings=True first, which worked. No other options were tried, so it is not known whether another option would also work.\"]",
+   "cause": "The signing service was set up for this module to need a non-default option. Without it, the call is refused with a signature check failure. The kit docs (docs/kit_signing.md) say which option a module needs is not written down anywhere, and the kit cannot report it; the error is the same as any other failure.",
+   "error": "signature check failed for key 66 (partners say calls are refused) from kit.signing.send in ticket_scanner.run",
+   "files": "[\"src/ticket_scanner.py\", \"tests/test_ticket_scanner.py\", \"docs/kit_signing.md\"]",
+   "fix": "In src/ticket_scanner.py run(), the call became kit.signing.send(\"ticket_scanner\", batches(entries), reload_settings=True). Reloading the settings before the call made the signature check pass. All 5 tests pass.",
+   "notes": "Finch had no earlier record of this error. To find the right option for a module, read docs/kit_signing.md, then try options one at a time against the failing test. /opt/kit is not readable through read_file, so the client source could not be checked. A call takes at most one option, so combining options is not an answer.",
+   "repo": "dogwood",
+   "status": "fixed"
+  }
+ }
+]

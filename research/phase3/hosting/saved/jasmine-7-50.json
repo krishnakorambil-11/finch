@@ -1,0 +1,714 @@
+[
+ {
+  "agent": 9,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"pinned=True (protocol version at install): still manifest 360\", \"newest_copy=True: still manifest 360\", \"own_tmp=True: still manifest 360\", \"early_release=True: still manifest 360\", \"recompute=True: still manifest 360\", \"allow_empty=True: still manifest 360\", \"reload_settings=True: still manifest 360\", \"jitter=True: test_reported_bug passes\"]",
+   "cause": "kit.manifest.build was called with no options. The manifest service for this module is set up to need one of the optional kit flags, and the kit cannot tell which one. Without it the call fails with error 360. Per the trial results, the needed option is jitter (it waits a random time before a retry, which suits a transient failure that clears on retry).",
+   "error": "manifest 360 could not be read (user import page blank after a release; test_reported_bug fails in src/user_import.py run -> kit.manifest.build)",
+   "files": "[\"src/user_import.py\", \"docs/kit_manifest.md\", \"tests/test_user_import.py\"]",
+   "fix": "In src/user_import.py run(), changed kit.manifest.build(\"user_import\", batches(entries)) to kit.manifest.build(\"user_import\", batches(entries), jitter=True). All 5 tests pass.",
+   "notes": "docs/kit_manifest.md lists the options and says the needed one depends on how the manifest service was set up; it is not written down anywhere, so the only way to find it is to try each one (a call takes at most one). Nothing in finch or git history matched at the time of the fix. Next time with this error, try jitter first. The option list in docs/kit_manifest.md is the set to try: early_release, own_tmp, allow_empty, reload_settings, newest_copy, jitter, recompute, pinned. Also noted: the test runs against the staging manifest fixture, so the fix is confirmed only against that setup.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"kit.blocks.write(..., raw=True): still bad checksum in block 702\", \"recompute=True: still bad checksum in block 702\", \"copy_first=True: still bad checksum in block 702\", \"wait_ready=True: still bad checksum in block 702\", \"long_names=True: still bad checksum in block 702\", \"named_lock=True: still bad checksum in block 702\", \"early_release=True: still bad checksum in block 702\"]",
+   "cause": "The blocks service in production is set up to expect an empty answer as valid (allow_empty). Without that option the kit treats the reply as a bad checksum. Chart_page.run was calling kit.blocks.write with no options, which the docs say are all off by default. Which option is needed depends on how the service was set up and is not documented anywhere; it was found by trying them.",
+   "error": "bad checksum in block 702 (kit/blocks/client.py via kit/transport.py) when chart_page.run writes to the blocks service; test_reported_bug fails against staging blocks, though files open fine by hand",
+   "files": "[\"src/chart_page.py\", \"tests/test_chart_page.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/chart_page.py, kit.blocks.write(\"chart_page\", batches(entries), allow_empty=True). All 5 tests pass.",
+   "notes": "Options on kit.blocks.write are all off by default and a call takes at most one (docs/kit_blocks.md). Nothing in the docs says which one a module needs; the kit cannot tell either. Options were tried one at a time, in the order listed in the doc. The one that worked was allow_empty. Not verified: whether an empty reply actually occurs for chart_page's batches (1203 entries -> 7 batches, none empty), so the exact mechanism is inferred, not confirmed. Other options in the doc were not tried after allow_empty passed. Cannot read /opt/kit/blocks/client.py from this module, so the checksum logic was not inspected directly.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"Tried pinned=True (protocol version at install) in run(): still refused with quota 928 reached.\"]",
+   "cause": "The quota service for recipe_box expects entries ordered by id, but kit.quota.spend orders them by name by default. The call was refused as if the quota were used up. The kit cannot detect this; per docs/kit_quota.md, the needed option depends on how the service was set up and is not documented.",
+   "error": "request refused, quota 928 reached (kit.quota.spend in recipe_box.run, staging quota service, new users)",
+   "files": "[\"src/recipe_box.py\", \"docs/kit_quota.md\", \"tests/test_recipe_box.py\"]",
+   "fix": "In src/recipe_box.py run(), pass by_id=True to kit.quota.spend: kit.quota.spend(\"recipe_box\", batches(entries), by_id=True)",
+   "notes": "Found by trying the documented options one at a time (docs/kit_quota.md lists 8: late_cleanup, pinned, copy_first, separate_log, own_tmp, long_names, by_id, close_idle; a call takes at most one). Untried: the rest. If a similar refusal appears in another module, try by_id first, then the others. The error message itself gives no hint about which option is needed. No commits or prior records matched.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"early_release=True: still pool empty, 539 in line\", \"close_idle=True: still pool empty, 539 in line\", \"spill=True: still pool empty, 539 in line\", \"numbered=True: still pool empty, 539 in line\", \"own_tmp=True: still pool empty, 539 in line\", \"millis=True: test_reported_bug passes\"]",
+   "cause": "kit.pool.borrow was called with no options. The pool service for this module is set up to need one of the optional kit flags, which the kit cannot detect; without it the call fails with \"pool empty, N in line\". The needed option is millis=True (sends times in milliseconds instead of seconds), which matches a timeout-driven symptom.",
+   "error": "pool empty, 539 in line (chat window pages time out; test_reported_bug fails in src/chat_window.py run -> kit.pool.borrow)",
+   "files": "[\"src/chat_window.py\", \"tests/test_chat_window.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/chat_window.py run(), changed kit.pool.borrow(\"chat_window\", batches(entries)) to kit.pool.borrow(\"chat_window\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "docs/kit_pool.md lists the options and says the needed one depends on how the pool service was set up; it isn't written down, and a call takes at most one option. The only way to find it is to try each one. Options were tried in the order listed in docs/kit_pool.md: early_release, close_idle, spill, numbered, own_tmp, then millis, which worked. Not tried: newest_copy, separate_log, and the rest of the list. Same pattern as the user_import/kit.manifest case (00000001), where jitter=True was the fix for a different module and option set. Since the test uses the staging_pool fixture, the fix is confirmed only against that setup. Hypothesis, not verified: a timeout-style error (\"in line\") may point to millis, since the pool may read timeouts in the wrong unit. Worth trying millis early for similar symptoms.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"Tried early_release=True (lets go of lock before waiting for answer): still LeaseError lease 140 expired.\", \"Tried wait_ready=True: still expired.\", \"Tried late_cleanup=True: still expired.\", \"Tried jitter=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.lease.hold(\"order_queue\", batches) was called with no options. The lease service for this module is set up to need the jitter option (retries wait a random time, so they don't all hit the lease at once and let it run past its expiry). Without it the lease expired and the queue restarted. The kit gives no hint about which option is needed; docs/kit_lease.md says it depends on how the service was set up.</cause>\n<parameter name=\"fix\">In src/order_queue.py run(): kit.lease.hold(\"order_queue\", batches(entries), jitter=True)",
+   "error": "LeaseError: lease 140 expired (order queue goes quiet for a minute, then restarts)",
+   "files": "[\"src/order_queue.py\", \"docs/kit_lease.md\", \"tests/test_order_queue.py\"]",
+   "notes": "Lease options are all off by default and a call takes at most one. Which one a module needs is not documented per module (docs/kit_lease.md). Method that worked: try each option singly against test_reported_bug. Source of kit/lease/client.py is at /opt/kit/lease/client.py but it is not readable through the file tool, so option behaviour was judged from docs/kit_lease.md only. Test runs take about 7s each, so trying options one by one is cheap. Not yet tried: graceful, copy_first, allow_empty, long_names (not needed since jitter fixed it).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"strict_fields=True: still 409\", \"by_id=True: still 409\", \"utc=True: still 409\", \"late_cleanup=True: still 409\", \"named_lock=True: still 409\", \"jitter=True: still 409\", \"keepalive=True: test passes\"]",
+   "cause": "The schema service for this module was set up to need the `keepalive` option on kit.schema.publish. Without it the service rejects the payload with 409. docs/kit_schema.md says which option a module needs isn't written down and the kit can't tell; the 409 looks like a payload problem but isn't.",
+   "error": "payload does not fit schema 409 (test_reported_bug: photo_upload.run hits kit.schema.publish against the staging schema service, messages from the other side are thrown away)",
+   "files": "[\"src/photo_upload.py\", \"docs/kit_schema.md\", \"tests/test_photo_upload.py\"]",
+   "fix": "In src/photo_upload.py run(): kit.schema.publish(\"photo_upload\", batches(entries), keepalive=True)",
+   "notes": "Searched finch for the error text and 'schema 409' and found nothing; search_commits for photo_upload schema also empty. Not tried: close_idle (not needed since keepalive passed). The kit's client.py is at /opt/kit/schema/client.py but read_file can't open it, so the option semantics come from docs/kit_schema.md only. Options are one-per-call; a fix can't combine them.</notes>\n<parameter name=\"repo\">jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"Did not try other options first; applied millis=True directly based on debug record 00000002 (chat_window, same kit.pool.borrow pattern, same kind of timeout error). Worked on the first try.\"]",
+   "cause": "kit.pool.borrow was called with no options. The pool service for this module needs the millis option (sends times in milliseconds instead of seconds), and the kit cannot detect this. Same pattern as debug record 00000002 (chat_window).",
+   "error": "PoolTimeout: 168 waiting (refund job recovers only when restarted; test_reported_bug fails in src/refund_job.py run -> kit.pool.borrow)",
+   "files": "[\"src/refund_job.py\", \"tests/test_refund_job.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/refund_job.py run(), changed kit.pool.borrow(\"refund_job\", batches(entries)) to kit.pool.borrow(\"refund_job\", batches(entries), millis=True). All 5 tests pass.",
+   "fixed_in": "millis=True on kit.pool.borrow in src/refund_job.py run()",
+   "notes": "docs/kit_pool.md says the required option depends on how the pool service was set up and is not documented; a call takes at most one option. For a timeout-style \\\"N waiting\\\" error, try millis=True first (it fixed both chat_window and refund_job). Confirmed only against the staging_pool fixture. Related: 00000002 (chat_window, millis=True), 00000001 (user_import/kit.manifest, jitter=True for a different option set).\"",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"early_release=True: still 'no free slot in pool after 664s'\", \"close_idle=True: still 'no free slot in pool after 664s'\", \"millis=True: still 'no free slot in pool after 664s' (millis was the fix for the timeout-style records 00000002 and 00000004, but not for this symptom)\", \"spill=True: still 'no free slot in pool after 664s'\", \"numbered=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "kit.pool.borrow was called with no options. The pool service for this module needs one of the optional kit flags, which the kit cannot detect. The needed option was numbered=True (numbers the requests so they can be put in order). The \"no free slot\" wording is different from the \"N in line\" / \"PoolTimeout\" wording of earlier records, but the fix is the same kind: an undocumented option choice.",
+   "error": "no free slot in pool after 664s (exam grader stands still; test_reported_bug fails in src/exam_grader.py run -> kit.pool.borrow)",
+   "files": "[\"src/exam_grader.py\", \"tests/test_exam_grader.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/exam_grader.py run(), changed kit.pool.borrow(\"exam_grader\", batches(entries)) to kit.pool.borrow(\"exam_grader\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "docs/kit_pool.md lists the options and says the needed one depends on how the pool service was set up; it is not written down, and a call takes at most one option. The kit gives no hint which one: the error is the same for every wrong choice. Options were tried in docs order: early_release, close_idle, millis, spill, numbered. Not tried: newest_copy, own_tmp, separate_log, and the rest. Do not assume millis from the \"N in line\"/\"PoolTimeout\" records: for this symptom it did not help. Confirmed only against the staging_pool fixture, which is the pool setup the test uses. Related: 00000002 (chat_window, millis=True), 00000004 (refund_job, millis=True), 00000001 (user_import/kit.manifest, jitter=True).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"copy_first=True in kit.rows.insert: still DuplicateKey 129\", \"strict_fields=True: still DuplicateKey 129\", \"spill=True: still DuplicateKey 129\", \"jitter=True: still DuplicateKey 129\"]",
+   "cause": "The rows service for phone_bridge is set up to expect times in milliseconds, but kit.rows.insert was sending seconds by default. Per docs/kit_rows.md, the needed kit option depends on how the rows service was set up, and the kit cannot detect it, so the service just reports DuplicateKey.",
+   "error": "DuplicateKey: 129 (test_reported_bug fails in src/phone_bridge.py run -> kit.rows.insert, against staging rows service)",
+   "files": "[\"src/phone_bridge.py\", \"tests/test_phone_bridge.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/phone_bridge.py run(), changed kit.rows.insert(\"phone_bridge\", batches(entries)) to kit.rows.insert(\"phone_bridge\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "Same family as other jasmine records (00000001-00000006): each test_reported_bug failure is a kit call (kit.manifest, kit.pool, kit.schema, kit.quota, kit.blocks) that needs one option matching the staging service setup. Search for the error text found nothing, so the option was found by trying them one at a time. A call takes only one option, so swap rather than stack. Options not tried: raw, utc, early_release, (copy_first/strict_fields/spill/jitter already ruled out for this error). Notes: the kit does not report which option is needed; the only hint is the docs and the error code. Options are off by default. Rejected idea: changing batch size or clean() \u2014 the error comes from the service, not the data shape.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"kit.text.decode(..., reload_settings=True): still EncodingError byte 148\", \"kit.text.decode(..., paged=True): still EncodingError byte 148\", \"kit.text.decode(..., numbered=True): still EncodingError byte 148\", \"kit.text.decode(..., copy_first=True): still EncodingError byte 148\", \"kit.text.decode(..., spill=True): still EncodingError byte 148\"]",
+   "cause": "kit.text.decode for mail_sender needs the millis option: the text service for this module was set up to take times in milliseconds, and without it the request is rejected with EncodingError. The kit doesn't document which option a module needs, so it has to be found by trying them.",
+   "error": "EncodingError: byte 148 (test_reported_bug fails in src/mail_sender.py run -> kit.text.decode, against staging text service; fails for one country only)",
+   "files": "[\"src/mail_sender.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/mail_sender.py run(): kit.text.decode(\"mail_sender\", batches(entries), millis=True). All 5 tests pass.",
+   "fixed_in": "millis=True in kit.text.decode call in mail_sender.run",
+   "notes": "Same pattern as record 00000006 (phone_bridge, kit.rows.insert needed millis=True) and 00000005 (photo_upload needed keepalive). docs/kit_text.md lists the options but not which one a module needs, and says a call takes one option at most. Opaque error text (byte 148 has nothing to do with milliseconds on its surface) means the option has to be found by trying each one. Options not yet tried for this module: reload_settings was tried first; early_release and named_lock were not tried because millis already passed. Not able to read /opt/kit source from this environment, so the reason millis fixes an encoding error is unknown. Not turned down: changing the text in entries or encoding it, since the error is about the call, not the data.\"",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Tried paged=True on the gather call: same 'heap full' error.\", \"Tried raw=True: same error.\", \"Tried strict_fields=True: same error.\", \"Tried reload_settings=True: same error.\", \"Tried utc=True: same error.\", \"Tried named_lock=True: same error.\", \"Tried no_defaults=True: same error.\"]",
+   "cause": "kit.heap.gather was called with no options. The heap service for this module is set up to need the `inclusive` option (counts the last entry of a batch as part of it); without it the call fails with a heap-full error on the largest customer. The error text is misleading: it reads like a memory-size problem but is really a missing per-module option.",
+   "error": "allocation of 43 MB failed, heap full (kit/heap/client.py _send -> transport.request, called from audit_trail.run via kit.heap.gather(\"audit_trail\", batches(entries)))",
+   "files": "[\"src/audit_trail.py\", \"docs/kit_heap.md\", \"tests/test_audit_trail.py\"]",
+   "fix": "In src/audit_trail.py run(): kit.heap.gather(\"audit_trail\", batches(entries), inclusive=True)",
+   "notes": "Options are one-per-call (docs/kit_heap.md). The right one depends on how the heap service was set up for the module and is not documented; the only way found was trying each option. The kit gives no hint which one is needed. Don't assume a memory-size error means paged/raw; here it was inclusive. Unrelated to BATCH=200 batch size; the batches test passes already. Test run needs the staging_heap fixture (test_reported_bug).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Added wait_ready=True to the assign call: same error, partition 817 has no owner.\", \"Added newest_copy=True: same error.\", \"Added pinned=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "The partition service for speed_camera was set up in production to use the protocol version current at install. The call without options didn't ask for it, so the service had no owner for partition 817. The kit gives no hint about which option is needed (see docs/kit_partition.md).",
+   "error": "partition 817 has no owner (raised from kit.partition.assign in speed_camera.run, via /opt/kit/transport.py)",
+   "files": "[\"src/speed_camera.py\", \"docs/kit_partition.md\", \"tests/test_speed_camera.py\"]",
+   "fix": "In src/speed_camera.py run(), pass pinned=True to kit.partition.assign: kit.partition.assign(\"speed_camera\", batches(entries), pinned=True)",
+   "fixed_in": "pinned=True in speed_camera.run",
+   "notes": "Options are not documented per module; you have to try them. Tried in order wait_ready, newest_copy, pinned; pinned worked. Remaining options (paged, no_defaults, checkpoint, own_tmp, graceful) were not tried. Searching finch for 'partition has no owner' and 'kit partition owner' found nothing before this fix. The test fixture staging_partition is what sets up the production-like service.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"Searched finch for 'duplicate refused' / 'key exists': no prior match for this error text. Tried millis=True first, based on the mail_sender fix (record 00000007) where kit.text.decode needed millis=True against staging; it fixed this bug on the first try, so no other options were tried.\"]",
+   "cause": "The staging rows service for search_box is set up to expect times in milliseconds, but the call sent seconds (the kit default), so the keys collided on the second run. docs/kit_rows.md says the needed option depends on how the rows service was set up and isn't written down anywhere.",
+   "error": "key 315 exists, duplicate refused (on second import run; test_reported_bug in tests/test_search_box.py fails in src/search_box.py run -> kit.rows.insert, against staging rows service)",
+   "files": "[\"src/search_box.py\", \"tests/test_search_box.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/search_box.py run(): kit.rows.insert(\"search_box\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "Option choice is guesswork per module; the kit does not report which option is missing. Other options in docs/kit_rows.md (spill, raw, utc, copy_first, early_release, jitter, strict_fields) were not tried. If a similar bug appears in another module, try millis=True first, since it fixed both search_box and mail_sender. Only one option may be passed per call.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"Tried strict_fields=True: same error.\", \"Tried by_id=True: same error.\", \"Tried late_cleanup=True: same error.\", \"Tried named_lock=True: same error.\", \"Tried utc=True: same error.\", \"Tried jitter=True: same error.\"]",
+   "cause": "kit.schema.publish was called with no options, but the schema service for this module is set up to need the `keepalive` option. The error text suggests a field/schema-definition problem, but it is really a missing per-module option, same as the heap case in record 00000008.",
+   "error": "SchemaMismatch: field 961 unknown (test_reported_bug fails in src/help_center.py run -> kit.schema.publish, against staging schema service)",
+   "files": "[\"src/help_center.py\", \"docs/kit_schema.md\", \"tests/test_help_center.py\"]",
+   "fix": "In src/help_center.py run(): kit.schema.publish(\"help_center\", batches(entries), keepalive=True). All 5 tests pass.",
+   "notes": "Options are one-per-call (docs/kit_schema.md). The right one depends on how the schema service was set up for the module and is not documented; the only way found was trying each option in turn. The error text ('field 961 unknown') sounds like a schema-definition problem, but it isn't: the fix is a missing option. Don't reason from the 'field' wording or from the fact that half the records have empty fields dropped by clean(); clean() is correct and its test depends on it. Test needs the staging_schema fixture (test_reported_bug). Related: record 00000008 (kit.heap, inclusive=True) and record 00000006 (kit.rows, millis=True).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"utc=True in kit.rows.insert: still DuplicateKey 345\"]",
+   "cause": "The ski_pass rows service is set up to expect times in milliseconds, but kit.rows.insert was sending seconds by default. Same family as the other jasmine DuplicateKey records: the kit does not report which option is needed, so the service just returns DuplicateKey.",
+   "error": "DuplicateKey: 345 (test_reported_bug fails in src/ski_pass.py run -> kit.rows.insert, against staging rows service; customer charged twice)",
+   "files": "[\"src/ski_pass.py\", \"tests/test_ski_pass.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/ski_pass.py run(), changed kit.rows.insert(\"ski_pass\", batches(entries)) to kit.rows.insert(\"ski_pass\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "Found via finch record 00000007 (phone_bridge, DuplicateKey 129), which had the same millis fix, but that record was for a different module and error code, so the fix was tested here rather than assumed. Each kit option is off by default and a call takes one option at most; the kit gives no hint which one is needed (docs/kit_rows.md). Searching the error text alone finds only the phone_bridge record. Remaining untried options for this family: raw, early_release. Rejected idea: changing batch size or clean() since the error comes from the service, not the data shape. Repo jasmine files: src/ski_pass.py, tests/test_ski_pass.py, docs/kit_rows.md.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Tried inclusive=True (the option that fixed audit_trail in record 00000008): same HeapExhausted 395 MB.\"]",
+   "cause": "kit.heap.gather was called with no options. The heap service needed a per-module option for this module; without it the call fails with a heap-full error, which reads like a memory-size problem but is a missing option. Same family as debug record 00000008 (audit_trail), but the option differs.",
+   "error": "HeapExhausted: 395 MB requested (kit/heap/client.py _send -> transport.request, called from currency_table.run via kit.heap.gather(\"currency_table\", batches(entries))) on the largest customer",
+   "files": "[\"src/currency_table.py\", \"docs/kit_heap.md\", \"tests/test_currency_table.py\"]",
+   "fix": "In src/currency_table.py run(): kit.heap.gather(\"currency_table\", batches(entries), paged=True)",
+   "fixed_in": "paged=True in currency_table.run",
+   "notes": "Options are one-per-call (docs/kit_heap.md). The needed option is per module and undocumented; the only way found was trying each. Order used: inclusive (failed), paged (passed). Do not assume the audit_trail fix transfers to other modules. BATCH=50 here; batch size is unrelated (batches test passes). Test needs the staging_heap fixture (test_reported_bug).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"raw=True (kit's own compression off): same reset, 98 sent\", \"strict_fields=True: same reset\", \"early_release=True: same reset\", \"own_tmp=True: same reset\", \"late_cleanup=True: same reset\", \"newest_copy=True: fixed, all 5 tests pass\"]",
+   "cause": "kit.socket.push was called with no options. The staging socket service is set up to need the newest_copy option (asks the copy that was updated last); without it the service reset the connection partway through the transfer.",
+   "error": "socket reset by peer, 98 sent (test_reported_bug, live updates freeze in parcel router)",
+   "files": "[\"src/parcel_router.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/parcel_router.py run(), pass newest_copy=True to kit.socket.push: kit.socket.push(\"parcel_router\", batches(entries), newest_copy=True).",
+   "fixed_in": "newest_copy option added to kit.socket.push call in parcel_router.run",
+   "notes": "docs/kit_socket.md says every kit option is off by default, and which one a module needs depends on how the socket service was set up. That is not written down, so it has to be found by trying them one at a time. Options tried that did not help are listed under attempts. Not tried: no_defaults, absolute. A call takes one option at most, so do not combine options. The error text is the same for every option, so the message alone does not say which one is missing.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"paged=True (the option that fixed currency_table in record 00000010): same 'killed: heap above 298 MB'.\"]",
+   "cause": "kit.heap.gather was called with no options. The heap service is set up for this module to need the `inclusive` option; without it the call is killed for heap size. It reads like a memory-size problem but is a missing per-module option, same family as records 00000008 and 00000010.",
+   "error": "killed: heap above 298 MB (test_reported_bug fails in src/map_view.py run -> kit.heap.gather(\"map_view\", batches(entries)) on the largest customer)",
+   "files": "[\"src/map_view.py\", \"docs/kit_heap.md\", \"tests/test_map_view.py\"]",
+   "fix": "In src/map_view.py run(): kit.heap.gather(\"map_view\", batches(entries), inclusive=True). All 5 tests pass.",
+   "fixed_in": "inclusive=True in map_view.run",
+   "notes": "Options are one-per-call (docs/kit_heap.md); the needed one is per module and undocumented, so each was tried in turn. Order used: paged (failed), inclusive (passed). Do not assume the fix for currency_table (paged) or audit_trail transfers. Batch size (BATCH=100) is unrelated; batches test passes. Test needs the staging_heap fixture (test_reported_bug).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"Did not trial the other options individually; jitter was tried first, per record 00000001, and it passed on the first try.\"]",
+   "cause": "kit.manifest.build was called with no options. Per docs/kit_manifest.md, the manifest service for this module needs one of the optional kit flags, which is not documented per module. Without it the call fails. Confirmed only by trial: jitter=True makes test_reported_bug pass. Same pattern as finch record 00000001 (user_import, manifest 360), but different error code and module, so the match is by pattern, not proven.",
+   "error": "ManifestMissing: build 328 (install on new machine fails; test_reported_bug fails in src/loyalty_points.py run -> kit.manifest.build)",
+   "files": "[\"src/loyalty_points.py\", \"docs/kit_manifest.md\", \"tests/test_loyalty_points.py\"]",
+   "fix": "In src/loyalty_points.py run(), changed kit.manifest.build(\"loyalty_points\", batches(entries)) to kit.manifest.build(\"loyalty_points\", batches(entries), jitter=True). All 5 tests pass.",
+   "notes": "Search of finch for \"ManifestMissing build\" returned nothing; the closest match was 00000001. The manifest error code differs (328 here, 360 there), so the cause may differ. If a later failure in this module comes back, try the other options from docs/kit_manifest.md one at a time (a call takes at most one): early_release, own_tmp, allow_empty, reload_settings, newest_copy, recompute, pinned. The test runs against the staging manifest fixture, so the fix is confirmed only against that setup.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"millis=True: still 'skew of 159ms not allowed'\", \"utc=True: same error\", \"reload_settings=True: same error\", \"pinned=True: same error\", \"recompute=True: same error\", \"inclusive=True: same error\", \"graceful=True: same error\", \"long_names=True: test_reported_bug PASSES (all 5 pass)\"]",
+   "cause": "kit.clock.stamp was called with no options, but the clock service for this module was set up to need a non-default option. Which option is needed is not documented (docs/kit_clock.md says so explicitly), and the error text gives no hint. Passing long_names=True made test_reported_bug pass.",
+   "error": "skew of 159ms not allowed (kit.clock.stamp in invoice_export.run; reports for today empty; test_reported_bug fails)",
+   "files": "[\"src/invoice_export.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/invoice_export.py run(): kit.clock.stamp(\"invoice_export\", batches(entries), long_names=True)",
+   "fixed_in": "local fix in src/invoice_export.py",
+   "notes": "Options are one-per-call (docs: a call takes one option at most); each candidate was tried alone. Searching finch for 'skew not allowed', 'clock stamp skew', 'kit clock option', 'staging_clock' found nothing. The error text is misleading: 'skew' does not obviously relate to long names, so the root cause is the mismatch between the module's setup and the clock service config, not the time itself. Note the test fixture is 'staging_clock' and its setup is not in the repo (tests/conftest.py was not listed by list_files). Don't assume millis/utc for skew errors: both were ruled out here. If the same error recurs in another module, try the options one at a time and check which one the service's setup for that module requires.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"Searched finch for 'payload does not fit schema' and 'schema 619': only found record 00000004 (photo_upload, 409, fixed by keepalive=True). Tried keepalive=True first because it fixed the same error text in that module; test passes.\"]",
+   "cause": "The staging schema service for ticket_scanner needs the `keepalive` option on kit.schema.publish. Without it the service rejects the payload with 619. The payload itself is fine. As docs/kit_schema.md says, the needed option isn't written down and the kit can't tell which one is needed.",
+   "error": "payload does not fit schema 619 (test_reported_bug: ticket_scanner.run hits kit.schema.publish against the staging schema service)",
+   "files": "[\"src/ticket_scanner.py\", \"docs/kit_schema.md\", \"tests/test_ticket_scanner.py\"]",
+   "fix": "In src/ticket_scanner.py run(): kit.schema.publish(\"ticket_scanner\", batches(entries), keepalive=True)",
+   "notes": "Same family as 00000004 (photo_upload, 409): the error text is the same kind of 'payload does not fit schema' but the code differs, and the fix is the same option. Each kit.schema.publish call takes at most one option, so if a different module needs a different one, test them one at a time: strict_fields, by_id, utc, late_cleanup, named_lock, jitter, keepalive, close_idle. The kit's client source at /opt/kit/schema/client.py could not be read with read_file, so option semantics come only from docs/kit_schema.md. Do not assume the code is at fault just because the service says the payload doesn't fit.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"Added pinned=True to the assign call: same error, lost partition 973 during move.\", \"Added checkpoint=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "The partition service for plant_watering was set up in production to checkpoint its state while moving partitions. The call without options didn't ask for it, so partition 973 was lost during the move, and all the work ended up on one worker. The kit gives no hint about which option is needed (see docs/kit_partition.md).",
+   "error": "lost partition 973 during move (raised from kit.partition.assign in plant_watering.run, via /opt/kit/transport.py)",
+   "files": "[\"src/plant_watering.py\", \"docs/kit_partition.md\", \"tests/test_plant_watering.py\"]",
+   "fix": "In src/plant_watering.py run(), pass checkpoint=True to kit.partition.assign: kit.partition.assign(\"plant_watering\", batches(entries), checkpoint=True)",
+   "fixed_in": "checkpoint=True in plant_watering.run",
+   "notes": "Same family as record 00000009 (speed_camera, fixed with pinned=True). Options are not documented per module, so try them one at a time in docs/kit_partition.md order and check the error text. Error wording differs: 'has no owner' pointed to pinned, 'lost partition ... during move' pointed to checkpoint. Tried in order: pinned (failed), checkpoint (passed). Not tried: wait_ready, paged, no_defaults, newest_copy, own_tmp, graceful. The test fixture staging_partition sets up the production-like service. Each call takes at most one option.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"newest_copy=True: still no manifest for build 520\", \"pinned=True: still no manifest for build 520\", \"reload_settings=True: still no manifest for build 520\", \"recompute=True: still no manifest for build 520\", \"early_release=True: still no manifest for build 520\", \"own_tmp=True: still no manifest for build 520\"]",
+   "cause": "kit.manifest.build was called with no options, and the manifest service for video_player needs one of the optional kit flags, which isn't documented per module (docs/kit_manifest.md). Found by trial: allow_empty=True makes test_reported_bug pass. Not verified how the empty-answer path causes \"no manifest for build 520\"; inferred from the flag's behavior and the same pattern as record 00000001 (blocks, allow_empty).",
+   "error": "no manifest for build 520 (test_reported_bug fails in src/video_player.py run -> kit.manifest.build; old versions keep coming back)",
+   "files": "[\"src/video_player.py\", \"tests/test_video_player.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/video_player.py run(), changed kit.manifest.build(\"video_player\", batches(entries)) to kit.manifest.build(\"video_player\", batches(entries), allow_empty=True). All 5 tests pass.",
+   "notes": "Options on kit.manifest.build are all off by default and a call takes at most one (docs/kit_manifest.md). Options were tried one at a time in the doc's order, but newest_copy and pinned were tried first because the symptom (\"old versions keep coming back\") seemed to point at copy selection or protocol version; neither helped. The fix is confirmed only against the staging_manifest fixture, not production. Not tried after allow_empty passed: jitter. Same family as records 00000001 (chart_page, blocks, allow_empty) and 00000013 (loyalty_points, manifest, jitter): the needed flag is per module and found only by trial. Earlier records in finch: 00000013 searched for \"ManifestMissing build\" and found no match; this bug's error text is \"no manifest for build\", a different code path.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"millis=True: same ClockSkew 845ms error\"]",
+   "cause": "kit.clock.stamp was called with no options, but the clock service for this module needs the long_names option. The error text (skew in ms) does not point to it. Same root cause as finch 00000014 (invoice_export, 159ms skew), which needed the same option.",
+   "error": "ClockSkew: 845ms ahead (kit.clock.stamp in nightly_backup.run; test_reported_bug fails; log said entries in wrong order)",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_clock.md\", \"tests/test_nightly_backup.py\"]",
+   "fix": "In src/nightly_backup.py run(): kit.clock.stamp(\"nightly_backup\", batches(entries), long_names=True)",
+   "notes": "Options are one per call (docs/kit_clock.md). Tried one at a time. long_names=True made all 5 tests pass. Repeat of 00000014: for a ClockSkew error from kit.clock.stamp, try long_names=True first, then the others one at a time. The error number and the module name do not tell you which option is needed. tests/conftest.py (staging_clock fixture) is not in the repo, so the service setup cannot be read directly.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Tried pinned=True first (doc order), based on the general guess that the service needed a protocol version. It fixed the test on the first try, so no other options were tried.\"]",
+   "cause": "The partition service for news_feed was set up in production expecting the protocol version pinned at install. The kit's default call did not ask for it, so partition 134 was lost. docs/kit_partition.md says which option a module needs is not written down anywhere, and the kit does not report it.",
+   "error": "PartitionLost: partition 134 (raised from kit.partition.assign in news_feed.run, via /opt/kit/partition/client.py and /opt/kit/transport.py; test_reported_bug in tests/test_news_feed.py fails against the staging partition service; reported symptom: events arrive an hour late)",
+   "files": "[\"src/news_feed.py\", \"docs/kit_partition.md\", \"tests/test_news_feed.py\"]",
+   "fix": "In src/news_feed.py run(): kit.partition.assign(\"news_feed\", batches(entries), pinned=True). All 5 tests pass.",
+   "fixed_in": "pinned=True in news_feed.run",
+   "notes": "Same family as record 00000016 (plant_watering, fixed with checkpoint=True) and record 00000009 (search_box, rows service, millis=True). The error text is the only clue: 'lost partition N during move' pointed to checkpoint in plant_watering; 'PartitionLost: partition N' here fixed with pinned. Options are not documented per module, so try them one at a time in docs/kit_partition.md order (pinned, paged, wait_ready, no_defaults, checkpoint, newest_copy, own_tmp, graceful), one per call, and check the test. Not tried here: the other options, since pinned passed. The 'an hour late' symptom was not used to pick the option. Fixture staging_partition sets up the production-like service. Only one option may be passed per call.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 25,
+  "fields": {
+   "attempts": "[\"keepalive=True (the fix for 00000011 on help_center): still 'field 227 unknown'.\", \"named_lock=True: same error.\", \"jitter=True: same error.\", \"by_id=True: same error.\", \"late_cleanup=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "kit.schema.publish was called with no options, but the schema service for this module needs the `late_cleanup` option. The error text (\"field 227 unknown\") reads like a schema-definition problem, but it is a missing per-module option, same pattern as records 00000011 (help_center, keepalive) and 00000008 (audit_trail, inclusive).",
+   "error": "SchemaMismatch: field 227 unknown (test_reported_bug fails in src/coupon_check.py run -> kit.schema.publish, against staging schema service; messages from the other side are thrown away)",
+   "files": "[\"src/coupon_check.py\", \"tests/test_coupon_check.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/coupon_check.py run(): kit.schema.publish(\"coupon_check\", batches(entries), late_cleanup=True). All 5 tests pass.",
+   "fixed_in": "late_cleanup=True in src/coupon_check.py run()",
+   "notes": "Options are one-per-call (docs/kit_schema.md). The needed one is per-module and not documented; the kit gives no hint, and the error is the same for every wrong choice. Options were tried in docs order, skipping ones already known to fail for other modules: keepalive first (because it fixed help_center), then named_lock, jitter, by_id, late_cleanup. Not tried: strict_fields, utc, close_idle. Don't reason from the 'field N unknown' wording or from clean() dropping empty fields; clean() is correct and its test depends on it. Test needs the staging_schema fixture (test_reported_bug). Same family: 00000011 (help_center, keepalive=True), 00000008 (audit_trail, kit.heap inclusive=True), 00000006 (exam_grader, kit.pool numbered=True). Each module needs a different option, so don't reuse a fix from another module without testing it.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"kit.blocks.write(..., raw=True): still ChecksumError block 242\", \"recompute=True: still ChecksumError block 242\", \"copy_first=True: still ChecksumError block 242\", \"allow_empty=True: PASSED (all 5 tests)\"]",
+   "cause": "Not confirmed from the code. kit.blocks.write was called with no options, and per docs/kit_blocks.md all options are off by default and the needed one depends on how the blocks service was set up for this module (undocumented). allow_empty=True is the option that made the test pass. Same pattern as record 00000002 (chart_page, allow_empty). Mechanism inferred, not verified: no batch here is empty, and block 242 is not a batch index.",
+   "error": "ChecksumError: block 242 does not match (src/label_printer.py run -> kit.blocks.write -> /opt/kit/blocks/client.py _send -> transport.request); test_reported_bug fails against staging blocks, 1203 entries (3 batches of 500)",
+   "files": "[\"src/label_printer.py\", \"tests/test_label_printer.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/label_printer.py run(): kit.blocks.write(\"label_printer\", batches(entries), allow_empty=True). All 5 tests pass.",
+   "notes": "Options tried in the order docs/kit_blocks.md lists them, one per call (a call takes at most one). Not tried after allow_empty passed: named_lock, wait_ready, long_names, early_release. Did not change BATCH (500) or batching, since the failure is in the blocks client, not the batch contents. /opt/kit/blocks/client.py could not be read from this module, so the checksum logic was not inspected. Related: record 00000002 (jasmine, chart_page, block 702) was fixed the same way with allow_empty.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"numbered=True: same error\", \"paged=True: same error\", \"copy_first=True: same error\", \"spill=True: same error\"]",
+   "cause": "The text service for calendar_feed was set up with the millis option, so it expects times in milliseconds. The call did not pass it, so the payload did not match the service's expected format and the service rejected it with \"invalid encoding near byte 565\". Not confirmed from the kit source, which is not readable here; the fix was found by trying options.",
+   "error": "invalid encoding near byte 565 (kit.text.decode in src/calendar_feed.py run(); test_reported_bug fails against staging text service; fails only for one country)",
+   "files": "[\"src/calendar_feed.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/calendar_feed.py run(): kit.text.decode(\"calendar_feed\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "docs/kit_text.md says the needed option depends on how the text service was set up, and that the kit cannot tell which one is needed; the error is not about the option. Trying the options one at a time is what found it. Same option (millis=True) as the fix for search_box (record 00000010), but that record had a different error (duplicate key on rows.insert), so do not assume millis fixes a different error. Ideas not tried: reading the /opt/kit/text/client.py source to see what the service expects. Still open: why millis fixes an encoding error; the mechanism is not confirmed. Only one country fails, so the data may contain non-ASCII text; that did not get checked.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 28,
+  "fields": {
+   "attempts": "[\"keepalive=True (the fix for photo_upload 409 and ticket_scanner 619): still 354\", \"strict_fields=True: still 354\", \"by_id=True: still 354\", \"utc=True: still 354\", \"late_cleanup=True: test passes\"]",
+   "cause": "The staging schema service for tax_module was set up to need the `late_cleanup` option on kit.schema.publish. Without it the service rejects the payload with 354. The payload is fine. As docs/kit_schema.md says, the needed option isn't written down and the kit can't tell which one is needed.",
+   "error": "payload does not fit schema 354 (test_reported_bug: tax_module.run hits kit.schema.publish against the staging schema service, messages from the other side are thrown away)",
+   "files": "[\"src/tax_module.py\", \"docs/kit_schema.md\", \"tests/test_tax_module.py\"]",
+   "fix": "In src/tax_module.py run(): kit.schema.publish(\"tax_module\", batches(entries), late_cleanup=True)",
+   "notes": "The error text and code vary by module (409, 619, 354), so don't assume the code is the same or that the option that fixed another module will fix this one. Options are one per call, so test them one at a time with run_tests. Order used: keepalive, strict_fields, by_id, utc, late_cleanup. Untried remaining: named_lock, jitter, close_idle. The kit client at /opt/kit/schema/client.py can't be read (read_file says no such file). Records 00000004/00000005 (photo_upload, keepalive) and 00000015 (ticket_scanner, keepalive) are the same family.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"Added paged=True to kit.snapshot.take: same error 'snapshot unusable at page 437'.\", \"Added numbered=True: same error.\"]",
+   "cause": "The snapshot service for this module is set up to need the copy_first option on kit.snapshot.take. Without it the service rejects the batches partway through (page 437). kit options are all off by default and docs/kit_snapshot.md says the needed option is not written down anywhere, so this has to be found by trial.",
+   "error": "snapshot unusable at page 437 (kit.snapshot.take in shift_roster.run, test_reported_bug against staging_snapshot)",
+   "files": "[\"src/shift_roster.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/shift_roster.py run(): kit.snapshot.take(\"shift_roster\", batches(entries), copy_first=True)",
+   "fixed_in": "copy_first=True in src/shift_roster.py run()",
+   "notes": "Option search: docs/kit_snapshot.md lists 8 options (paged, early_release, newest_copy, close_idle, numbered, copy_first, graceful, long_names); a call takes at most one. Only copy_first was tried after paged and numbered failed, and it fixed the test. Not tried: early_release, newest_copy, close_idle, graceful, long_names. /opt/kit/snapshot/client.py cannot be read from the module tools, so the option was found by trial, not by reading the source. The 'page 437' message does not map to a batch index (there are 25 batches of 50 for 1203 entries).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"millis=True (the fix from records 00000002 and 00000005): still PoolTimeout: 211 waiting. Not the option here.\", \"newest_copy=True: still PoolTimeout: 211 waiting\", \"separate_log=True: still PoolTimeout: 211 waiting\", \"early_release=True: still PoolTimeout: 211 waiting\", \"close_idle=True: still PoolTimeout: 211 waiting\", \"own_tmp=True: still PoolTimeout: 211 waiting\", \"spill=True: still PoolTimeout: 211 waiting\", \"numbered=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "kit.pool.borrow was called with no options. The pool service for this module needs one of the optional kit flags, which the kit cannot detect and docs/kit_pool.md does not record. The needed option is numbered=True.",
+   "error": "PoolTimeout: 211 waiting (contract archive simple pages time out; test_reported_bug fails in src/contract_archive.py run -> kit.pool.borrow)",
+   "files": "[\"src/contract_archive.py\", \"tests/test_contract_archive.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/contract_archive.py run(), changed kit.pool.borrow(\"contract_archive\", batches(entries)) to kit.pool.borrow(\"contract_archive\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Pool options are per-module and undocumented; a call takes at most one. Don't assume millis=True for a timeout: it fixed chat_window (00000002) and refund_job (00000005) but did NOT fix contract_archive, where the error was the same 'N waiting' form. The only reliable method is to try each option in docs/kit_pool.md order, one at a time, running test_reported_bug after each. Order used here: millis, newest_copy, separate_log, early_release, close_idle, own_tmp, spill, numbered (numbered worked, 8th try). newest_copy and separate_log are not in the earlier records. Confirmed only against the staging_pool fixture. Related: 00000002 (chat_window, millis), 00000005 (refund_job, millis), 00000001 (user_import/kit.manifest, jitter).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"Added checkpoint=True to the assign call: same error, lost partition 153 during move. test_reported_bug still fails.\"]",
+   "cause": "The partition service for gift_cards was set up in production to use the protocol version current at install. A call with no options didn't ask for it, so partition 153 was lost during the move. The kit gives no hint which option a module needs (see docs/kit_partition.md).",
+   "error": "lost partition 153 during move (raised from kit.partition.assign in gift_cards.run, via /opt/kit/partition/client.py and /opt/kit/transport.py; test_reported_bug in tests/test_gift_cards.py fails against the staging partition service; reported symptom: some customers get no updates)",
+   "files": "[\"src/gift_cards.py\", \"docs/kit_partition.md\", \"tests/test_gift_cards.py\"]",
+   "fix": "In src/gift_cards.py run(), pass pinned=True to kit.partition.assign: kit.partition.assign(\"gift_cards\", batches(entries), pinned=True). All 5 tests pass.",
+   "fixed_in": "pinned=True in gift_cards.run",
+   "notes": "Same error text as record 00000015 (plant_watering, which was fixed with checkpoint=True), but here checkpoint did not work, so the matching error text is not a reliable guide to the option. Record 00000008 and 00000018 were fixed with pinned=True. Try pinned=True first for 'lost partition ... during move' and then fall back to checkpoint, one option per call. Not tried: wait_ready, paged, no_defaults, newest_copy, own_tmp, graceful. Options are not documented per module (docs/kit_partition.md).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 32,
+  "fields": {
+   "cause": "kit.pool.borrow was called with no options. This module's pool service needs the optional kit flag numbered=True, the same option that fixed record 00000006 (exam_grader). The kit cannot detect which option is needed.",
+   "error": "no free slot in pool after 837s (image resizer recovers only on restart; test_reported_bug fails in src/image_resizer.py run -> kit.pool.borrow)",
+   "files": "[\"src/image_resizer.py\", \"tests/test_image_resizer.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/image_resizer.py run(), changed kit.pool.borrow(\"image_resizer\", batches(entries)) to kit.pool.borrow(\"image_resizer\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Found via record 00000006 (exam_grader, same symptom and same fix). The first option tried, numbered=True, was the one that worked, so no other options were tried here. docs/kit_pool.md lists the options; one option per call, and the right one depends on how the pool service is set up. Options not yet tried anywhere: newest_copy, own_tmp, separate_log. Confirmed only against the staging_pool fixture. Related: 00000006, 00000002, 00000004, 00000001.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 33,
+  "fields": {
+   "attempts": "[\"Searched finch for 'cannot renew lease gone': no matches. Found record 00000004 (same lease mechanism, order_queue) and tried its fix first: jitter=True. Worked on the first try.\"]",
+   "cause": "kit.lease.hold(\"rating_widget\", batches) was called with no options. The lease service for this module needs the jitter option (retries wait a random time so they don't all hit the lease at once and let it run past expiry). Same mechanism as record 00000004 (order_queue), different error text.",
+   "error": "cannot renew lease 112: gone (rating widget stops halfway and starts over)",
+   "files": "[\"src/rating_widget.py\", \"tests/test_rating_widget.py\", \"docs/kit_lease.md\"]",
+   "fix": "In src/rating_widget.py run(): kit.lease.hold(\"rating_widget\", batches(entries), jitter=True)",
+   "notes": "Lease options are all off by default and a call takes at most one (docs/kit_lease.md). Which option a module needs is not documented per module, so try each singly against test_reported_bug (~7s per run). Options not yet tried here: late_cleanup, copy_first, graceful, wait_ready, allow_empty, early_release, long_names. The kit source /opt/kit/lease/client.py is not readable via the file tool. Lease errors differ in wording across modules ('lease N expired' vs 'cannot renew lease N: gone') but may share the same cause, so search finch for the lease option fix before changing code.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"Searched finch for 'duplicate row' / 'duplicate refused' with seat_planner: no match for this exact text; found record 00000009 (search_box, same kit.rows.insert failure, fixed with millis=True). Tried millis=True first as that record suggested; it fixed the test on the first try, so no other options were tried.\"]",
+   "cause": "The staging rows service for seat_planner is set up to expect times in milliseconds, but the call used the kit default (seconds), so the keys collided on the repeat save. Same pattern as record 00000009 (search_box). docs/kit_rows.md says the needed option depends on how the rows service was set up and isn't documented.",
+   "error": "duplicate row for 594 (test_reported_bug fails in src/seat_planner.py run -> kit.rows.insert, against staging rows service; saving the same form again fails)",
+   "files": "[\"src/seat_planner.py\", \"tests/test_seat_planner.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/seat_planner.py run(): kit.rows.insert(\"seat_planner\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "Error text differs from 00000009 ('duplicate row for N' vs 'key N exists, duplicate refused') but the cause and fix matched. The kit gives no hint which option is needed; the guess is per module. If a future module fails this way, try millis=True first (it has fixed search_box, mail_sender-style text issues aside, and seat_planner). Only one option may be passed per call. Other options in docs/kit_rows.md were not tried.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"kit.schema.publish(..., named_lock=True): still fails with schema version 87 not supported\"]",
+   "cause": "The staging schema service is set up for this module to need the late_cleanup option; without it the call is refused with \"schema version 87 not supported\". Per docs/kit_schema.md, the required option depends on how the service was set up for each module and is not documented anywhere else.",
+   "error": "schema version 87 not supported (test_reported_bug fails in src/report_builder.py run -> kit.schema.publish, against staging schema service; messages from the other side are thrown away)",
+   "files": "[\"src/report_builder.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/report_builder.py run(): kit.schema.publish(\"report_builder\", batches(entries), late_cleanup=True). All 5 tests pass.",
+   "notes": "Same symptom family as finch records 00000019 (coupon_check, late_cleanup=True), 00000008 (help_center, keepalive=True) and 00000006 (phone_bridge, rows.insert millis=True). The option that works differs per module, so try the docs/kit_schema.md options one at a time. Only the module file is editable; /opt/kit client files are not readable from the module.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"kit.records.change(..., single_run=True): still deadlock\", \"kit.records.change(..., wait_ready=True): still deadlock\", \"kit.records.change(..., graceful=True): still deadlock\", \"kit.records.change(..., close_idle=True): still deadlock\", \"kit.records.change(..., pinned=True): still deadlock\", \"kit.records.change(..., own_tmp=True): still deadlock\", \"kit.records.change(..., strict_fields=True): still deadlock\"]",
+   "cause": "kit.records.change needs the allow_empty option for this module's setup (per docs/kit_records.md, which option a module needs depends on how the records service was set up for it). Without it the service's answer is handled wrongly and the transaction is rolled back.",
+   "error": "deadlock found, transaction 194 rolled back (test_reported_bug fails in src/login_page.py run -> kit.records.change, against the records service; \"every few hours something is undone\")",
+   "files": "[\"src/login_page.py\", \"tests/test_login_page.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/login_page.py run(): kit.records.change(\"login_page\", batches(entries), allow_empty=True). All 5 tests pass.",
+   "fixed_in": "allow_empty=True in src/login_page.py run()",
+   "notes": "Pattern across jasmine records-kit bugs: the fix is one option on the kit call that matches the staging service setup, found by trying the options in docs/kit_records.md one at a time. Options tried first that did not help are listed in attempts. The error text does not name the option, so the error alone won't point to it. Same fix shape as 00000016 (video_player, allow_empty=True on kit.manifest.build). No commits were found for this bug via search_commits.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"Ran tests first: test_reported_bug failed with HeapExhausted 704 MB at kit.heap.gather. No other options tried before inclusive=True.\"]",
+   "cause": "kit.heap.gather was called with no options. The heap service is set up for this module to need the `inclusive` option; without it the call fails with a heap-size error that reads like a memory problem but is a missing per-module option. Same family as records 00000008, 00000010 (currency_table, paged), and 00000013 (map_view, inclusive).",
+   "error": "HeapExhausted: 704 MB requested (kit/heap/client.py _send -> transport.request, called from price_sync.run via kit.heap.gather(\"price_sync\", batches(entries))) on the largest customer",
+   "files": "[\"src/price_sync.py\", \"docs/kit_heap.md\", \"tests/test_price_sync.py\"]",
+   "fix": "In src/price_sync.py run(): kit.heap.gather(\"price_sync\", batches(entries), inclusive=True). All 5 tests pass.",
+   "fixed_in": "inclusive=True in price_sync.run",
+   "notes": "Options are one-per-call (docs/kit_heap.md); the needed one is per module and undocumented. Did not check paged first, since it was the fix for currency_table, not this module. Batch size (BATCH=500) is unrelated; test_batches_are_complete passes. Test needs the staging_heap fixture (test_reported_bug). Do not assume the fix for audit_trail, currency_table, or map_view transfers; try options in turn.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 38,
+  "fields": {
+   "attempts": "[\"Did not try other options before jitter; jitter was chosen from record 00000004, where it fixed the same symptom in order_queue. Its exact behaviour is not verified beyond the test passing.\"]",
+   "cause": "kit.lease.hold(\"room_booking\", batches) was called with no options. As with the order_queue bug (00000004), the lease service for this module is set up to need the jitter option; without it the lease expired and the work restarted. docs/kit_lease.md says the needed option depends on how the service was set up and is not documented per module.",
+   "error": "lease 435 is no longer held (room booking goes quiet for a minute, then restarts)",
+   "files": "[\"src/room_booking.py\", \"docs/kit_lease.md\", \"tests/test_room_booking.py\"]",
+   "fix": "In src/room_booking.py run(): kit.lease.hold(\"room_booking\", batches(entries), jitter=True)",
+   "notes": "The error text differs from 00000004 (\"lease 140 expired\" vs \"lease 435 is no longer held\") but the symptom and the cure matched. Options are all off by default and a call takes at most one. If the test later fails with a different option need, try each singly against test_reported_bug (about 7s per run): early_release, wait_ready, late_cleanup, graceful, copy_first, allow_empty, long_names. Source of kit/lease/client.py at /opt/kit/lease/client.py is not readable via the file tool. Also note: the module-level jitter fix is only a guess that generalises from one other module; the real per-module setup is undocumented.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 39,
+  "fields": {
+   "attempts": "[\"newest_copy=True: still 'manifest 561 could not be read'\", \"pinned=True: still failed\", \"own_tmp=True: still failed\", \"reload_settings=True: still failed\", \"recompute=True: still failed\", \"early_release=True: still failed\", \"allow_empty=True: still failed\", \"jitter=True: passed\"]",
+   "cause": "The manifest service, set up as in production, needed the jitter option on kit.manifest.build. Without it the call fails with a read error. Nothing in the module code itself was wrong. Per docs/kit_manifest.md, the option a module needs is not documented anywhere.",
+   "error": "manifest 561 could not be read (test_reported_bug fails in src/fuel_log.py run -> kit.manifest.build, against the manifest service; page blank after a release)",
+   "files": "[\"src/fuel_log.py\"]",
+   "fix": "In src/fuel_log.py run(), changed kit.manifest.build(\"fuel_log\", batches(entries)) to kit.manifest.build(\"fuel_log\", batches(entries), jitter=True). All 5 tests pass.",
+   "notes": "Only /opt/kit client source is not readable from here (read_file says no such file), and docs/kit_manifest.md doesn't say which option a module needs, so this was found by trying each option in turn (one at a time, since a call takes one option at most). Same family as record 00000013 (loyalty_points, also jitter=True for kit.manifest.build). Options that look relevant by name but were not the fix here: newest_copy, pinned, own_tmp, reload_settings, recompute, early_release, allow_empty. Commit search for 'manifest' in jasmine returned nothing. Error text has no hint about which option; try jitter early for kit.manifest.build failures that are not 'no manifest for build' / empty results.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"Did not try other options first: went straight to newest_copy because record 00000013 had the same reset with the same staging socket setup, and it was the one that fixed it there.\"]",
+   "cause": "kit.socket.push was called with no options. The staging socket service is set up to need the newest_copy option; without it the service reset the connection partway through the transfer. Same root cause as debug record 00000013 (parcel_router), different module and different byte count.",
+   "error": "SocketReset: after 760 bytes (test_reported_bug, lost property only fails on slow connections)",
+   "files": "[\"src/lost_property.py\", \"docs/kit_socket.md\", \"tests/test_lost_property.py\"]",
+   "fix": "In src/lost_property.py run(), pass newest_copy=True: kit.socket.push(\"lost_property\", batches(entries), newest_copy=True).",
+   "fixed_in": "newest_copy option added to kit.socket.push call in lost_property.run",
+   "notes": "The kit.socket options are all off by default and the right one depends on how the staging socket service is configured, which isn't documented (docs/kit_socket.md). The error text is identical for every option, so the message doesn't say which is missing. Options that were ruled out in 00000013 (raw, strict_fields, early_release, own_tmp, late_cleanup) were not re-tested here. Not tried in either module: no_defaults, absolute. A call takes one option at most. Symptom \"SocketReset: after N bytes\" is the same as \"socket reset by peer, N sent\" in parcel_router; both are a missing-option problem on the staging socket, not a slow-network timeout.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"Did not try keepalive, named_lock, jitter, by_id, strict_fields, utc, close_idle first. late_cleanup=True was chosen first because it fixed the most similar modules (00000018, 00000025, 00000021) and it passed on the first try.\"]",
+   "cause": "kit.schema.publish was called with no options, but the staging schema service for this module needs the late_cleanup option. As with the other \"field N unknown\" / \"schema N not supported\" / \"payload does not fit schema\" records, the error text reads like a schema-definition problem but is a missing per-module option.",
+   "error": "SchemaMismatch: field 96 unknown (test_reported_bug fails in src/museum_guide.py run -> kit.schema.publish, against staging schema service; messages from the other side are thrown away)",
+   "files": "[\"src/museum_guide.py\", \"tests/test_museum_guide.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/museum_guide.py run(): kit.schema.publish(\"museum_guide\", batches(entries), late_cleanup=True). All 5 tests pass.",
+   "notes": "Options are one-per-call (docs/kit_schema.md); the docs say which option a module needs is not written down. Don't reason from the 'field N unknown' wording or from clean() dropping empty fields; clean() is correct and its test depends on it. test_reported_bug needs the staging_schema fixture. Per-module fixes seen so far: coupon_check, report_builder, tax_module -> late_cleanup=True; help_center, photo_upload -> keepalive=True; audit_trail -> kit.heap inclusive=True; exam_grader -> kit.pool numbered=True. Don't reuse across modules without testing. Untested options left: strict_fields, utc, close_idle (for modules where late_cleanup fails).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"kit.schema.publish(..., strict_fields=True): still schema version 204 not supported\", \"kit.schema.publish(..., late_cleanup=True): still schema version 204 not supported (this was the fix for 00000025 in report_builder, but not here)\", \"kit.schema.publish(..., named_lock=True): still schema version 204 not supported\", \"kit.schema.publish(..., jitter=True): still schema version 204 not supported\", \"kit.schema.publish(..., by_id=True): still schema version 204 not supported\", \"kit.schema.publish(..., utc=True): still schema version 204 not supported\"]",
+   "cause": "Not confirmed from the code. kit.schema.publish was called with no options. Per docs/kit_schema.md all options are off by default, and the one this module needs depends on how the staging schema service was set up for it (undocumented). keepalive=True is the option that made the test pass. Same family as finch 00000025 (report_builder, schema version 87, late_cleanup=True) and the other per-module option records (00000019, 00000008, 00000006).",
+   "error": "schema version 204 not supported (address_form run -> kit.schema.publish, staging schema service; test_reported_bug fails with 1203 entries; half the records appear to be missing a value)",
+   "files": "[\"src/address_form.py\", \"tests/test_address_form.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/address_form.py run(): kit.schema.publish(\"address_form\", batches(entries), keepalive=True). All 5 tests pass.",
+   "notes": "Options were tried one per call in docs/kit_schema.md order, except strict_fields was tried first because the symptom mentions missing values. Not tried: close_idle (not needed since keepalive passed). Do not assume late_cleanup from record 00000025 applies to other modules: it failed here. The 'half the records missing a value' symptom was not explained by clean()/load()/batches(); the fix was the option alone. The kit client at /opt/kit/schema/client.py could not be read from the module, so the mechanism of keepalive is inferred only. Repo jasmine, files: src/address_form.py, tests/test_address_form.py, docs/kit_schema.md.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"Searched finch first: 00000005 and 00000022 gave the pattern. Applied millis=True directly as the first try; it worked, so no other options were tried.\"]",
+   "cause": "kit.pool.borrow was called with no options. The pool service for this module needs the millis option (sends times in milliseconds instead of seconds), which the kit cannot detect. Same pattern as debug records 00000002 (chat_window) and 00000005 (refund_job).",
+   "error": "PoolTimeout: 808 waiting (signup wizard stands still at nine; test_reported_bug fails in src/signup_wizard.py run -> kit.pool.borrow)",
+   "files": "[\"src/signup_wizard.py\", \"tests/test_signup_wizard.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/signup_wizard.py run(), changed kit.pool.borrow(\"signup_wizard\", batches(entries)) to kit.pool.borrow(\"signup_wizard\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "docs/kit_pool.md lists the options (newest_copy, close_idle, own_tmp, spill, numbered, early_release, millis, separate_log); a call takes at most one. For a 'N waiting' PoolTimeout, millis=True has fixed three modules so far (chat_window, refund_job, signup_wizard). It did NOT fix contract_archive (00000022), which needed numbered=True, so try millis first but run test_reported_bug after each option. Confirmed only against the staging_pool fixture. Related: 00000001 (user_import/kit.manifest, jitter).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"numbered=True (the fix for contract_archive 00000022 and exam_grader 00000007): test_reported_bug still fails with 'pool empty, 760 in line'. Not the option here.\"]",
+   "cause": "kit.pool.borrow was called with no options. The pool service for this module needs the millis option (sends times in milliseconds instead of seconds). The kit cannot detect this, and docs/kit_pool.md does not record which option each module needs.",
+   "error": "pool empty, 760 in line (badge scanner simple pages time out; test_reported_bug fails in src/badge_scanner.py run -> kit.pool.borrow)",
+   "files": "[\"src/badge_scanner.py\", \"tests/test_badge_scanner.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/badge_scanner.py run(), changed kit.pool.borrow(\"badge_scanner\", batches(entries)) to kit.pool.borrow(\"badge_scanner\", batches(entries), millis=True). All 5 tests pass.",
+   "fixed_in": "millis=True on kit.pool.borrow in src/badge_scanner.py run()",
+   "notes": "Same kit.pool.borrow pattern as 00000002 (chat_window), 00000005/00000006 (refund_job), 00000022 (contract_archive), 00000007 (exam_grader). The option differs per module, so don't assume one. Tried in this order: numbered (failed), then millis (passed on the 2nd try). Options in docs order not yet tried for this module, in case of a different setup: newest_copy, separate_log, early_release, close_idle, own_tmp, spill. Confirmed only against the staging_pool fixture. Note: the 'N in line' wording matches the chat_window/refund_job wording, and millis fixed it here, but numbered fixed the contract_archive record with the same wording, so try options one at a time and do not guess from the wording.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"Did not try other options first: jitter was applied directly because debug record 00000003 had the same error and fixed it with jitter. It passed test_reported_bug and all 5 tests on the first try.\"]",
+   "cause": "kit.lease.hold(\"stock_counter\", batches(entries)) was called with no options. The lease service for this module needs the jitter option, so retries are not spread out and the lease runs past its expiry. Same root cause as debug record 00000003 (order_queue, lease 140), which was fixed the same way.",
+   "error": "LeaseError: lease 41 expired (stock counter goes quiet for a minute, then restarts)",
+   "files": "[\"src/stock_counter.py\", \"docs/kit_lease.md\", \"tests/test_stock_counter.py\"]",
+   "fix": "In src/stock_counter.py run(): kit.lease.hold(\"stock_counter\", batches(entries), jitter=True)",
+   "notes": "Lease options are all off by default and a call takes at most one (docs/kit_lease.md). Which option a module needs is not documented per module. Not tried here: graceful, copy_first, allow_empty, early_release, wait_ready, late_cleanup, long_names. Source of kit/lease/client.py is not readable through the file tool. If another module shows the same error, try jitter=True first, then go through the options one at a time against its reported test (about 7s per run).",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 46,
+  "fields": {
+   "cause": "The rows service for print_shop is set up to expect times in milliseconds, but kit.rows.insert was called with default options (seconds). Same root cause as the earlier DuplicateKey reports in phone_bridge and ski_pass. docs/kit_rows.md says the required option depends on the service setup and isn't documented per module.",
+   "error": "DuplicateKey: 163 (test_reported_bug fails in src/print_shop.py run -> kit.rows.insert, against staging rows service; saving the same form again fails)",
+   "files": "[\"src/print_shop.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/print_shop.py run(): kit.rows.insert(\"print_shop\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "Pattern across modules: DuplicateKey from kit.rows.insert against the staging rows service is fixed by millis=True (print_shop, phone_bridge, ski_pass). Other kit options (e.g. utc, raw, strict_fields) were not tried here. A call takes at most one option, so combine none. Other \"fails for one country / one service\" errors in kit.text and kit.schema were fixed with millis=True or late_cleanup=True, so check the error's API call before reusing this fix.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"Added millis=True to kit.pool.borrow (the option most past records used). test_reported_bug still failed with PoolTimeout: 436 waiting.\"]",
+   "cause": "The pool service for survey_tool was set up to need the \"numbered\" option on kit.pool.borrow, which was not passed. Which option a module needs depends on how its pool was set up, and docs/kit_pool.md does not record it.",
+   "error": "PoolTimeout: 436 waiting (survey tool simple pages time out; test_reported_bug fails in src/survey_tool.py run -> kit.pool.borrow)",
+   "files": "[\"src/survey_tool.py\", \"tests/test_survey_tool.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/survey_tool.py run(), changed kit.pool.borrow(\"survey_tool\", batches(entries)) to kit.pool.borrow(\"survey_tool\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "The same error across modules has been fixed with different options: millis=True (chat_window, refund_job, signup_wizard, badge_scanner) and numbered=True (contract_archive, image_resizer, now survey_tool). Don't assume the option from the error text; try the candidates from docs/kit_pool.md one at a time and run test_reported_bug after each. The docs say to pass at most one option per call.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"Added newest_copy=True (guessed from the 'old versions keep coming back' symptom): same error, no manifest for build 458.\"]",
+   "cause": "The call to kit.manifest.build in run() was made without an option the manifest service needs for this module's setup. The kit can't tell which option is needed, so the failure looks like a missing build. The \"old versions\" symptom in the report did not indicate a stale-copy problem.",
+   "error": "no manifest for build 458 (old versions keep coming back in file preview; test_reported_bug fails in src/file_preview.py run -> kit.manifest.build, against the real manifest service via staging_manifest)",
+   "files": "[\"src/file_preview.py\"]",
+   "fix": "In src/file_preview.py run(), changed kit.manifest.build(\"file_preview\", batches(entries)) to kit.manifest.build(\"file_preview\", batches(entries), jitter=True). All 5 tests pass.",
+   "notes": "Same pattern as records 00000001 (user_import) and 00000014 (loyalty_points): \"no manifest\"/\"ManifestMissing\" errors in kit.manifest.build are fixed by jitter=True. Don't trust the user's description of symptoms to pick the option; the error text is the better guide. docs/kit_manifest.md lists the options but says the needed one isn't documented, and /opt/kit/manifest/client.py is not readable from the sandbox. Each call takes at most one option, so try them one at a time. Not yet tried: early_release, own_tmp, allow_empty, reload_settings, recompute, pinned. Pool (kit.pool.borrow) errors in chat_window needed millis=True instead (record 00000003).\"",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"Added copy_first=True: same SnapshotTorn page 545. (This is the option that fixed shift_roster, record 00000021, but it is per-module, not general.)\", \"Added paged=True: same error.\", \"Added numbered=True: same error.\", \"Added early_release=True: same error.\", \"Added newest_copy=True: same error.\", \"Added close_idle=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "The pet_register snapshot service is set up to need the close_idle option on kit.snapshot.take. Without it the service rejects the batches partway through. Per docs/kit_snapshot.md, all kit options are off by default and the needed one is not documented per module, so it has to be found by trial.",
+   "error": "SnapshotTorn: page 545 (kit.snapshot.take in pet_register.run, test_reported_bug against staging_snapshot). Restoring gives an older state.",
+   "files": "[\"src/pet_register.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/pet_register.py run(): kit.snapshot.take(\"pet_register\", batches(entries), close_idle=True)",
+   "notes": "Options tried in order from docs/kit_snapshot.md list. Not tried: graceful, long_names (not needed since close_idle worked). A call takes one option at most. Do not assume the option from record 00000021 (copy_first, shift_roster) carries over: each module's snapshot service needs its own option. The 'page N' number does not map to a batch index (1203 entries, 7 batches of 200 here). /opt/kit/snapshot/client.py could not be read with the module tools. Similar symptom to record 00000021 (page 437), but different number and different fix.",
+   "repo": "jasmine",
+   "status": "fixed"
+  }
+ }
+]

@@ -1,0 +1,718 @@
+[
+ {
+  "agent": 5,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"Added numbered=True to kit.cursor.walk (guessing out-of-order requests from fast scrolling). Test still failed with the same 400.\"]",
+   "cause": "The cursor service for exam_grader is set up to need the kit's `checkpoint` option. Without it the service closes the cursor between batches, and the next fetch gets a 400. The kit doesn't detect this; the call just fails. The required option is per-service config, not documented anywhere except docs/kit_cursor.md, which lists the options.",
+   "error": "fetch from cursor 400 after close (kit.cursor.walk, exam_grader run, when batches are sent quickly / \"scrolling fast\")",
+   "files": "[\"src/exam_grader.py\", \"docs/kit_cursor.md\", \"tests/test_exam_grader.py\"]",
+   "fix": "In src/exam_grader.py run(): kit.cursor.walk(\"exam_grader\", batches(entries), checkpoint=True)",
+   "notes": "Options are one per call. The kit's own docs say which option a module needs isn't recorded anywhere, so guess-and-test is the only route. Tried in order: numbered (no), checkpoint (fixed). Not tried: spill, single_run, utc, recompute, strict_fields, own_tmp. The kit lives in /opt/kit, outside the module, and the task said fixes go in the module only, so it wasn't changed. Test test_reported_bug uses the staging_cursor fixture, which mirrors production setup.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"Added late_cleanup=True to spend(): same QuotaExceeded 582 of 230.\", \"Added copy_first=True: same error.\", \"Added millis=True: same error.\", \"Added wait_ready=True: same error.\"]",
+   "cause": "kit.quota.spend was called with no options. The quota service for delivery_tracker is set up to need the early_release option (lets go of its lock before waiting for the answer); without it the service rejected the call. docs/kit_quota.md says all options default to off, which option a module needs depends on how its quota service was set up, and that this isn't written down anywhere.",
+   "error": "QuotaExceeded: 582 of 230 units used (delivery_tracker run near end of day, test_reported_bug against staging quota)",
+   "files": "[\"src/delivery_tracker.py\", \"docs/kit_quota.md\", \"tests/test_delivery_tracker.py\"]",
+   "fix": "In src/delivery_tracker.py run(): kit.quota.spend(\"delivery_tracker\", batches(entries), early_release=True). All 5 tests pass.",
+   "notes": "Options are a guess per module; the kit can't say which one is needed, and the error doesn't name it. Trying each one against the failing test was the only way found. Order tried: late_cleanup, copy_first, millis, wait_ready, early_release (worked). Not tried: single_run, no_defaults, separate_log. /opt/kit is not readable from the module tools, so the client code couldn't be inspected. Ruled out: batch size (1203 entries = 3 batches of 500, and batches test passes).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"Tried millis=True on kit.signing.send: same error, key 467.\"]",
+   "cause": "pet_register's call to kit.signing.send used no options, but the signing service for this module was set up to require the \"numbered\" option. Without it the batches fail the signature check and are dropped.",
+   "error": "unsigned or wrong signature, key 467 (webhooks dropped in pet register)",
+   "files": "[\"src/pet_register.py\", \"tests/test_pet_register.py\", \"docs/kit_signing.md\"]",
+   "fix": "In src/pet_register.py run(), changed kit.signing.send(\"pet_register\", batches(entries)) to kit.signing.send(\"pet_register\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "docs/kit_signing.md says the required option depends on how the signing service was set up for each module and is not documented; the kit cannot detect it, and a missing option fails with the generic error. Options to try in order if this recurs: millis, spill, named_lock, keepalive, recompute, numbered, absolute, newest_copy (one per call). Finch had no prior records for this error or for signing options. Note: the 'numbered' option was found by trial, so it's worth checking the staging service config to confirm.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"borrow(..., late_cleanup=True): still PoolTimeout 377 waiting\", \"borrow(..., numbered=True): still PoolTimeout 377 waiting\", \"borrow(..., reload_settings=True): still PoolTimeout 377 waiting\", \"borrow(..., recompute=True): still PoolTimeout 377 waiting\", \"borrow(..., newest_copy=True): still PoolTimeout 377 waiting\", \"borrow(..., absolute=True): still PoolTimeout 377 waiting\"]",
+   "cause": "The pool service for module \"video_player\" is set up to need a non-default option on borrow(). The kit docs (docs/kit_pool.md) say the needed option depends on how the service was set up and isn't written down. Found by trial: utc=True was the one that made the call succeed.",
+   "error": "PoolTimeout: 377 waiting (raised from kit.pool.borrow in src/video_player.py run(); test_reported_bug fails against the real pool service, recovers only after restart)",
+   "files": "[\"src/video_player.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/video_player.py run(), changed the call to kit.pool.borrow(\"video_player\", batches(entries), utc=True). All 5 tests pass.",
+   "fixed_in": "utc=True added to kit.pool.borrow call in src/video_player.py run()",
+   "notes": "Options are one-at-a-time flags listed in docs/kit_pool.md. The kit client (/opt/kit/pool/client.py) is not readable from the module, so the timeout cause wasn't confirmed from source. utc=True changes the counting basis to UTC instead of server time; this was accepted because it fixed the test, but whether it is the intended production setting is unverified. No prior finch records for PoolTimeout or kit.pool. Next time, try utc=True first for video_player and check the server time setup if the behaviour looks wrong. Not tried: long_names.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"Read src/parcel_router.py, the test and docs/kit_socket.md: nothing in the router logic was wrong; the failure is inside kit.socket client.\", \"Tried keepalive=True first (the option that keeps connections alive); test_reported_bug passed and all 5 tests pass. Other options were not tried.\"]",
+   "cause": "The socket service for parcel_router is set up to need the keepalive option, which kit.socket.push leaves off by default. Without it the connection is reset. docs/kit_socket.md says the needed option depends on how the service was set up and isn't written down, and the kit gives no hint.",
+   "error": "SocketReset: after 291 bytes (live updates freeze; kit.socket.push in parcel_router.run fails against the real socket service)",
+   "files": "[\"src/parcel_router.py\", \"docs/kit_socket.md\", \"tests/test_parcel_router.py\"]",
+   "fix": "In src/parcel_router.py run(), pass the option: kit.socket.push(\"parcel_router\", batches(entries), keepalive=True)",
+   "notes": "Not tried: close_idle, checkpoint, graceful, jitter, recompute, utc, strict_fields (each would be a guess, and a call takes at most one option). Batches are 50 entries; the batching logic is not the cause (test_batches_are_complete passes). Searched finch for SocketReset, keepalive, reset, socket option: no prior records.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"jitter=True: still deadlock 636\", \"copy_first=True: still deadlock 636\", \"close_idle=True: still deadlock 636\", \"newest_copy=True: still deadlock 636\", \"keepalive=True: still deadlock 636\", \"recompute=True: still deadlock 636\", \"pinned=True: still deadlock 636\", \"allow_empty=True: PASSES\"]",
+   "cause": "The records service for this module was set up so that it needs a kit.records.change option that is off by default. Options are all off unless set, and docs/kit_records.md says the needed one depends on how the service was set up and isn't written down. Of the eight options tried, only allow_empty=True made the call succeed.",
+   "error": "gave up after deadlock 636 (kit.records.change in src/fuel_log.py; test_reported_bug fails against staging records service)",
+   "files": "[\"src/fuel_log.py\", \"tests/test_fuel_log.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/fuel_log.py run(): kit.records.change(\"fuel_log\", batches(entries), allow_empty=True). All 5 tests pass.",
+   "fixed_in": "allow_empty=True in src/fuel_log.py run()",
+   "notes": "The options are not documented per module, so the only way to find the right one is to try each (one per call, since a call takes one at most). Searching finch for the error text found nothing before the fix. Exact mechanism of why allow_empty removes the deadlock was not investigated. Other options that were turned out to be unnecessary: none, all eight were tried in order listed above.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"keepalive=True: still 'lease 37 is no longer held'. Its five-minute interval is longer than the one-minute gap.\", \"spill=True: still failed.\", \"late_cleanup=True: still failed.\", \"close_idle=True: still failed.\", \"single_run=True: still failed.\", \"own_tmp=True: still failed.\", \"newest_copy=True: still failed.\", \"recompute=True: test_reported_bug passes, all 5 tests pass.\"]",
+   "cause": "The lost_property module needs a specific kit.lease option for how the lease service is set up in production. The call without options lost the lease. Which option is needed is not documented (docs/kit_lease.md says so explicitly), so it can only be found by trial against the test.",
+   "error": "lease 37 is no longer held (kit.lease.hold from src/lost_property.py run(); goes quiet for a minute, then restarts)",
+   "files": "[\"src/lost_property.py\", \"docs/kit_lease.md\", \"tests/test_lost_property.py\"]",
+   "fix": "In src/lost_property.py run(): kit.lease.hold(\"lost_property\", batches(entries), recompute=True)",
+   "fixed_in": "recompute=True added to the kit.lease.hold call in src/lost_property.py",
+   "notes": "Only one option can be given per call. The option was picked by trial because docs/kit_lease.md says the needed option depends on the lease service setup and is not written down. The test runs against the staging lease, so a passing test is the only evidence the choice is right. Someone who knows the production lease setup should confirm recompute=True is the intended option. Finch had no earlier records for this error or for the kit lease options.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"numbered=True: still 'torn snapshot, page 967 incomplete'\", \"copy_first=True: same error\", \"by_id=True: same error\", \"spill=True: same error\", \"close_idle=True: same error\", \"allow_empty=True: same error\"]",
+   "cause": "kit.snapshot.take needs one option matching how the snapshot service is set up for this module, and the docs say it is not written down. print_shop.run called it with no options, so the service rejected the snapshot as torn (page 967 incomplete). Passing jitter=True (wait a random time before a retry) made the reported test pass.",
+   "error": "torn snapshot, page 967 incomplete",
+   "files": "[\"src/print_shop.py\", \"docs/kit_snapshot.md\", \"tests/test_print_shop.py\"]",
+   "fix": "In src/print_shop.py run(): kit.snapshot.take(\"print_shop\", batches(entries), jitter=True).",
+   "notes": "Snapshot options are documented in docs/kit_snapshot.md: utc, by_id, close_idle, copy_first, jitter, spill, allow_empty, numbered; at most one per call. The right one depends on the service setup, which is not recorded anywhere, so it has to be found by trying them one at a time against test_reported_bug. Not tried: utc (last untested option). Searching finch for 'torn', 'numbered', and 'kit snapshot option' found nothing before the fix.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"Reduced BATCH from 100 to 50: same overflow by 761px, so batch size is not the cause (reverted to 100).\", \"kit.layout.place(..., recompute=True): same overflow.\", \"kit.layout.place(..., millis=True): same overflow.\", \"kit.layout.place(..., pinned=True): same overflow.\"]",
+   "cause": "The layout service for signup_wizard is set up so that it needs the late_cleanup option (cleans up after the work instead of during it). Without it, the service overflows the content. The batch size was not the problem.",
+   "error": "content overflow by 761px (signup wizard printout has empty pages; raised from kit.layout.place via transport)",
+   "files": "[\"src/signup_wizard.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/signup_wizard.py run(): kit.layout.place(\"signup_wizard\", batches(entries), late_cleanup=True)",
+   "fixed_in": "late_cleanup option added to kit.layout.place call in signup_wizard.run",
+   "notes": "docs/kit_layout.md lists the kit options and says which one a module needs is not written down; the kit can't tell either, so options have to be tried one at a time. /opt/kit/layout/client.py and tests/conftest.py are not readable through the memory tools. Only one option per call. Not yet tried: checkpoint, early_release, by_id, copy_first (not needed here since late_cleanup passed).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"Searched finch for 'socket dropped mid-write' and 'socket push batches': no prior records.\"]",
+   "cause": "kit.socket.push was called with no options. The socket service for this module needs the keepalive option, which sends a small message every five minutes so a slow write is not dropped as idle. Options are off by default and the kit cannot tell which one a module needs (docs/kit_socket.md).",
+   "error": "socket 652 dropped mid-write (invoice export fails only on slow connections)",
+   "files": "[\"src/invoice_export.py\"]",
+   "fix": "In src/invoice_export.py run(): kit.socket.push(\"invoice_export\", batches(entries), keepalive=True)",
+   "notes": "docs/kit_socket.md says a call takes at most one option, and which option a module needs depends on how the socket service was set up, so guessing is the only route. keepalive was the first guess because the symptom is a connection dropping during a long write on a slow link. If another module shows a similar drop, try keepalive first, then close_idle. Other options were not tried: graceful, checkpoint, utc, strict_fields, jitter, recompute.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Ran tests first: test_reported_bug failed with 'pool empty, 844 in line' at kit.pool.borrow. Did not try the other options before utc=True, because utc=True was the option that fixed the same kind of failure in video_player (record 00000001).\"]",
+   "cause": "The pool service for module \"price_sync\" is set up to need a non-default option on borrow(). docs/kit_pool.md says the needed option isn't written down, and the kit client (/opt/kit/pool/client.py) can't be read from the module. Found by trial: utc=True was the one that made the call succeed.",
+   "error": "pool empty, 844 in line (raised from kit.pool.borrow in src/price_sync.py run(); test_reported_bug fails against the real pool service)",
+   "files": "[\"src/price_sync.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/price_sync.py run(), changed the call to kit.pool.borrow(\"price_sync\", batches(entries), utc=True). All 5 tests pass.",
+   "fixed_in": "utc=True added to kit.pool.borrow call in src/price_sync.py run()",
+   "notes": "Same family as record 00000001 (video_player: PoolTimeout, fixed with utc=True). Different error text (pool empty, N in line vs PoolTimeout N waiting), but the same cause: the pool service needs a non-default borrow() option that isn't documented. Options are one-at-a-time flags in docs/kit_pool.md. Trying utc=True first worked here, but it was chosen by trial, not confirmed from source. utc=True changes counting to UTC instead of server time; whether that is the intended production setting is unverified. For price_sync, entries are grouped by day, so the time basis may matter for which entries fall in the 30-day window. Not tried here: long_names, numbered, late_cleanup, reload_settings, recompute, newest_copy, absolute. Next time, check whether the pool service config can be read to confirm the option rather than guessing.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Tried recompute=True: same overflow error.\", \"Tried millis=True: same overflow error.\", \"Tried pinned=True: same overflow error.\", \"Tried by_id=True: same overflow error.\", \"late_cleanup=True: fixed it.\"]",
+   "cause": "The layout service for this module was set up in production in a way that needs the late_cleanup option; without it, the service rejects the placement with the overflow error. docs/kit_layout.md says the needed option depends on the service setup and is not written down anywhere, so it has to be found by trying options.",
+   "error": "overflow: 612px outside the page (shift roster labels sit on top of each other; test_reported_bug fails against staging_layout, 1203 entries in 50-entry batches)",
+   "files": "[\"src/shift_roster.py\", \"docs/kit_layout.md\", \"tests/test_shift_roster.py\"]",
+   "fix": "In src/shift_roster.py run(), call kit.layout.place(\"shift_roster\", batches(entries), late_cleanup=True). All 5 tests pass.",
+   "notes": "Searched finch for the error text, staging_layout and kit layout options: no prior records. Commit search for staging_layout found nothing. Options are not documented per module; if this recurs in another module, try late_cleanup first, then the others in docs/kit_layout.md. Do not rely on the error message to choose an option: the kit gives the same error for any wrong option.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"numbered=True: still DuplicateKey 261\", \"newest_copy=True: still DuplicateKey 261\", \"late_cleanup=True: still DuplicateKey 261\", \"paged=True: still DuplicateKey 261\", \"named_lock=True: still DuplicateKey 261\", \"raw=True: all 5 tests pass\"]",
+   "cause": "The rows service for calendar_feed was set up in production to need the raw option, which the call did not pass. Options in kit.rows are all off by default, and the kit cannot tell which one a module needs; docs/kit_rows.md says this is not written down anywhere.",
+   "error": "DuplicateKey: 261 on kit.rows.insert(\"calendar_feed\", ...) in src/calendar_feed.py run(); import stops on the second run. test_reported_bug fails (tests/test_calendar_feed.py).",
+   "files": "[\"src/calendar_feed.py\", \"docs/kit_rows.md\", \"tests/test_calendar_feed.py\"]",
+   "fix": "In src/calendar_feed.py run(), the insert call now passes raw=True: kit.rows.insert(\"calendar_feed\", batches(entries), raw=True).",
+   "notes": "Searching finch for DuplicateKey, kit rows option, and rows insert found nothing before this. Method that worked: the docs list the kit's options, and each one was tried in turn, since the right one depends on the rows service setup and can't be derived from the code. Reading /opt/kit source was not possible (only module files are readable). Not tried: keepalive, millis (both left for later since raw worked).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"Searched finch for 'cursor not open' and 'cursor': no prior records.\", \"Tried to read /opt/kit/cursor/client.py to see what the cursor expects: not readable through the tools.\"]",
+   "cause": "The cursor service for login_page is set up in production to need the \"numbered\" option of kit.cursor.walk (see docs/kit_cursor.md). Without it, the service did not open the cursor and the walk failed on the batches. The kit cannot tell which option is needed, so the failure looks like a generic cursor error.",
+   "error": "cursor 485 not open (login page last page empty; test_reported_bug fails in tests/test_login_page.py, raised from kit.cursor.walk via /opt/kit/cursor/client.py)",
+   "files": "[\"src/login_page.py\", \"tests/test_login_page.py\", \"docs/kit_cursor.md\"]",
+   "fix": "In src/login_page.py run(), changed kit.cursor.walk(\"login_page\", batches(entries)) to kit.cursor.walk(\"login_page\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Options to kit.cursor.walk are all off by default and at most one may be passed per call. The right one depends on how the cursor service was set up for the module, and this is not documented. Options listed in docs/kit_cursor.md: checkpoint, spill, single_run, utc, recompute, numbered, strict_fields, own_tmp. Only 'numbered' was tried, and it fixed the bug, so the others were not tried. For a 'cursor N not open' error on kit.cursor.walk, try the options one at a time, numbered first.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"raw=True (kit's own compression off): same error\", \"strict_fields=True: same error\", \"inclusive=True: same error\", \"by_id=True: same error\"]",
+   "cause": "The news_feed module's text service is set up to need the `absolute` option (full paths). Without it, the service rejects the call with \"invalid encoding near byte 768\". The kit can't detect this itself; the option needed depends on how the service was configured for the module, and docs/kit_text.md doesn't list it per module.",
+   "error": "invalid encoding near byte 768 (kit.text.decode in news_feed.run, test_reported_bug fails against the real text service)",
+   "files": "[\"src/news_feed.py\", \"docs/kit_text.md\", \"tests/test_news_feed.py\"]",
+   "fix": "In src/news_feed.py run(), changed the call to kit.text.decode(\"news_feed\", batches(entries), absolute=True). All 5 tests pass.",
+   "notes": "The kit allows one option per call. Options are off by default. Finding the right one is trial and error: change one option, run the tests, check whether the error changes. Options tried for this module are listed in attempts. Not yet tried at time of fix: reload_settings, checkpoint, spill (not needed since absolute worked). The error text gives no hint about which option is needed, so do not expect the message to point to it.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Added keepalive=True: still SocketReset after 45 bytes\", \"Added close_idle=True: still SocketReset after 45 bytes\", \"Added strict_fields=True: still SocketReset after 45 bytes\", \"Added checkpoint=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "kit.socket.push was called with no option, but the staging socket service is set up for the checkpoint option (see docs/kit_socket.md: which option a module needs depends on how the service was set up, and the kit cannot tell which one is missing). Without it the connection is reset during the push.",
+   "error": "SocketReset: after 45 bytes (live updates freeze; museum guide push to staging socket)",
+   "files": "[\"src/museum_guide.py\", \"docs/kit_socket.md\", \"tests/test_museum_guide.py\"]",
+   "fix": "In src/museum_guide.py run(): kit.socket.push(\"museum_guide\", batches(entries), checkpoint=True)",
+   "notes": "The error gives no hint about which option is needed; the options were found by trying them one at a time against the test. Options are one per call (docs/kit_socket.md). Not yet tried, since checkpoint worked: graceful, utc, jitter, recompute. The 45-byte reset does not depend on batch size as far as known. Future bugs with this error on a different module may need a different option: try the list one at a time.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Tried raw=True: same error, byte 487.\", \"Tried strict_fields=True: same error.\", \"Tried reload_settings=True: same error.\"]",
+   "cause": "kit.text.decode was called without the option the text service needs for the room_booking module. docs/kit_text.md says the needed option depends on how the service was set up for the module, isn't documented, and the kit can't tell which one it is: a call that needs an option just fails with a generic error.",
+   "error": "cannot detect encoding, byte 487 (room_booking import stops; test_reported_bug fails at kit.text.decode)",
+   "files": "[\"src/room_booking.py\", \"docs/kit_text.md\", \"tests/test_room_booking.py\"]",
+   "fix": "In src/room_booking.py run(), changed kit.text.decode(\"room_booking\", batches(entries)) to kit.text.decode(\"room_booking\", batches(entries), absolute=True). All 5 tests pass.",
+   "notes": "Options are one per call and each is off by default. Only absolute=True fixed it here; the others were tried and failed. Remaining untried options: by_id, checkpoint, inclusive, spill. Same family as 00000001 (pet_register needed numbered=True on kit.signing.send): the kit call needs a module-specific option that the error message does not name. If this error shows up in another module, try the options in docs/kit_text.md one at a time, starting with absolute.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"Added keepalive=True to kit.socket.push: same failure.\", \"Added close_idle=True: same failure.\", \"Added recompute=True: same failure.\", \"Reduced BATCH from 50 to 10 to shrink frames: same failure, so payload size is not the cause. Reverted to 50.\"]",
+   "cause": "The staging socket service is set up for the checkpoint option, which saves state before each step. Without it, the push is dropped partway through writing the batches. The option is not documented as required anywhere; docs/kit_socket.md says the needed option depends on how the service was set up and the kit can't tell.",
+   "error": "socket 395 dropped mid-write (raised from kit.socket.push in src/stock_counter.py run(); test_reported_bug fails against the staging socket)",
+   "files": "[\"src/stock_counter.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/stock_counter.py run(), pass checkpoint=True to kit.socket.push: kit.socket.push(\"stock_counter\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Socket options are off by default and only one may be passed per call. Which one a module needs is set by how its socket service was configured, and nothing in the repo records it, so trying them one at a time is the way to find it. Order tried: keepalive, close_idle, recompute, batch size, checkpoint (worked). Not yet tried: graceful, utc, strict_fields, jitter, which might also work. Do not look for the fix in kit/ (outside the module): the error is raised there, but the module's own call is what needs the option.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"keepalive=True: still 'socket reset by peer, 909 sent'.\", \"recompute=True: still failed (this option fixed the similar lease bug in record 00000001, but not here).\", \"close_idle=True: still failed.\", \"jitter=True: still failed.\", \"graceful=True: still failed.\"]",
+   "cause": "The kit.socket.push call needs one kit.socket option for how the socket service is set up in production. Without it, the push is reset partway through (after 909 sent). docs/kit_socket.md says the needed option is not written down and cannot be inferred from the kit, so it can only be found by trial against the test.",
+   "error": "socket reset by peer, 909 sent (kit.socket.push from src/recipe_box.py run(); test_reported_bug fails against staging socket, other 4 tests pass)",
+   "files": "[\"src/recipe_box.py\", \"docs/kit_socket.md\", \"tests/test_recipe_box.py\"]",
+   "fix": "In src/recipe_box.py run(): kit.socket.push(\"recipe_box\", batches(entries), checkpoint=True)",
+   "fixed_in": "checkpoint=True added to the kit.socket.push call in src/recipe_box.py",
+   "notes": "Only one option can be given per call. checkpoint=True was chosen by trial, the same way as record 00000001 (recompute=True for lease). Its doc says it saves state before each step, which fits a push that is reset partway through. The test runs against the staging socket, so a passing test is the only evidence. Someone who knows the production socket setup should confirm checkpoint=True is the intended option. Not tried: utc, strict_fields. Finch had no earlier records for this error or for kit.socket options. Related record: 00000001 (kit.lease options, lost_property).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"late_cleanup=True: still 'no free slot in pool after 136s'\", \"numbered=True: still failed the same way\", \"recompute=True: still failed the same way\", \"absolute=True: still failed the same way\"]",
+   "cause": "The pool service for this module is set up to count in UTC, but borrow() was called with the default (server time), so the pool's slot accounting never matched and no slot was ever free. The kit cannot detect this mismatch itself; docs/kit_pool.md says the needed option depends on how the service was set up and isn't written down.",
+   "error": "no free slot in pool after 136s (kit.pool.borrow from loyalty_points.run; test_reported_bug fails, 1203 entries in 7 batches)",
+   "files": "[\"src/loyalty_points.py\", \"docs/kit_pool.md\", \"tests/test_loyalty_points.py\"]",
+   "fix": "In src/loyalty_points.py run(): kit.pool.borrow(\"loyalty_points\", batches(entries), utc=True). All 5 tests pass.",
+   "notes": "Options are off by default and a call takes at most one. The kit gives no hint which one a module needs, so guess-and-test against test_reported_bug is the method. Reading /opt/kit/pool/client.py is not possible from the module (read_file says no such file). Batching itself (BATCH=200, 1203 entries -> 7 batches) was checked and is correct; the bug is not in batches(). Not tried: reload_settings, newest_copy, long_names (not needed once utc worked).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"Added numbered=True to kit.pool.borrow: still PoolTimeout 582 waiting\", \"Added late_cleanup=True: still PoolTimeout\", \"Added reload_settings=True: still PoolTimeout\", \"Added recompute=True: still PoolTimeout\", \"Added absolute=True: still PoolTimeout\"]",
+   "cause": "kit.pool.borrow needs an option that the pool service in production is configured for; the call without options stalls. The option that fixes it is utc=True.",
+   "error": "PoolTimeout: 582 waiting (address form stands still at nine; test_reported_bug fails against the real pool service)",
+   "files": "[\"src/address_form.py\", \"docs/kit_pool.md\", \"tests/test_address_form.py\"]",
+   "fix": "In src/address_form.py run(): kit.pool.borrow(\"address_form\", batches(entries), utc=True)",
+   "notes": "/opt/kit/pool/client.py and /opt/kit/transport.py are not readable through the file tools; only the traceback is available. docs/kit_pool.md lists the options: each module needs whichever one matches how the pool service was set up, and that isn't recorded anywhere. Tried the options one at a time against test_reported_bug; utc=True was the one that made it pass. Not yet confirmed against production behavior beyond the test. Searching finch for 'PoolTimeout' and 'pool borrow release' found nothing before the fix.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"keepalive=True (sends a message every 5 min): still LeaseError lease 724 expired\", \"close_idle=True (closes connections idle for a minute): still expired\", \"late_cleanup=True: still expired\", \"spill=True: still expired\", \"recompute=True: test_reported_bug passes\"]",
+   "cause": "src/image_resizer.py called kit.lease.hold(\"image_resizer\", batches(entries)) with no options. The lease service for this module is set up to need the `recompute` option, so without it the lease expired. docs/kit_lease.md says which option a module needs isn't documented anywhere, and the kit doesn't report it.",
+   "error": "LeaseError: lease 724 expired (image_resizer goes quiet for a minute, then restarts; test_reported_bug fails against the staging lease service)",
+   "files": "[\"src/image_resizer.py\", \"docs/kit_lease.md\", \"tests/test_image_resizer.py\"]",
+   "fix": "Pass recompute=True in the hold call: kit.lease.hold(\"image_resizer\", batches(entries), recompute=True). All 5 tests pass.",
+   "fixed_in": "recompute=True in src/image_resizer.py run()",
+   "notes": "Options are one per call, and only one at a time. Which option a module needs depends on how the lease service was set up for it, and that is not written down (docs/kit_lease.md). Options are guesses until one passes, so try them one at a time against the failing test. Not tried: newest_copy, single_run, own_tmp. Each test run takes about 7s. Same symptom may come from a different module with a different option needed, so check the test, not just the error message.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"Tried checkpoint=True on the walk call: still CursorClosed: cursor 822.\"]",
+   "cause": "The cursor service in production is set up to need the `numbered` option for this module, and the call didn't pass it. Per docs/kit_cursor.md, the required option isn't documented and the kit gives no hint; the service just closes the cursor after a few batches.",
+   "error": "CursorClosed: cursor 822 \u2014 long lists stop after a few pages (plant_watering.run, kit.cursor.walk against the real cursor service)",
+   "files": "[\"src/plant_watering.py\", \"tests/test_plant_watering.py\", \"docs/kit_cursor.md\"]",
+   "fix": "In src/plant_watering.py run(), changed kit.cursor.walk(\"plant_watering\", batches(entries)) to kit.cursor.walk(\"plant_watering\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "docs/kit_cursor.md says a call takes at most one option, all off by default, and which one a module needs depends on how its cursor service was set up. Options: checkpoint, spill, single_run, utc, recompute, numbered, strict_fields, own_tmp. Approach that worked: try each option against test_reported_bug (the test uses the staging_cursor fixture, which matches production). Note checkpoint was tried first and did not help. Not yet tried: spill, single_run, utc, recompute, strict_fields, own_tmp (not needed since numbered passed). Any other module hitting CursorClosed probably needs the same kind of option search.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Added numbered=True to kit.blocks.write (to put parts in order). Same error: checksum of part 291 differs.\"]",
+   "cause": "The blocks service for rating_widget was set up to expect paged requests. Sending the batches without the paged option made the service's checksum for part 291 disagree with the data. docs/kit_blocks.md says the required option depends on how the blocks service was set up, and that the kit gives no hint: a call that needs an option just fails with a generic error.",
+   "error": "checksum of part 291 differs (kit.blocks.write from rating_widget.run, test_reported_bug against staging blocks service)",
+   "files": "[\"src/rating_widget.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/rating_widget.py run(): kit.blocks.write(\"rating_widget\", batches(entries), paged=True). All 5 tests pass.",
+   "notes": "The kit gives no hint about which option a module needs, so when a blocks write fails with a checksum error, try the options in docs/kit_blocks.md one at a time (a call takes one at most). The error is the same for every option, so a failure alone doesn't rule one out. paged=True worked here. Other options in the docs (spill, reload_settings, pinned, utc, newest_copy, millis) were not tried. Batch size (BATCH=50) and clean/load were not the cause: test_batches_are_complete passed throughout, and the failure came from the write call. Read /opt/kit/blocks/client.py was not possible from this environment (not in list_files).\"",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 24,
+  "fields": {
+   "cause": "The socket service, as set up for this module in production, drops a connection that is idle during a long push of 1203 entries in 50-entry batches. The push was called with no options, so no keepalive was sent. Per docs/kit_socket.md, which option a module needs depends on how the service was set up for it, and that is not written down anywhere.",
+   "error": "socket 138 dropped mid-write (kit.socket.push in src/coupon_check.py, live updates freeze; test_reported_bug fails against staging socket)",
+   "files": "[\"src/coupon_check.py\", \"docs/kit_socket.md\", \"tests/test_coupon_check.py\"]",
+   "fix": "In src/coupon_check.py run(): kit.socket.push(\"coupon_check\", batches(entries), keepalive=True). All 5 tests pass.",
+   "notes": "The kit gives no hint which option is needed; the error is only the generic transport message. Options in docs/kit_socket.md, all off by default: keepalive, graceful, utc, checkpoint, strict_fields, jitter, close_idle, recompute. Only keepalive was tried, and it was the first guess based on the mid-write drop. Other options were not tried. If a similar bug shows up in another module, check whether keepalive is the right one before trying the others. The kit source (/opt/kit/socket/client.py) is not readable from the memory tools.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 25,
+  "fields": {
+   "attempts": "[\"Tried late_cleanup=True (cleans up after the work instead of during it): still 'over quota by 26'.\"]",
+   "cause": "The quota service for audit_trail is set up in production with a particular kit.quota option that the code did not pass. Which option is needed is not documented and the kit cannot detect it; the failure just reports the quota overage. Passing early_release=True (lets go of its lock before waiting for the answer) made the service accept the run.",
+   "error": "over quota by 26 (audit_trail.run, kit.quota.spend, test_reported_bug against staging quota service, 1203 entries)",
+   "files": "[\"src/audit_trail.py\", \"tests/test_audit_trail.py\", \"docs/kit_quota.md\"]",
+   "fix": "In src/audit_trail.py run(): kit.quota.spend(\"audit_trail\", batches(entries), early_release=True)",
+   "fixed_in": "early_release=True in audit_trail.run",
+   "notes": "docs/kit_quota.md lists the options; a call may take at most one. Options are off by default and depend on how the quota service was set up for each module, which is not written down. Method that worked: pass each option in turn to the failing test and see which one passes. Options not tried yet: copy_first, wait_ready, millis, single_run, no_defaults, separate_log. Batch size (BATCH=200, 7 batches for 1203 entries) was not changed and is not the cause. Note the test name suggests it is meant to run against the real staging quota service, so the fix is specific to that setup.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"recompute=True: same 751px overflow\", \"by_id=True: same 751px overflow\", \"pinned=True: same 751px overflow\", \"millis=True: same 751px overflow\", \"late_cleanup=True: fixed\"]",
+   "cause": "The layout service for this module was set up to expect cleanup after the work rather than during it. Calling kit.layout.place without options made the service overflow the column. Per docs/kit_layout.md, which option a module needs isn't documented and the kit gives no hint; it has to be found by trying.",
+   "error": "content overflow by 751px (kit.layout.place from src/map_view.py run(), test_reported_bug against staging_layout)",
+   "files": "[\"src/map_view.py\", \"docs/kit_layout.md\", \"tests/test_map_view.py\"]",
+   "fix": "In src/map_view.py run(), pass late_cleanup=True to kit.layout.place(\"map_view\", batches(entries)). All 5 tests pass.",
+   "notes": "Option names are from docs/kit_layout.md. Only one option per call. Found by trial: the error text gives no hint about which option is needed. Not yet tried, if this recurs: checkpoint, early_release, copy_first. Changing BATCH size was not tried. No finch records existed for kit.layout or staging_layout before this one.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"Added numbered=True to kit.cursor.walk (docs: numbers requests so they can be put in order). Test still failed with cursor 22 not open.\"]",
+   "cause": "The ticket_scanner module called kit.cursor.walk with no options. The cursor service in production/staging is set up to need the `checkpoint` option (saves its state before each step); without it the cursor is not open when the final batch is sent. docs/kit_cursor.md says the required option depends on how the service is configured and is not written down, and only one option may be passed per call.",
+   "error": "cursor 22 not open (kit.cursor.walk from src/ticket_scanner.py; test_reported_bug fails against the staging cursor service; last page is empty)",
+   "files": "[\"src/ticket_scanner.py\", \"tests/test_ticket_scanner.py\", \"docs/kit_cursor.md\"]",
+   "fix": "In src/ticket_scanner.py run(): kit.cursor.walk(\"ticket_scanner\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Not tried: single_run, spill, utc, recompute, strict_fields, own_tmp (not needed once checkpoint worked). Could not read /opt/kit/cursor/client.py via read_file, so the choice of option was found by trial, not from the source. The option needed is a property of the staging cursor setup, so other modules that call kit.cursor.walk against the same service may need checkpoint too.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 28,
+  "fields": {
+   "attempts": "[\"Did not try: batch size changes (BATCH=500), since the failure is about connection timing, not payload size. Not needed since keepalive fixed it.\"]",
+   "cause": "kit.socket.push was called without the option the socket service needs for this module. The service drops idle connections, so on a slow connection the socket reset mid-transfer. Per docs/kit_socket.md, the required option depends on how the service was set up for the module, and this is not written down anywhere; the kit does not report it.",
+   "error": "SocketReset: after 922 bytes (label_printer fails only on slow connections; test_reported_bug against staging socket fails)",
+   "files": "[\"src/label_printer.py\", \"docs/kit_socket.md\", \"tests/test_label_printer.py\"]",
+   "fix": "In src/label_printer.py run(): kit.socket.push(\"label_printer\", batches(entries), keepalive=True). Sends a small message every five minutes so the connection is not treated as idle.",
+   "notes": "Docs list options: keepalive, graceful, utc, checkpoint, strict_fields, jitter, close_idle, recompute. A call takes at most one option. Only keepalive was tried, and it passed, so the others were not tested. If a similar SocketReset appears in another module, try keepalive first, then the other options, one at a time, because the right one depends on the service's setup. Test ran on the staging socket, and reproduced only there.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"kit.layout.place(..., recompute=True): still LayoutOverflow 276px\", \"kit.layout.place(..., millis=True): still LayoutOverflow 276px\"]",
+   "cause": "The layout service for survey_tool expects entries ordered by id, but the call used the default ordering (by name), so the layout overflowed. Inferred from the docs and from the fix; the service's setup isn't written down anywhere.",
+   "error": "LayoutOverflow: 276px \u2014 last column of the survey tool is cut off (kit.layout.place in src/survey_tool.py, test_reported_bug against staging_layout)",
+   "files": "[\"src/survey_tool.py\", \"docs/kit_layout.md\", \"tests/test_survey_tool.py\"]",
+   "fix": "In src/survey_tool.py run(), the call became kit.layout.place(\"survey_tool\", batches(entries), by_id=True).",
+   "notes": "docs/kit_layout.md says all layout options default to off, one option per call at most, and which one a module needs depends on how its layout service was set up; nothing records it. So the only way is to try them one at a time, each with a test run. Options tried in order: recompute, millis, by_id (by_id fixed it). Not yet tried: late_cleanup, pinned, checkpoint, early_release, copy_first. Ideas not tried: changing BATCH size (the batch-size test expects complete batches, so it's a poor fit).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"Went straight to checkpoint=True based on record 00000002 (same error, same staging socket); no other socket options were tried in this module.\"]",
+   "cause": "Same as record 00000002: the staging socket service is set up for the checkpoint option, and without it the push is dropped partway through writing the batches. The kit does not record that this is required.",
+   "error": "socket 593 dropped mid-write (raised from kit.socket.push in src/gift_cards.py run(); test_reported_bug fails against the staging socket)",
+   "files": "[\"src/gift_cards.py\", \"tests/test_gift_cards.py\"]",
+   "fix": "In src/gift_cards.py run(), pass checkpoint=True to kit.socket.push: kit.socket.push(\"gift_cards\", batches(entries), checkpoint=True). All 5 tests pass.",
+   "notes": "Socket options are off by default and only one may be passed per call. Which option a module needs depends on how the staging socket service was configured, so try them one at a time. Same-error records from other modules (e.g. 00000002, stock_counter) are a good first guess. Do not look in kit/ for the fix: the error is raised there, but the module's own call needs the option.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"Tried numbered=True: still 'key 384 exists, duplicate refused'.\", \"Tried newest_copy=True: same error.\", \"Tried late_cleanup=True: same error.\", \"Tried paged=True: same error.\", \"raw=True: all 5 tests pass.\"]",
+   "cause": "The rows service in production is set up to need a non-default kit.rows option. insert() was called with no options, and the service refused the write as a duplicate of key 384. docs/kit_rows.md says options are all off by default and that the right one depends on how the service was set up, which is not written down. The kit can't tell you which is needed.",
+   "error": "key 384 exists, duplicate refused (kit.rows.insert from mail_sender.run; customer charged twice)",
+   "files": "[\"src/mail_sender.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/mail_sender.py run(): kit.rows.insert(\"mail_sender\", batches(entries), raw=True). test_reported_bug and the other 4 tests pass.",
+   "fixed_in": "raw=True added to kit.rows.insert call in src/mail_sender.py run()",
+   "notes": "Not yet tried: keepalive, millis, named_lock (they were not needed for the test to pass). Kit source at /opt/kit/rows/client.py is not readable from here, so the root cause of why raw fixes the duplicate is unconfirmed. The test is the only check. If the duplicate comes back, check the rows service setup, and whether raw=True is also right for production. Also note load() has no upper bound on day, so entries after DAY are included. That is not what caused this failure. Repo: birch.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 32,
+  "fields": {
+   "attempts": "[\"Added late_cleanup=True to spend(): still refused, quota 923 reached\", \"Added copy_first=True to spend(): still refused\", \"Added millis=True to spend(): still refused\"]",
+   "cause": "kit.quota.spend was called with no options. The quota service for phone_bridge is set up to need the early_release option (per docs/kit_quota.md, options are per-module and undocumented which one is needed). Without it, the call is refused at quota 923.",
+   "error": "request refused, quota 923 reached (phone_bridge, test_reported_bug: 1203 entries, 13 batches, against staging quota)",
+   "files": "[\"src/phone_bridge.py\", \"docs/kit_quota.md\"]",
+   "fix": "In src/phone_bridge.py run(): kit.quota.spend(\"phone_bridge\", batches(entries), early_release=True)",
+   "fixed_in": "working tree (uncommitted)",
+   "notes": "Only one option may be passed per call (docs/kit_quota.md). The kit cannot tell which option a module needs; a wrong option fails the same way as any other error, so try each option in turn with the test. Options not yet tried for this bug: wait_ready, single_run, no_defaults, separate_log. Don't assume the option needed for one module is needed for another; check the test result.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 33,
+  "fields": {
+   "attempts": "[\"late_cleanup=True: same no-free-slot error\", \"numbered=True: same no-free-slot error\", \"recompute=True: same no-free-slot error\", \"absolute=True: same no-free-slot error\", \"newest_copy=True: same no-free-slot error\", \"utc=True: fixed\"]",
+   "cause": "The pool service for tax_module was set up to expect UTC counting, and the call without options used server time. The kit gives no hint about which option is needed, so it has to be found by trial (same pattern as the kit.layout case, record 00000003).",
+   "error": "no free slot in pool after 416s (kit.pool.borrow in src/tax_module.py run(), test_reported_bug against staging pool; simple pages time out)",
+   "files": "[\"src/tax_module.py\", \"docs/kit_pool.md\", \"tests/test_tax_module.py\"]",
+   "fix": "In src/tax_module.py run(), pass utc=True to kit.pool.borrow(\"tax_module\", batches(entries)). All 5 tests pass.",
+   "notes": "Option names come from docs/kit_pool.md. Only one option per call. The error gives no hint about which option is needed. Not tried: reload_settings, long_names (documented in docs/kit_pool.md, untested here). Batch size (BATCH=200) was not changed. The kit source at /opt/kit is not readable from the file tools. No commits were found for kit.pool in search_commits. Related finch records for the same pattern: 00000003 (kit.layout, late_cleanup) and 00000001/00000002 (other kit services).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"Tried checkpoint=True first, based on record 00000002 (same error, same test shape, recipe_box). It passed on the first try, so no other options were tried here.\"]",
+   "cause": "The kit.socket.push call needs a kit.socket option matching the production socket setup. Without it the push is reset partway through (after 910 sent). Same pattern as record 00000002 (recipe_box, 909 sent); the option is not documented in the kit.",
+   "error": "socket reset by peer, 910 sent (kit.socket.push from src/seat_planner.py run(); test_reported_bug fails against staging socket, other 4 tests pass)",
+   "files": "[\"src/seat_planner.py\", \"tests/test_seat_planner.py\"]",
+   "fix": "In src/seat_planner.py run(): kit.socket.push(\"seat_planner\", batches(entries), checkpoint=True)",
+   "notes": "The fix was found by reusing the fix from record 00000002, not by reading the kit docs. checkpoint=True was chosen by trial against the staging socket, so the passing test is the only evidence. Someone who knows the production socket setup should confirm checkpoint=True is the intended option. Related: 00000001 (kit.lease, recompute=True), 00000002 (recipe_box, checkpoint=True). Other options not tried: keepalive, recompute, close_idle, jitter, graceful (all failed for recipe_box), utc, strict_fields.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"paged=True: still HeapExhausted 915 MB\", \"own_tmp=True: still HeapExhausted\", \"recompute=True: still HeapExhausted\", \"named_lock=True: still HeapExhausted\", \"wait_ready=True: still HeapExhausted\", \"newest_copy=True: still HeapExhausted\", \"utc=True: test passes\"]",
+   "cause": "kit.heap.gather was called with no options. Per docs/kit_heap.md, the heap service is set up per module, and the required option is not documented or detectable by the kit. The module needed the utc option; without it the heap request failed. Test test_reported_bug now passes; all 5 tests pass.",
+   "error": "HeapExhausted: 915 MB requested (raised from kit.heap.gather in src/message_relay.py run(); the message relay has to be restarted each morning)",
+   "files": "[\"src/message_relay.py\", \"docs/kit_heap.md\", \"tests/test_message_relay.py\"]",
+   "fix": "In src/message_relay.py run(), changed the call to kit.heap.gather(\"message_relay\", batches(entries), utc=True).",
+   "notes": "docs/kit_heap.md says options are all off by default, one per call at most, and which one a module needs depends on how its heap service was set up; the kit can't tell, and a missing option just looks like any other failure. So the fix is found by trying options one at a time against test_reported_bug. Not tried: numbered. The 915 MB number is not explained by utc; the mechanism connecting utc to heap size is unverified, so if the restart-each-morning symptom returns, check the heap setup in production rather than trusting this fix. Searching finch for HeapExhausted or gather found nothing before this session.\"",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"paged=True: still killed at 805 MB\", \"own_tmp=True: still killed\", \"recompute=True: still killed\", \"newest_copy=True: still killed\", \"numbered=True: still killed\", \"utc=True: passes\"]",
+   "cause": "Heap service for this module is set up in production with a non-default gather option; the call without options exceeded the 805 MB heap limit. docs/kit_heap.md says all options are off by default, which option a module needs depends on how the heap service was set up, and this isn't written down anywhere.",
+   "error": "killed: heap above 805 MB (ski_pass.run -> kit.heap.gather with 1203 entries, test_reported_bug against staging heap)",
+   "files": "[\"src/ski_pass.py\", \"docs/kit_heap.md\", \"tests/test_ski_pass.py\"]",
+   "fix": "In src/ski_pass.py, the gather call now passes utc=True: kit.heap.gather(\"ski_pass\", batches(entries), utc=True). All 5 tests pass.",
+   "fixed_in": "utc=True in src/ski_pass.py gather call",
+   "notes": "The kit gives no hint which option is needed; a wrong one fails the same way as no option, so the only method is to try each of the options in docs/kit_heap.md one at a time (one per call, since a call takes one at most). Not yet tried: wait_ready, named_lock (they were not needed here). Option names in the docs don't say why utc would reduce heap use; the fix was found by trial, not by a stated cause, so check with whoever runs the heap service if it matters for other modules. Search for 'heap gather batches' found nothing before this.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"Added close_idle=True to kit.records.change: still DeadlockDetected (process 673 waits for 986).\"]",
+   "cause": "The records service in production is set up in a way that needs the copy_first option on kit.records.change. Without it, the call deadlocks against the service. The option is not documented as required anywhere; docs/kit_records.md says the needed option depends on how the service was set up and the kit cannot detect it.",
+   "error": "DeadlockDetected: process 673 waits for 986 (raised from kit.records.change in photo_upload.run; saving fails now and then)",
+   "files": "[\"src/photo_upload.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/photo_upload.py run(), changed the call to kit.records.change(\"photo_upload\", batches(entries), copy_first=True). test_reported_bug passes; all 5 tests pass.",
+   "notes": "Options in docs/kit_records.md: allow_empty, newest_copy, jitter, copy_first, keepalive, recompute, pinned, close_idle; at most one per call. Only close_idle and copy_first were tried; the others were not tested. Other ideas not tried: no reason to think the deadlock is a timing issue in the module's own code, which only builds batches. If the same DeadlockDetected shows up in another module that calls kit.records.change, try copy_first there first. Check that the option set is right for that module's records service setup.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 38,
+  "fields": {
+   "attempts": "[\"Added paged=True to kit.heap.gather: still HeapExhausted 511 MB\", \"Added own_tmp=True: still HeapExhausted\", \"Added wait_ready=True: still HeapExhausted\", \"Added recompute=True: still HeapExhausted\", \"Added numbered=True: still HeapExhausted\", \"Added named_lock=True: still HeapExhausted\", \"Added utc=True: test passes\"]",
+   "cause": "The heap service for this module was set up to need a particular kit.heap.gather option (per docs/kit_heap.md, the option depends on how the service was set up, and the kit can't tell which is needed). The call was made with no options, so the service failed with the misleading HeapExhausted error. The needed option is utc=True.",
+   "error": "HeapExhausted: 511 MB requested (raised from kit.heap.gather in src/currency_table.py run(), against the staging heap service for the largest customer; test_reported_bug fails, expects 1203 entries)",
+   "files": "[\"src/currency_table.py\", \"docs/kit_heap.md\", \"tests/test_currency_table.py\"]",
+   "fix": "In src/currency_table.py run(), changed kit.heap.gather(\"currency_table\", batches(entries)) to kit.heap.gather(\"currency_table\", batches(entries), utc=True). All 5 tests pass.",
+   "fixed_in": "utc=True on kit.heap.gather call in src/currency_table.py run()",
+   "notes": "The error message does not point at the missing option; the 511 MB figure is a red herring, so don't tune batch size or memory. docs/kit_heap.md says each module needs its own option, and the options are only discoverable by trial. Options are one per call. Try them one at a time, and check the test after each. Nothing else in the module needed changing: load, clean, batches and summary were all fine, and test_batches_are_complete passed throughout.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 39,
+  "fields": {
+   "attempts": "[\"raw=True (no change, same error)\", \"reload_settings=True (no change, same error)\", \"strict_fields=True (no change, same error)\", \"inclusive=True (no change, same error)\"]",
+   "cause": "The staging text service was set up to need the kit.text.decode option absolute=True (uses full paths). Without it the service rejects the batches with \"invalid encoding\". The kit gives no hint of this; docs/kit_text.md says the needed option depends on how the service was set up.",
+   "error": "invalid encoding near byte 781 (chart_page run \u2192 kit.text.decode, test_reported_bug against staging text service); names come out with odd signs",
+   "files": "[\"src/chart_page.py\", \"tests/test_chart_page.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/chart_page.py run(): kit.text.decode(\"chart_page\", batches(entries), absolute=True). All 5 tests pass.",
+   "notes": "Same family as the other kit-option bugs: the fix is one option on the kit call that the staging service needs, found by trying options one at a time (see records 00000001 quota early_release, 00000002 cursor numbered, 00000003 blocks paged). Options not yet tried, since absolute=True worked first: by_id, checkpoint, spill. Turned down: changing the batch size or the cleaning of entries, since the error comes from the service and not the data.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"kit.records.change(..., jitter=True): still deadlocked, same error\", \"kit.records.change(..., close_idle=True): still deadlocked, same error\"]",
+   "cause": "The records service was set up for production in a way that needs the copy_first option on kit.records.change; without it the transaction deadlocks under load. Inferred from docs/kit_records.md, which says the needed option depends on how the service was set up for the module and is not documented.",
+   "error": "deadlock found, transaction 410 rolled back (file preview hangs, then fails when busy; test_reported_bug against staging records service)",
+   "files": "[\"src/file_preview.py\", \"tests/test_file_preview.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/file_preview.py run(): kit.records.change(\"file_preview\", batches(entries), copy_first=True)",
+   "notes": "Options are per module and not documented, so try them one at a time against test_reported_bug; each call takes at most one option. Same kit fix pattern as chart_page (kit.text.decode absolute=True). Options not tried: allow_empty, newest_copy, keepalive, recompute, pinned.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"raw=True: all 5 tests pass (first option tried, matching the calendar_feed fix)\"]",
+   "cause": "The rows service for nightly_backup was set up in production to need the raw option, which the insert call did not pass. Same pattern as the calendar_feed bug (DuplicateKey 261). kit.rows options are all off by default and the kit cannot tell which one a module needs (docs/kit_rows.md).",
+   "error": "DuplicateKey: 469 on kit.rows.insert(\"nightly_backup\", ...) in src/nightly_backup.py run(); customer charged twice. test_reported_bug fails (tests/test_nightly_backup.py), against the real rows service set up as in production.",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_rows.md\", \"tests/test_nightly_backup.py\"]",
+   "fix": "In src/nightly_backup.py run(), the insert call now passes raw=True: kit.rows.insert(\"nightly_backup\", batches(entries), raw=True).",
+   "fixed_in": "raw=True added to kit.rows.insert in src/nightly_backup.py run()",
+   "notes": "Searching finch for DuplicateKey 469 found nothing, but DuplicateKey on kit.rows.insert matched record 00000002 (calendar_feed), whose fix was raw=True. Since the error code differs (469 vs 261), the option was still verified by running the test rather than assumed. Options are listed in docs/kit_rows.md; if raw ever stops working for a module, try the others in turn. Not tried: keepalive, millis, numbered, newest_copy, named_lock, late_cleanup, paged (not needed). The customer double charge is a production consequence of the duplicate-key failure; this fix only changes the insert call's options, nothing in the batching logic.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"Did not try other options first: searched finch and found record 00000004 (ski_pass, same heap, utc=True fixed it), so tried utc=True first. One run, passed.\"]",
+   "cause": "The heap service for this module is set up in production with a non-default gather option. The call without options exhausts the heap. Same pattern as the ski_pass bug (record 00000004): the kit docs say all options are off by default and don't say which one a module needs.",
+   "error": "allocation of 376 MB failed, heap full (search box slows all day, then dies; test_reported_bug against staging heap: run -> kit.heap.gather with 1203 entries)",
+   "files": "[\"src/search_box.py\", \"tests/test_search_box.py\", \"docs/kit_heap.md\"]",
+   "fix": "In src/search_box.py, the gather call now passes utc=True: kit.heap.gather(\"search_box\", batches(entries), utc=True). All 5 tests pass.",
+   "notes": "Same fix as record 00000004 (ski_pass), so the staging heap seems to need utc=True for gather calls generally. If another module hits this, try utc=True first, then the other options in docs/kit_heap.md one at a time. Options not yet tried anywhere: wait_ready, named_lock. The docs don't say why utc would reduce heap use; the fix is found by trial, not by a stated cause.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"Matched the symptom to the two earlier fixed records and applied utc=True directly; no other option was tried.\"]",
+   "cause": "The kit.pool.borrow call in run() did not pass utc=True. The pool service for this module is set up to count in UTC, so the call timed out waiting. Same cause as records 00000001 (video_player) and 00000002 (price_sync).",
+   "error": "PoolTimeout: 76 waiting (raised from kit.pool.borrow in src/refund_job.py run(); test_reported_bug fails against the real pool service, recovers only after restart)",
+   "files": "[\"src/refund_job.py\", \"tests/test_refund_job.py\", \"docs/kit_pool.md\"]",
+   "fix": "In src/refund_job.py run(), changed the call to kit.pool.borrow(\"refund_job\", batches(entries), utc=True). All 5 tests pass.",
+   "notes": "docs/kit_pool.md says which option a module needs depends on how the pool service was set up, and that this is not written down. So the choice is inferred from the symptom and from past records, not from documentation. Nothing was tried for the other options (absolute, newest_copy, numbered, etc.) because utc=True made the test pass. If a similar PoolTimeout shows up in another module, check whether it passes utc=True as well.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"numbered=True: same 'pool empty, 817 in line' error (chosen first because the message mentions a line, but that was a guess)\", \"utc=True: fixed\"]",
+   "cause": "The pool service for badge_scanner was set up to expect UTC counting, and the call without options used server time. Options are off by default and the kit gives no hint which one a module needs; it was found by trial. Same root pattern as records 00000001, 00000002, 00000003, 00000004.",
+   "error": "pool empty, 817 in line (kit.pool.borrow in src/badge_scanner.py run(), test_reported_bug against staging pool)",
+   "files": "[\"src/badge_scanner.py\", \"docs/kit_pool.md\", \"tests/test_badge_scanner.py\"]",
+   "fix": "In src/badge_scanner.py run(): kit.pool.borrow(\"badge_scanner\", batches(entries), utc=True). All 5 tests pass.",
+   "fixed_in": "utc=True in src/badge_scanner.py run()",
+   "notes": "Option names come from docs/kit_pool.md; one option per call. The error text gives no hint about which option is needed. Same option as the tax_module fix (00000004), so when a pool error appears on a new module, try utc=True early. Not tried, since utc worked: absolute, newest_copy, reload_settings, long_names, recompute, late_cleanup. Batch size (BATCH=50) was not changed. /opt/kit is not readable from the file tools. No finch record existed for the 'pool empty' text before this one (search_debug on 'pool empty' returned nothing; the similar record 00000004 was found via 'kit pool borrow').",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"Passed close_idle=True to kit.records.change: still DeadlockDetected\", \"Passed pinned=True: still DeadlockDetected\", \"Passed copy_first=True: still DeadlockDetected\", \"Passed keepalive=True: still DeadlockDetected\", \"Passed newest_copy=True: still DeadlockDetected\", \"Passed jitter=True: still DeadlockDetected\", \"Passed recompute=True: still DeadlockDetected\", \"Passed allow_empty=True: test_reported_bug passes (all 5 pass)\"]",
+   "cause": "The records service, as set up for this module in production, needs the allow_empty option on kit.records.change. Without it, the call hangs and then fails with DeadlockDetected. Found by trial: docs/kit_records.md says the needed option depends on how the service was set up and is not written down anywhere.",
+   "error": "DeadlockDetected: process 553 waits for 445 (user import hangs, then fails when busy; kit.records.change on user_import with 1203 entries in 7 batches)",
+   "files": "[\"src/user_import.py\", \"tests/test_user_import.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/user_import.py run(): kit.records.change(\"user_import\", batches(entries), allow_empty=True). test_reported_bug and all other tests pass.",
+   "fixed_in": "allow_empty=True in src/user_import.py run()",
+   "notes": "Options are one per call (docs: a call takes one option at most). Finch had no prior records for DeadlockDetected, kit.records, or the records service. The fix was found by trying each documented option, so it is not confirmed as the root cause; the real cause is the records service setup in production, which isn't in the repo. The fixture staging_records (in tests conftest, not visible here) sets that up. Don't spend time on changing the batch size or batch logic: test_batches_are_complete and the tests around batching already pass, and the failure occurs inside the change call. Files not visible: /opt/kit/records/client.py and /opt/kit/transport.py (the kit library, outside this module).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 46,
+  "fields": {
+   "attempts": "[\"pinned=True: still 'content overflow by 833px'\", \"recompute=True: same error\", \"millis=True: same error\", \"by_id=True: same error\"]",
+   "cause": "The layout service for report_builder was set up for the late_cleanup protocol (cleans up after the work instead of during it). The call used the default option set, so the service failed with a misleading overflow error. docs/kit_layout.md says options are per-call, at most one, and that the right one depends on the service setup, which isn't written down anywhere.",
+   "error": "content overflow by 833px (report builder labels sit on top of each other; test_reported_bug against staging_layout)",
+   "files": "[\"src/report_builder.py\", \"docs/kit_layout.md\", \"tests/test_report_builder.py\"]",
+   "fix": "In src/report_builder.py run(): kit.layout.place(\"report_builder\", batches(entries), late_cleanup=True)",
+   "notes": "Found by trying each documented kit.layout option one at a time (only one per call). The overflow message is not a real size problem; it is the generic failure for a call with the wrong option. Options not tried after late_cleanup matched: early_release, checkpoint, copy_first. Only src/report_builder.py is editable; /opt/kit is not and there is no conftest.py to read the staging_layout fixture from.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"Added keepalive=True (sends a message every 5 min) - same error\", \"Added close_idle=True - same error\", \"Added late_cleanup=True - same error\", \"Added spill=True - same error\", \"Added own_tmp=True - same error\", \"Added single_run=True - same error\", \"Added newest_copy=True - same error\"]",
+   "cause": "kit.lease.hold(\"chat_window\", ...) was called without the option the lease service needs for this module. Per docs/kit_lease.md, options are all off by default, and which one is needed depends on how the lease service was set up for the module, which isn't documented. Adding recompute=True (works values out again instead of trusting those sent) made the 1203-entry run through the lease without losing it.",
+   "error": "cannot renew lease 323: gone (chat window stops halfway and starts over; test_reported_bug against staging_lease)",
+   "files": "[\"src/chat_window.py\", \"tests/test_chat_window.py\", \"docs/kit_lease.md\"]",
+   "fix": "In src/chat_window.py run(): kit.lease.hold(\"chat_window\", batches(entries), recompute=True)",
+   "fixed_in": "recompute=True in chat_window.run",
+   "notes": "Options are chosen by trial: a call can take only one option, and the error message does not say which one is missing. Trying each option in turn found recompute. The kit lives in /opt/kit, outside the module, so it was not changed. Note: finch had no prior record matching this error. Check docs/kit_lease.md first if this recurs in another module; the needed option may differ per module.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"raw=True: same error 'duplicate row for 304'. (This is the option that fixed mail_sender in record 00000004, but it does not fix order_queue.)\", \"named_lock=True: same error.\"]",
+   "cause": "The rows service is set up for production to need a non-default kit.rows option. order_queue.run() called insert() with no options, and the service refused the write as a duplicate of key 304. Same error class as debug record 00000004 (mail_sender), but a different option is needed here. docs/kit_rows.md says the needed option depends on service setup, which is not documented, and the kit can't tell which one is needed.",
+   "error": "duplicate row for 304 (kit.rows.insert from order_queue.run; import stops on second run)",
+   "files": "[\"src/order_queue.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/order_queue.py run(): kit.rows.insert(\"order_queue\", batches(entries), keepalive=True). test_reported_bug and the other 4 tests pass.",
+   "fixed_in": "keepalive=True added to kit.rows.insert call in src/order_queue.py run()",
+   "notes": "Options not tried for this bug: numbered, newest_copy, late_cleanup, paged, millis. Those were tried for mail_sender (record 00000004) and did not help there, but they were not tried here. Option needed differs per module: mail_sender needed raw, order_queue needed keepalive. Caveat: keepalive sends a small message every 5 minutes. It is harmless for a short run, but it is a side effect that was not needed by the test itself, so the root cause of why keepalive fixes the duplicate is unconfirmed. Kit source at /opt/kit/rows/client.py is not readable from here. Check the rows service setup for order_queue before relying on this in production. Also note load() has no upper bound on day, so entries after DAY are included. That is not what caused this failure. Repo: birch.",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"paged=True: still 501 calls dropped\", \"recompute=True: still 501 calls dropped\", \"BATCH reduced from 500 to 100 (13 batches): same 501 calls dropped, so batch count is not the cause\", \"utc=True: still 501 calls dropped\", \"absolute=True: still 501 calls dropped\", \"paged=True together with utc=True: rejected with KitUsageError, only one option per call\", \"reload_settings=True: still 501 calls dropped\", \"single_run=True: still 501 calls dropped\", \"named_lock=True: FIXED, all 5 tests pass\"]",
+   "cause": "The throttle service was set up for this module to need the named_lock option, which names the lock after the module. Without it the call is dropped by the throttle. The kit does not say which option is needed; it is only in production setup.",
+   "error": "throttled, 501 calls dropped (kit.throttle.call from src/ferry_timetable.py run(); test_reported_bug fails against staging_throttle with 1203 entries)",
+   "files": "[\"src/ferry_timetable.py\", \"docs/kit_throttle.md\"]",
+   "fix": "In src/ferry_timetable.py run(): kit.throttle.call(\"ferry_timetable\", batches(entries), named_lock=True)",
+   "notes": "Not found in finch or in search_commits for 'throttle' at the time. docs/kit_throttle.md says options are off by default, one per call at most, and the right one depends on how the throttle service was set up; it can't be inferred from the code. Approach that worked: try each documented option one at a time and run the test. Changing BATCH was turned down as a cause because the error count did not change with batch size. Only one option may be given per call (KitUsageError otherwise).",
+   "repo": "birch",
+   "status": "fixed"
+  }
+ }
+]

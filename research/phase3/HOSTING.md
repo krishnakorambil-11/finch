@@ -133,4 +133,67 @@ python research/causal/report_hosting.py research/data/hosting
 
 ## Results
 
-Not run yet.
+Run on 2026-12-30: 10 crews, 3,500 sessions, $13.32. Every bug was solved, and no agent ran out of turns.
+
+**The hypothesis mostly held. Sharing made each agent better, by less each time from 5 agents on. It saved tokens, and enough money to cover a small server at about 7 agents. But no memory at all was the cheapest.** [The two graphs](hosting/charts/README.md), explained in plain words.
+
+| Agents sharing | Tries for a bug | Fewer than alone | Solved at the first try | Tokens for a bug | Of those, reading notes |
+|---|---|---|---|---|---|
+| No memory | 4.88 | | 10% | 23,300 | 0 |
+| 1, alone | 4.53 | | 18% | 36,200 | 500 |
+| 2 | 4.28 | 6% (3 to 8) | 23% | 35,700 | 700 |
+| 3 | 4.08 | 10% (5 to 14) | 27% | 35,100 | 900 |
+| 5 | 3.43 | 24% (17 to 30) | 38% | 32,500 | 1,200 |
+| 7 | 3.14 | 30% (26 to 35) | 43% | 31,200 | 1,400 |
+| 10 | 2.93 | 35% (32 to 38) | 49% | 30,700 | 1,700 |
+
+In brackets: 95% intervals. Tokens are weighted by price, so a written one counts as 5.
+
+### Performance: yes, and still rising a little at 10
+
+- The tries saved are clear of zero at every size, from 0.25 (0.15 to 0.35) with 2 agents to 1.60 (1.43 to 1.76) with 10.
+- **Levelling off:** by our rule, not before 10, the largest size tested. 7 agents get 87% of the saving that 10 do, just short of the 90% we asked for. So we can't say where it stops.
+- Each added agent brings about 4 to 6 points up to 3 agents, 7 from 3 to 5, 3 from 5 to 7, and fewer than 2 from 7 to 10. "By less each time" holds only from 5 on.
+
+### Tokens: yes, from 3 agents
+
+- Compared with an agent alone, 3 agents save 1,100 tokens a bug (250 to 1,950), and 10 save 5,500 (4,200 to 6,800). With 2, it could be chance.
+- Reading more notes cost little: about 1,200 more tokens with 10 agents than alone.
+- **All of the gain comes from bugs a teammate had met.** With 10 agents, those took 3.1 fewer tries and 12,500 fewer tokens. Bugs that nobody had met took 3,100 *more* tokens (1,700 to 4,500), and no fewer tries.
+
+### Money: yes for a small server, at Opus prices
+
+Agents needed before the saving covers the hosting:
+
+| Hosting for a month | 10 bugs a month each | 25 | 50 | 100 |
+|---|---|---|---|---|
+| One small server, $6 | Not by 10 | Not by 10 | **7** | 5 |
+| Cheap Kubernetes, $12 | Not by 10 | Not by 10 | Not by 10 | 7 |
+| Kubernetes on Amazon, $73 | Not by 10 | Not by 10 | Not by 10 | Not by 10 |
+
+- **The crossings are not exact.** At 50 bugs each, 7 agents save $6.08 a month, with an interval of $4.61 to $7.55. 10 agents save $9.58 ($7.17 to $11.99), which is clear of $6 but just short of $12.
+- **At Haiku's own prices, sharing never pays for hosting.** 10 agents with 50 bugs each save $0.29 a month.
+
+### No memory is the cheapest
+
+An agent with no memory needed the most tries, but the fewest tokens: 12,900 fewer for a bug than an agent alone with finch, and 7,400 fewer (5,700 to 9,100) than one sharing with nine others. For 10 agents with 50 bugs each, dropping finch would save about $24 a month at Opus prices, against $9.58 for sharing it.
+
+So "sharing pays for hosting" is true only for a team that wants a memory anyway. Reading notes is a small part of what a memory costs. The rest comes with using it: finch's instructions and tools, searching and saving.
+
+Worked out afterwards, not planned: 10 agents sharing need about 2 tries fewer than agents with no memory. So sharing would break even if each try cost about 3,800 tokens more than in this test. Real tries, with more code to read and longer test output, may well cost that. We haven't measured it.
+
+### What each part says about the hypothesis
+
+| Part | Would have been wrong if | Result |
+|---|---|---|
+| Performance | The interval includes 0 at every size | Held, at every size |
+| Tokens | The same for the cost of a bug | Held, from 3 agents |
+| Money | It doesn't cover $6 at 100 bugs a month each | Held, from 5 agents |
+
+### Changes to the plan, and what went wrong
+
+- **The run was interrupted twice.** The computer went to sleep once, which stopped 5 sessions. Later, finch didn't start for 2 sessions, and we don't know why. Those 7 weren't saved or counted. They were run again with the same settings, and no scores had been looked at.
+- **Memory, checked as promised:** finch used at most 89 MB with all 3,000 notes from this test saved in it. That was on Windows, so it is a rough check, but 1 GB looks like plenty.
+- The scoring and graphs are as they were committed before the run. Only the break-even price of a try, and what no memory would save in a month, were added after seeing the results.
+
+The [results folder](hosting/) has every session's outcome, the settings, and what each memory held at the end.

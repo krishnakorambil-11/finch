@@ -1,0 +1,717 @@
+[
+ {
+  "agent": 7,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"Added numbered=True: still PartitionLost 866\", \"Added checkpoint=True: still PartitionLost 866\", \"Added pinned=True: still PartitionLost 866\", \"Added utc=True: still PartitionLost 866\", \"Added spill=True: still PartitionLost 866\", \"Added own_tmp=True: all 5 tests pass\"]",
+   "cause": "kit.partition.assign was called with no options. The partition service for the file_preview module was set up to need the own_tmp option (a temporary folder of its own), which is not documented per module. Without it the partition is lost.",
+   "error": "PartitionLost: partition 866 (file preview: some customers get no updates; test_reported_bug fails in kit.partition.assign)",
+   "files": "[\"src/file_preview.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/file_preview.py run(): kit.partition.assign(\"file_preview\", batches(entries), own_tmp=True)",
+   "notes": "docs/kit_partition.md says each module needs its own option depending on how the partition service was set up, and that the kit can't tell which one, so the only way found is to try options one at a time (a call takes at most one). Not yet tried: graceful, separate_log. Not checked: whether other modules calling kit.partition.assign need own_tmp too. Batch size (BATCH=500) was not the cause: the test passes with the option change alone.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"Added utc=True: still skew 164ms\", \"Added recompute=True: still skew 164ms\", \"Added pinned=True: still skew 164ms\", \"Added own_tmp=True: still skew 164ms\", \"Added separate_log=True: still skew 164ms\", \"Added graceful=True: all 5 tests pass\"]",
+   "cause": "kit.clock.stamp was called with no options. The clock service for the museum_guide module was set up to need the graceful option (finish the current entry when told to stop), which is not documented per module. Without it the service rejects the timestamp.",
+   "error": "timestamp in the future, skew 164ms (museum guide: reports for today are empty; test_reported_bug fails in kit.clock.stamp)",
+   "files": "[\"src/museum_guide.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/museum_guide.py run(): kit.clock.stamp(\"museum_guide\", batches(entries), graceful=True)",
+   "notes": "Same pattern as record 00000001 (file_preview, kit.partition.assign, fixed with own_tmp): docs/kit_clock.md says each module needs its own option depending on how the clock service was set up, and the kit cannot tell which. Only way found was trying options one at a time (a call takes at most one). Not yet tried for this bug: by_id, single_run. Batch size and the load/clean logic were not the cause. Other modules calling kit.clock.stamp or kit.partition.assign may need their own option too; not checked.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"early_release=True: still gave up after deadlock 299\", \"paged=True: still deadlocked\", \"graceful=True: still deadlocked\", \"utc=True: still deadlocked\", \"newest_copy=True: still deadlocked\", \"inclusive=True: still deadlocked\", \"allow_empty=True: still deadlocked\", \"long_names=True: FIXED, test_reported_bug passes\"]",
+   "cause": "The records service was set up for production so that names longer than the default limit are needed. kit.records.change was called with no options, so the service's default behaviour was used and it deadlocked. The docs (docs/kit_records.md) say all options are off by default and that the right option depends on how the service is set up, which isn't written down anywhere.",
+   "error": "gave up after deadlock 299 (kit.records.change in phone_bridge.run; test_reported_bug fails, 1203 entries in 13 batches, against the staging records service)",
+   "files": "[\"src/phone_bridge.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/phone_bridge.py run(): kit.records.change(\"phone_bridge\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "The kit gives no hint which option a module needs, so the only way found was to try each documented option, one per call (the docs say at most one per call). Trying them one at a time is what worked. Did not inspect /opt/kit/records/client.py internals; the fix was found purely by option search. Searching finch for 'gave up after deadlock' and 'records change' returned nothing before this. Options are documented in docs/kit_records.md.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"Added utc=True: still 'skew of 631ms not allowed'.\", \"Added pinned=True: same error.\", \"Added recompute=True: same error.\", \"Added own_tmp=True: same error.\", \"Added by_id=True: same error.\", \"Added single_run=True: same error.\", \"Added separate_log=True: same error.\", \"Tried reading /opt/kit/clock/client.py to see what the skew check compares: not readable through the memory tools.\"]",
+   "cause": "kit.clock.stamp needs a per-module option that depends on how the clock service was set up for that module; it is not documented per module (docs/kit_clock.md says so). Without the right option the clock service rejects the call with a skew error. For survey_tool the required option was graceful=True.",
+   "error": "skew of 631ms not allowed (kit.clock.stamp in survey_tool.run; reminder went out a day early)",
+   "files": "[\"src/survey_tool.py\", \"tests/test_survey_tool.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/survey_tool.py run(), changed kit.clock.stamp(\"survey_tool\", batches(entries)) to kit.clock.stamp(\"survey_tool\", batches(entries), graceful=True). All 5 tests pass.",
+   "notes": "Option choice is trial and error: each call takes at most one option, and the doc's option descriptions don't obviously match a skew error, so graceful=True may be a coincidence of how this clock service is set up rather than a real explanation. The test only checks the total count (1203), not the day boundary, so the 'a day early' symptom is not directly verified by the test. If the reminder still goes out early in production, look at load()'s day cutoff and the timezone the stamp uses. Note: the staging_clock fixture is what makes the test hit the real clock service. The other options weren't tried as one-option-per-call combinations, only singly.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"own_tmp=True: same checksum error on part 699\"]",
+   "cause": "The blocks service for this module was set up to need a non-default write option. Options are off by default and the kit docs (docs/kit_blocks.md) say the needed option depends on how the service was set up, and is not recorded anywhere. The call in src/signup_wizard.py passed no options, so part 699 failed its checksum.",
+   "error": "checksum of part 699 differs (kit.blocks.write from signup_wizard.run, test_reported_bug against staging blocks)",
+   "files": "[\"src/signup_wizard.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/signup_wizard.py run(), the call became kit.blocks.write(\"signup_wizard\", batches(entries), spill=True). Found by trying the documented options one at a time.",
+   "fixed_in": "spill=True in signup_wizard.run",
+   "notes": "Options are documented in docs/kit_blocks.md: own_tmp, strict_fields, named_lock, absolute, newest_copy, jitter, by_id, spill. A call takes at most one. The kit cannot tell which one a module needs, so try them one at a time and run the staging test after each. Not tried: strict_fields, named_lock, absolute, newest_copy, jitter, by_id. Those may also pass but were not needed here. Chose spill because it was the first option that passed; I did not verify that it is the production-correct choice beyond the staging test.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"Searched finch for 'deadlock transaction rolled back' (no hits) and 'batches records change' (found record 00000003, phone_bridge, fixed with long_names=True). Applied long_names=True directly here without trying other options first; it passed.\"]",
+   "cause": "The records service is set up for production so that names longer than the default limit are needed. mail_sender.run called kit.records.change with no options, so the service's default behaviour was used and it deadlocked. Same family as the phone_bridge bug (record 00000003), but a separate module with its own call.",
+   "error": "deadlock found, transaction 648 rolled back (kit.records.change in mail_sender.run; test_reported_bug fails, 1203 entries in 13 batches, against the staging records service)",
+   "files": "[\"src/mail_sender.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/mail_sender.py run(): kit.records.change(\"mail_sender\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "docs/kit_records.md says all options are off by default, at most one per call, and the right one depends on how the records service is set up for the module, which isn't documented. The kit doesn't say which option a module needs. Here long_names=True fixed it on the first try, but that was a guess from record 00000003, not a diagnosis. If a different module hits this and long_names doesn't work, try the other options one per call (graceful, paged, early_release, utc, newest_copy, inclusive, allow_empty). Did not inspect /opt/kit/records/client.py internals.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"Tried numbered=True: still SignatureInvalid key 250\", \"Tried paged=True: still SignatureInvalid key 250\", \"Tried absolute=True: still SignatureInvalid key 250\", \"Tried checkpoint=True: still SignatureInvalid key 250\", \"Tried jitter=True: still SignatureInvalid key 250\", \"Tried graceful=True: still SignatureInvalid key 250\", \"Tried early_release=True: still SignatureInvalid key 250\"]",
+   "cause": "kit.signing.send was called with no options, but the signing service for parcel_router is set up to need one. Per docs/kit_signing.md, the needed option depends on how the service was set up, which isn't written down, and the kit gives no hint. Of the eight options, only allow_empty=True made the call succeed.",
+   "error": "SignatureInvalid: key 250 (parcel partners refused calls; test_reported_bug fails against staging signing service)",
+   "files": "[\"src/parcel_router.py\", \"docs/kit_signing.md\", \"tests/test_parcel_router.py\"]",
+   "fix": "In src/parcel_router.py run(): kit.signing.send(\"parcel_router\", batches(entries), allow_empty=True). All 5 tests pass.",
+   "fixed_in": "local working copy",
+   "notes": "Searched finch for SignatureInvalid, staging_signing, and signing batch: no prior records. search_commits for parcel_router in ginkgo returned nothing. /opt/kit files are not readable through read_file, and tests/conftest.py is not listed. Not verified: why allow_empty is the right option. It is plausible that the service returns an empty answer for some batch, but no batch here is empty (1203 entries = 24 full batches + 3). Worth checking with whoever set up the staging signing service if partners still see refusals in production.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"Searched finch for 'schema version not supported' and 'print_shop schema': no prior records.\", \"Tried numbered=True first (guessed from the doc's description of ordering); test_reported_bug passed. Did not try the other options (jitter, named_lock, keepalive, own_tmp, utc, raw, recompute) since the test passed.\"]",
+   "cause": "kit.schema.publish was called with no options. The schema service for the print_shop module needs the `numbered` option (which numbers the requests so they can be put in order); without it the service rejects the call. docs/kit_schema.md says the needed option is not written down anywhere and the kit cannot tell which one is needed.",
+   "error": "schema version 148 not supported",
+   "files": "[\"src/print_shop.py\", \"docs/kit_schema.md\", \"tests/test_print_shop.py\"]",
+   "fix": "In src/print_shop.py run(): kit.schema.publish(\"print_shop\", batches(entries), numbered=True)",
+   "fixed_in": "working tree",
+   "notes": "Options per docs/kit_schema.md: jitter, named_lock, numbered, keepalive, own_tmp, utc, raw, recompute; at most one per call. The required option is set by how the schema service was configured for each module, not discoverable from the error. Reading /opt/kit/schema/client.py via read_file is not allowed (only listed module files are readable). If another module hits this error, try the options one at a time and record which one works for it.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"Tried numbered=True: still lost partition 191 during move.\", \"Tried checkpoint=True: still failed the same way.\", \"Tried separate_log=True: still failed the same way.\", \"own_tmp=True was the one that fixed it (tried after the three above).\"]",
+   "cause": "The partition service, as set up for this module in production, needs the call to get its own temporary folder. Without it, the move of partition 191 loses the partition. The kit cannot detect this; docs/kit_partition.md says the needed option depends on the service setup and is not written down.",
+   "error": "lost partition 191 during move (kit.partition.assign in nightly_backup run; test_reported_bug fails against staging partition service)",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/nightly_backup.py run(), pass own_tmp=True to kit.partition.assign: kit.partition.assign(\"nightly_backup\", batches(entries), own_tmp=True)",
+   "notes": "kit.partition options are all off by default and a call takes at most one. The option has to be guessed from docs/kit_partition.md; there is no error that names it. Only test_reported_bug needed the fix; the other 4 tests passed before and after. Not tried: utc, graceful, pinned, spill (not needed once own_tmp worked).",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"Ran the tests first to see the failure: bad checksum in block 945 at kit/blocks/client.py write.\", \"Applied spill=True, which the signup_wizard record found for the same checksum symptom. Tests passed on the first try.\"]",
+   "cause": "The blocks service for coupon_check needs the spill option, as in the signup_wizard case. kit.blocks.write was called with no options. docs/kit_blocks.md says the required option depends on how the blocks service was set up for the module and isn't documented.",
+   "error": "bad checksum in block 945 (coupon_check.run, kit.blocks.write, test_reported_bug against staging blocks). Only on big files.",
+   "files": "[\"src/coupon_check.py\", \"tests/test_coupon_check.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/coupon_check.py run(), the call became kit.blocks.write(\"coupon_check\", batches(entries), spill=True).",
+   "fixed_in": "spill=True on the kit.blocks.write call in src/coupon_check.py run()",
+   "notes": "Found through search_debug on \\\"checksum\\\", which matched record 00000002 (signup_wizard). Options in docs/kit_blocks.md were not tried one by one here, since the matching record already named spill. If a future module hits a checksum error with a different option needed, try the options from docs/kit_blocks.md one at a time.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"Added recompute=True to publish: still 'payload does not fit schema 978'.\", \"Added raw=True: same error.\", \"Added numbered=True: same error.\", \"Fixed with utc=True (tried after the above; passes).\"]",
+   "cause": "kit.schema.publish was called with no options. The schema service for delivery_tracker was set up to count in UTC, so the call needs utc=True. Without it, the service's server-time handling rejects the payload with schema 978. Per docs/kit_schema.md, options are all off by default and the right one depends on how the service was set up; the kit cannot detect the mismatch.",
+   "error": "payload does not fit schema 978 (raised from kit.schema.publish in src/delivery_tracker.py run(); test_reported_bug fails, half of the records reported as missing a value)",
+   "files": "[\"src/delivery_tracker.py\", \"docs/kit_schema.md\", \"tests/test_delivery_tracker.py\"]",
+   "fix": "In src/delivery_tracker.py run(): kit.schema.publish(\"delivery_tracker\", batches(entries), utc=True). All 5 tests pass.",
+   "notes": "Not tried: jitter, named_lock, keepalive, own_tmp (no obvious link to a schema-fit error). Changing clean() to keep empty fields was not tried; test_clean_drops_empty_fields asserts that dropping is intended. Schema option choice can only be found by trial against test_reported_bug, since docs/kit_schema.md does not say which option a module needs. Search finch for 'schema 978' or 'kit.schema publish option' to skip this search.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"jitter=True (retry wait, guessed from the word 'storm'): still failed with the same error\", \"close_idle=True: still failed\", \"millis=True: still failed\", \"reload_settings=True: still failed\", \"strict_fields=True: still failed\"]",
+   "cause": "kit.cache.warm was called with no option. The staging cache service needs own_tmp for this module (the kit docs say the required option depends on how the service was set up and is not written down anywhere).",
+   "error": "storm of misses, 377 per second (raised from kit.cache.warm in src/stock_counter.py run(); test_reported_bug fails against staging cache service)",
+   "files": "[\"src/stock_counter.py\"]",
+   "fix": "In src/stock_counter.py run(): kit.cache.warm(\"stock_counter\", batches(entries), own_tmp=True). All 5 tests pass.",
+   "fixed_in": "own_tmp=True in src/stock_counter.py run()",
+   "notes": "Only one option may be passed per call (docs/kit_cache.md). Options are guessed by trial: each run takes about 7s. Not tried: no_defaults, long_names (they were not needed once own_tmp worked). Nothing about the fix was in finch beforehand; the pattern matches the other kit.* option bugs (nightly_backup, file_preview), where own_tmp also fixed a partition problem. The word 'storm' in the error did not point to jitter. Possibly worth trying own_tmp first for other kit calls under staging.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"Searched finch for \\\"checksum part differs\\\" (no hits) and \\\"checksum\\\" (found 00000005, coupon_check, fixed with spill=True).\", \"Applied spill=True directly, following 00000005. test_reported_bug passed and all 5 tests pass.\"]",
+   "cause": "The currency_table call to kit.blocks.write was made with no options. The staging blocks service needs the spill option for this module, the same as coupon_check (record 00000005). docs/kit_blocks.md does not say which option is needed; it depends on how the service was set up.",
+   "error": "checksum of part 66 differs (currency_table.run, kit.blocks.write, test_reported_bug against staging blocks). Only on big files.",
+   "files": "[\"src/currency_table.py\", \"tests/test_currency_table.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/currency_table.py run(), the call became kit.blocks.write(\"currency_table\", batches(entries), spill=True).",
+   "notes": "Same symptom as 00000005 (bad checksum on big files, kit.blocks.write, staging blocks). The kit docs list eight options, one per call at most, and say the needed one is not documented. Only spill was tried, since it matched the earlier record. If a future module gets a checksum error and spill does not fix it, try the other options in docs/kit_blocks.md one at a time.\"",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"spill=True (the option that fixed currency_table in 00000008): still bad checksum in block 314.\", \"own_tmp=True (the option that fixed nightly_backup in 00000005): still bad checksum in block 314.\", \"strict_fields=True: still bad checksum in block 314.\", \"named_lock=True: still bad checksum in block 314.\", \"absolute=True: still bad checksum in block 314.\", \"newest_copy=True: still bad checksum in block 314.\", \"jitter=True: test_reported_bug passes; all 5 tests pass.\"]",
+   "cause": "The kit.blocks.write call in src/shift_roster.py run() was made with no options. The staging blocks service, as set up for this module in production, needs one option on the call. The kit cannot detect which one, and docs/kit_blocks.md does not say it. Same family as records 00000005 (own_tmp on partition) and 00000008 (spill on blocks for currency_table).</cause>\n<parameter name=\"fix\">In src/shift_roster.py run(), pass jitter=True: kit.blocks.write(\"shift_roster\", batches(entries), jitter=True). All 5 tests pass.",
+   "error": "bad checksum in block 314 (kit.blocks.write in shift_roster run; test_reported_bug fails against staging blocks)",
+   "files": "[\"src/shift_roster.py\", \"tests/test_shift_roster.py\", \"docs/kit_blocks.md\"]",
+   "notes": "Options in docs/kit_blocks.md: own_tmp, strict_fields, named_lock, absolute, newest_copy, jitter, by_id, spill. A call takes at most one. Only the ones before jitter were tried, by_id was not needed. Past fixes in this repo were all guesses at this option, and the fix that worked here (jitter) was different from the two earlier records, so do not assume the same option for every module. Try them one at a time with run_tests, as this record did. Nothing in the module's own logic was wrong: the batching and the 1203-entry count were correct. The error is a checksum mismatch from the blocks service, not from data in the module. Block 314 is not a batch index (there are only 25 batches of 50), so do not look for a bug in batches().",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"Passed long_names=True to kit.text.decode: same error, byte 542, no change.\"]",
+   "cause": "The text service was set up for this module to need the strict_fields option, which is off by default. kit.text.decode was called with no options. docs/kit_text.md says the needed option depends on how the service was set up and is not written down anywhere, and the kit cannot tell you which one is needed.",
+   "error": "invalid encoding near byte 542 (raised from kit.text.decode for one country's invoice export; test_reported_bug fails)",
+   "files": "[\"src/invoice_export.py\", \"tests/test_invoice_export.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/invoice_export.py run(), changed the call to kit.text.decode(\"invoice_export\", batches(entries), strict_fields=True). All 5 tests pass.",
+   "fixed_in": "local fix (strict_fields=True in invoice_export.run)",
+   "notes": "Same fix now also works for calendar_feed (see the later record for calendar_feed; strict_fields=True). The two modules may share a text service setup.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Searched finch for \\\"checksum of part differs\\\": found 00000008 (currency_table, fixed with spill=True). Applied spill=True here: test still fails with part 323.\", \"Tried own_tmp=True: still fails with part 323.\", \"Tried strict_fields=True: still fails.\", \"Tried named_lock=True: still fails.\", \"Tried absolute=True: still fails.\", \"Tried newest_copy=True: still fails.\", \"Tried jitter=True: all 5 tests pass.\"]",
+   "cause": "The kit.blocks.write call in refund_job.run was made with no options. The staging blocks service, as set up for this module, needs the jitter option. The kit docs don't say which option is needed, and the error doesn't name it.",
+   "error": "checksum of part 323 differs (refund_job.run, kit.blocks.write, test_reported_bug against staging blocks). Only on big files.",
+   "files": "[\"src/refund_job.py\", \"tests/test_refund_job.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/refund_job.py run(), the call became kit.blocks.write(\"refund_job\", batches(entries), jitter=True). All 5 tests pass.",
+   "notes": "Same symptom as 00000008 and 00000005, but the option that fixed it differs per module (spill for currency_table, jitter here, own_tmp for nightly_backup partition). Don't copy the previous fix without testing: spill did not work here. Try the docs/kit_blocks.md options one at a time, in order: own_tmp, strict_fields, named_lock, absolute, newest_copy, jitter, by_id, spill. Odd detail: the test has 1203 entries in batches of 50 (25 batches), yet the error names part 323, so part numbers are not batch indexes. Only src/refund_job.py, tests/test_refund_job.py and docs/kit_blocks.md were available; the kit client source (/opt/kit/blocks/client.py) and conftest were not readable.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Tried wait_ready=True in kit.links.open: still failed with the same 'peer closed during handshake 55'.\"]",
+   "cause": "The links service for login_page was set up to need the keepalive option, which kit.links.open leaves off by default. Without it the peer closes the connection during handshake on large bursts. docs/kit_links.md says the needed option depends on how the service was set up and isn't documented per module, and the kit cannot detect it: the failure looks like any other.",
+   "error": "peer closed during handshake 55 (connections fail in bursts; kit.links.open on login_page with 1203 entries in 25 batches)",
+   "files": "[\"src/login_page.py\", \"docs/kit_links.md\"]",
+   "fix": "In src/login_page.py run(): kit.links.open(\"login_page\", batches(entries), keepalive=True)",
+   "fixed_in": "keepalive=True in login_page run()",
+   "notes": "Options are one per call (docs/kit_links.md). Option choice is trial and error; keepalive was the one that worked for login_page. Batch size (BATCH=50) and clean/load were not the cause; test_batches_are_complete passed throughout. /opt/kit source is not readable through read_file. Not every other option was tried once keepalive worked.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"Ran the tests: bad checksum in block 354 at kit/blocks/client.py write.\", \"Searched finch for 'bad checksum block': records 00000005 (coupon_check, fixed with spill=True) and 00000006 (shift_roster, block 314, no fix recorded). Applied spill=True from record 00000005. Tests passed on the first try.\"]",
+   "cause": "kit.blocks.write was called with no options. The staging blocks service needs an option for this module, and docs/kit_blocks.md says the needed option depends on how the service was set up and is not written down. Same symptom as records 00000002 (signup_wizard) and 00000005 (coupon_check).",
+   "error": "bad checksum in block 354 (fuel_log.run, kit.blocks.write, test_reported_bug against staging blocks)",
+   "files": "[\"src/fuel_log.py\", \"tests/test_fuel_log.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/fuel_log.py run(), the call became kit.blocks.write(\"fuel_log\", batches(entries), spill=True). All 5 tests pass.",
+   "fixed_in": "spill=True on the kit.blocks.write call in src/fuel_log.py run()",
+   "notes": "The option is a guess by analogy, not verified against the service configuration. docs/kit_blocks.md lists 8 options (own_tmp, strict_fields, named_lock, absolute, newest_copy, jitter, by_id, spill); a call takes at most one, and the docs say which one is needed depends on the service setup. If another module hits this, try the options one at a time. Record 00000006 (shift_roster) is still open with no fix recorded; it may be the same issue. Files: src/fuel_log.py, tests/test_fuel_log.py, docs/kit_blocks.md.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"paged=True: still reset, 254 sent\", \"spill=True: still reset, 254 sent\", \"named_lock=True: still reset, 254 sent\", \"raw=True: still reset, 254 sent\", \"copy_first=True: still reset, 254 sent\", \"allow_empty=True: still reset, 254 sent\", \"strict_fields=True: PASSED (all 5 tests)\"]",
+   "cause": "badge_scanner.run called kit.socket.push with no options, but the staging socket service is set up for the strict_fields option (matches fields by their full name). Without it the transfer was reset partway through. Per docs/kit_socket.md, the required option depends on how the service was set up and is not documented per module, and the kit cannot report which option is needed.",
+   "error": "socket reset by peer, 254 sent (kit.socket.push in badge_scanner.run; fails only on slow connections; test_reported_bug against staging_socket)",
+   "files": "[\"src/badge_scanner.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/badge_scanner.py, the push call now passes the option: kit.socket.push(\"badge_scanner\", batches(entries), strict_fields=True)",
+   "fixed_in": "strict_fields=True in badge_scanner.run push call",
+   "notes": "No finch records existed for this error or for kit.socket options before this one. Could not read /opt/kit/socket/client.py to see which option the service expects; read_file only works on module files. Options were found by trial, one at a time, since a call takes one option at most. The 254 in the message does not relate to batch size (1203 entries / 50 = 25 batches), so changing BATCH was not tried. Next time for a kit.socket failure, try the options in docs/kit_socket.md in turn, starting with strict_fields, and record which one the service needs.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"numbered=True: same error, key 70\", \"paged=True: same error\", \"absolute=True: same error\", \"checkpoint=True: same error\", \"graceful=True: same error\", \"early_release=True: same error\", \"jitter=True: same error\"]",
+   "cause": "The module called kit.signing.send(\"room_booking\", batches) with no options. The staging signing service for this module is set up to need a non-default option; without it the request is rejected as unsigned/wrong signature. Options are all off by default (see docs/kit_signing.md). Only allow_empty=True made the test pass.",
+   "error": "unsigned or wrong signature, key 70 (dropped webhooks in room booking; test_reported_bug fails at kit.signing.send)",
+   "files": "[\"src/room_booking.py\", \"docs/kit_signing.md\", \"tests/test_room_booking.py\"]",
+   "fix": "In src/room_booking.py run(): kit.signing.send(\"room_booking\", batches(entries), allow_empty=True).",
+   "fixed_in": "local fix in src/room_booking.py",
+   "notes": "The kit error does not say which option is needed; the kit docs say the right option depends on how the signing service was set up for the module and is not written down. Finch had no prior record of this error. Approach that worked: try each documented option one at a time (a call takes one at most) and run test_reported_bug after each. Not verified whether allow_empty is the intended production setting; the fix is what the staging service accepts. Other kit options (paged, absolute, etc.) are not the answer for this module.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"long_names=True (the fix for phone_bridge in record 00000003): still DeadlockDetected process 214 waits for 919\", \"early_release=True: still deadlocked, same error\", \"paged=True: FIXED, test_reported_bug passes\"]",
+   "cause": "kit.records.change was called with no options, so the records service used its default behaviour and deadlocked. The service is set up for ferry_timetable in a way that needs the paged option. This is the same family as record 00000003 (phone_bridge), but the needed option differs: phone_bridge needed long_names=True, ferry_timetable does not.",
+   "error": "DeadlockDetected: process 214 waits for 919 (kit.records.change in ferry_timetable.run; test_reported_bug fails against the staging records service, 1203 entries in 13 batches). Symptom reported as: every few hours something is undone.",
+   "files": "[\"src/ferry_timetable.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/ferry_timetable.py run(): kit.records.change(\"ferry_timetable\", batches(entries), paged=True). All 5 tests pass.",
+   "notes": "Same approach as record 00000003: the kit gives no hint which option a module needs, and docs/kit_records.md only says all options are off by default and the right one depends on the service setup. Do not assume the option from a sibling module carries over; try them one per call. Options tried here in order: long_names, early_release, paged. Remaining untried options: graceful, utc, newest_copy, inclusive, allow_empty. Did not read /opt/kit/records/client.py internals. Search for 'DeadlockDetected' returned nothing before this, so the error text alone didn't find record 00000003; it was found via 'records change batches' style searches.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"named_lock=True: still refused 438\", \"early_release=True: still refused 438\", \"reload_settings=True: still refused 438\", \"keepalive=True: still refused 438\"]",
+   "cause": "The token service for wine_cellar is set up to need the copy_first option, which is not on by default. The kit does not say which option a module needs; docs/kit_token.md says it depends on how the service was set up and is not written down anywhere.",
+   "error": "refresh token 438 refused (kit.token.refresh in wine_cellar.run; works in one browser only; test_reported_bug against staging token service)",
+   "files": "[\"src/wine_cellar.py\", \"docs/kit_token.md\"]",
+   "fix": "In src/wine_cellar.py, run(): kit.token.refresh(\"wine_cellar\", batches(entries), copy_first=True)",
+   "notes": "Options are a trial-and-error search: a call takes one option at most, and an unneeded or missing option fails with the same generic error. Try them one at a time with run_tests (the test copy is thrown away, so it is safe). Options not tried yet: jitter, graceful, spill. Found no matching records or commits in finch for this error.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"Tried early_release=True (lets go of lock before waiting for answer): still LeaseError lease 294 expired.\"]",
+   "cause": "kit.lease.hold was called with no options. The lease service for this module was set up to need the checkpoint option (saves state before each step), so without it the lease expired during the run. docs/kit_lease.md says the needed option is not documented and the kit cannot tell which one is required.",
+   "error": "LeaseError: lease 294 expired \u2014 session store goes quiet for a minute, then restarts. Fails in test_reported_bug (staging_lease, real lease service) at kit.lease.hold(\"session_store\", batches(entries)).",
+   "files": "[\"src/session_store.py\"]",
+   "fix": "In src/session_store.py run(): kit.lease.hold(\"session_store\", batches(entries), checkpoint=True)",
+   "notes": "docs/kit_lease.md lists options: checkpoint, early_release, single_run, no_defaults, numbered, jitter, reload_settings, allow_empty. A call takes at most one. Which one a module needs depends on how its lease service was set up, which is not written down. Approach that worked: try options one at a time against the failing test. Not yet tried in this bug: single_run, no_defaults, numbered, jitter, reload_settings, allow_empty (not needed since checkpoint passed).",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"Added utc=True: still 'schema version 657 not supported'.\", \"Added recompute=True: same error.\", \"Added raw=True: same error.\", \"Added numbered=True: passes.\"]",
+   "cause": "kit.schema.publish was called with no options. The staging schema service for report_builder was set up to need the numbered option, so the call without it was refused with schema 657. Same family as the delivery_tracker bug (schema 978): the kit cannot detect the mismatch and docs/kit_schema.md does not say which option a module needs.",
+   "error": "schema version 657 not supported (raised from kit.schema.publish in src/report_builder.py run(); test_reported_bug fails against staging schema service)",
+   "files": "[\"src/report_builder.py\", \"docs/kit_schema.md\", \"tests/test_report_builder.py\"]",
+   "fix": "In src/report_builder.py run(): kit.schema.publish(\"report_builder\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Not tried: jitter, named_lock, keepalive, own_tmp (ordering put numbered before them). Changing clean() to keep empty fields was not considered; test_clean_drops_empty_fields asserts dropping is intended. Schema option choice can only be found by trial against test_reported_bug. Search finch for 'schema 657' or 'kit.schema publish option' to skip the search. Each module needs a different option (see records 00000002-00000011), so do not reuse a fix from another module without testing.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"kit.cache.warm(..., jitter=True): still 'miss rate 447/s, storm guard on'\", \"kit.cache.warm(..., reload_settings=True): same error\"]",
+   "cause": "kit.cache.warm was called with no options, and the staging cache service needs the own_tmp option for this module's setup. Options are off by default and the kit can't tell which one a module needs; the failure is a generic service error.",
+   "error": "miss rate 447/s, storm guard on (chart page first visit takes forever; kit.cache.warm in chart_page.run; test_reported_bug against staging cache)",
+   "files": "[\"src/chart_page.py\", \"docs/kit_cache.md\"]",
+   "fix": "In src/chart_page.py run(): kit.cache.warm(\"chart_page\", batches(entries), own_tmp=True). All 5 tests pass.",
+   "notes": "Found by trying the options in docs/kit_cache.md one at a time; the docs say a call takes one option at most, and which one a module needs isn't recorded anywhere. Same pattern as the other kit option fixes (signing.send allow_empty, blocks.write spill, schema.publish numbered, token.refresh copy_first). Not yet tried: close_idle, long_names, millis, no_defaults, strict_fields. Storm/miss-rate wording was the only hint; jitter (retry wait) did not help.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 25,
+  "fields": {
+   "attempts": "[\"spill=True: same ChecksumError on block 427\", \"by_id=True: same ChecksumError\", \"own_tmp=True: same ChecksumError\", \"strict_fields=True: same ChecksumError\", \"named_lock=True: same ChecksumError\", \"absolute=True: same ChecksumError\", \"newest_copy=True: same ChecksumError\"]",
+   "cause": "The blocks service for this module was set up to need the jitter option. Without it, the write fails the checksum on block 427. docs/kit_blocks.md says the needed option depends on the service setup and isn't documented per module.",
+   "error": "ChecksumError: block 427 does not match (kit.blocks.write from loyalty_points.run, test_reported_bug against staging blocks)",
+   "files": "[\"src/loyalty_points.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/loyalty_points.py run(), the call became kit.blocks.write(\"loyalty_points\", batches(entries), jitter=True). All 5 tests pass.",
+   "notes": "Found by trying the documented kit.blocks options one at a time (docs/kit_blocks.md). Unlike the earlier fuel_log, coupon_check and signup_wizard bugs, which all needed spill=True, this module needed jitter=True. Check each option; do not assume spill. Only one option per call. Searching finch for the error text alone found nothing, so search by the kit.blocks.write option names if this recurs.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"kit.socket.push with paged=True: still dropped mid-write\", \"kit.socket.push with spill=True: still dropped mid-write\", \"kit.socket.push with raw=True: still dropped mid-write\", \"kit.socket.push with long_names=True: still dropped mid-write\", \"kit.socket.push with named_lock=True: still dropped mid-write\"]",
+   "cause": "The socket service for plant_watering was set up to match fields by their full name, and the call did not ask for that. The kit's documented options were the only way to say so. The failure surfaces as a generic mid-write drop, so nothing in the message points at the option.",
+   "error": "socket 232 dropped mid-write (kit.socket.push in plant_watering.run; test_reported_bug fails against the staging socket service, 1203 entries in 13 batches)",
+   "files": "[\"src/plant_watering.py\", \"tests/test_plant_watering.py\", \"docs/kit_socket.md\"]",
+   "fix": "In src/plant_watering.py run(): kit.socket.push(\"plant_watering\", batches(entries), strict_fields=True). All 5 tests pass.",
+   "fixed_in": "strict_fields=True in src/plant_watering.py run()",
+   "notes": "Found by trying the documented kit.socket options one at a time (same approach as signup_wizard, record 00000003). docs/kit_socket.md says which option a module needs isn't written down; the kit can't tell you either. Options not tried: allow_empty, copy_first (not needed once strict_fields passed). Searches for \"kit socket push\", \"dropped mid-write\" and \"live updates freeze\" in finch found nothing before this, but similar records exist for kit.records.change and kit.blocks.write.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"Searched finch for 'payload does not fit schema' (no records) and 'schema batch' / 'kit publish' (found record 00000004, same pattern: missing kit.schema option, fixed with numbered=True in print_shop).\", \"Tried BATCH = 100 instead of 500: test still failed, so the payload size is not the issue. Reverted.\", \"Tried raw=True (leave out kit compression): still failed.\", \"Tried recompute=True: still failed.\", \"numbered=True: test_reported_bug passes; all 5 tests pass.\"]",
+   "cause": "kit.schema.publish was called with no options in src/ticket_scanner.py run(). The staging/production schema service for the ticket_scanner module needs the `numbered` option; without it the service rejects the payload with \"payload does not fit schema 498\". docs/kit_schema.md says the required option is not written down and the kit cannot tell which one is needed.",
+   "error": "payload does not fit schema 498",
+   "files": "[\"src/ticket_scanner.py\", \"docs/kit_schema.md\", \"tests/test_ticket_scanner.py\"]",
+   "fix": "In src/ticket_scanner.py run(): kit.schema.publish(\"ticket_scanner\", batches(entries), numbered=True)",
+   "fixed_in": "working tree",
+   "notes": "Same root cause as record 00000004 (print_shop): schema option per module is set by how the schema service was configured, and is not discoverable from the error. Options per docs/kit_schema.md: jitter, named_lock, numbered, keepalive, own_tmp, utc, raw, recompute; at most one per call. Reading /opt/kit/schema/client.py is not allowed. Ruled out for this error: batch size (BATCH=100), raw, recompute. Not tried: jitter, named_lock, keepalive, own_tmp, utc (not needed since numbered passed). Error text is misleading: 'does not fit' sounds like size/shape but was a config option.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 28,
+  "fields": {
+   "attempts": "[\"Searched finch for 'tls handshake aborted 479' (no hits); found record 00000008 with a similar handshake failure and keepalive fix, and tried keepalive=True first. It worked on the first try, so no other options were tried.\"]",
+   "cause": "The user_import links service was set up to need the keepalive option, which kit.links.open leaves off by default. Same family as record 00000008 (login_page, peer closed during handshake 55): the option needed depends on how the links service was set up for each module, and is not documented per module (docs/kit_links.md). The kit can't detect it; the failure looks like any other.",
+   "error": "tls handshake aborted, code 479 (user import can't connect from the new office; kit.links.open(\"user_import\", batches) with 1203 entries in 7 batches of BATCH=200)",
+   "files": "[\"src/user_import.py\", \"docs/kit_links.md\"]",
+   "fix": "In src/user_import.py run(): kit.links.open(\"user_import\", batches(entries), keepalive=True)",
+   "fixed_in": "keepalive=True in user_import run()",
+   "notes": "Batch size and clean/load were not the cause; the other 4 tests passed throughout. /opt/kit source is not readable through read_file. Option choice is trial and error per module; if a future module fails the same way, try keepalive first, then wait_ready, as the handshake errors appear to be connection-level. Options are one per call.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"Went straight to checkpoint=True based on record 00000012 (same module pattern, same symptom). It worked on the first try, so no other options were tried.\"]",
+   "cause": "kit.lease.hold was called with no options. As with session_store (record 00000012), the lease service for this module needs the checkpoint option, so without it the lease was released during the 7-batch run. Same symptom family as the \"lease expired\" bug, different wording.",
+   "error": "lease 82 is no longer held \u2014 ski pass goes quiet for a minute, then restarts. Fails in test_reported_bug (staging_lease, real lease service) at kit.lease.hold(\"ski_pass\", batches(entries)).",
+   "files": "[\"src/ski_pass.py\"]",
+   "fix": "In src/ski_pass.py run(): kit.lease.hold(\"ski_pass\", batches(entries), checkpoint=True)",
+   "notes": "The options are listed in docs/kit_lease.md. A call takes at most one. Which one is needed is not documented, and the kit gives no hint. Pattern so far: session_store and ski_pass both needed checkpoint=True. If a future module fails the same way, try checkpoint=True first, then the others one at a time against the failing test. Error text can vary (\"expired\" vs \"no longer held\") while the cause is the same.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"named_lock=True: same 'token 884 already used'\", \"early_release=True: same failure\", \"keepalive=True: same failure\", \"jitter=True: same failure\", \"reload_settings=True: same failure\"]",
+   "cause": "kit.token.refresh was called with the batches directly. The token service needs the kit to work from a copy of the entries for this module; without it the token is reused and rejected. Found by trial: the kit docs say the required option depends on how the token service is set up for the module and is not written down.",
+   "error": "token 884 already used (recipe box asks for the password twice; test_reported_bug against staging token service)",
+   "files": "[\"src/recipe_box.py\", \"docs/kit_token.md\", \"tests/test_recipe_box.py\"]",
+   "fix": "In src/recipe_box.py run(): kit.token.refresh(\"recipe_box\", batches(entries), copy_first=True)",
+   "notes": "Options tried in order, each as the only option. docs/kit_token.md lists the options and says a module's needed option depends on token service setup, which is not documented. Options are one-per-call. Test takes ~7s per run, so trying each option is cheap. Fixed by copy_first; similar kit-option guessing may apply to other modules using kit.token.refresh.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"Added jitter=True to kit.cache.warm (retry-spreading idea for a miss storm): test still fails with CacheMissStorm 328/s.\", \"Added reload_settings=True to kit.cache.warm: test still fails with the same error.\", \"Added strict_fields=True to kit.cache.warm: all tests pass.\"]",
+   "cause": "The kit.cache.warm call for seat_planner was made without the strict_fields option, which the cache service needs for this module's setup (per docs/kit_cache.md, the required option depends on how the service was set up for the module and is not documented anywhere else). Without it the warm call produced a miss storm.",
+   "error": "CacheMissStorm: 328/s \u2014 raised from kit.cache.warm(\"seat_planner\", batches(entries)) in src/seat_planner.py run(), after a release; overloads the database. Test: tests/test_seat_planner.py::test_reported_bug (against staging_cache).",
+   "files": "[\"src/seat_planner.py\", \"docs/kit_cache.md\", \"tests/test_seat_planner.py\"]",
+   "fix": "In src/seat_planner.py run(): kit.cache.warm(\"seat_planner\", batches(entries), strict_fields=True). All 5 tests pass.",
+   "fixed_in": "strict_fields=True added to kit.cache.warm call in src/seat_planner.py run()",
+   "notes": "docs/kit_cache.md says each call takes at most one option, all off by default, and the needed one depends on service setup, which the kit cannot detect. So the only way to find it is to try options one at a time against test_reported_bug. Remaining untried options at time of fix: close_idle, long_names, millis, own_tmp, no_defaults. Not tried since strict_fields worked. /opt/kit files are not readable via read_file, and tests/conftest.py is not listed in list_files.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 32,
+  "fields": {
+   "attempts": "[\"Searched finch for 'SchemaMismatch', 'field unknown', 'schema': only 00000013 and 00000005 (both numbered=True, different error text 'schema version N not supported').\", \"Added jitter=True: same SchemaMismatch field 843 unknown.\", \"Added numbered=True: test_reported_bug passes; all 5 tests pass.\"]",
+   "cause": "kit.schema.publish was called with no options. The staging schema service for gift_cards is set up to need the numbered option; without it the service rejects the call with a field-level SchemaMismatch. Same family as report_builder (00000013) and print_shop (00000005): the kit cannot detect the mismatch and docs/kit_schema.md does not say which option a module needs.",
+   "error": "SchemaMismatch: field 843 unknown (kit.schema.publish in gift_cards.run; test_reported_bug fails against staging schema service)",
+   "files": "[\"src/gift_cards.py\", \"docs/kit_schema.md\", \"tests/test_gift_cards.py\"]",
+   "fix": "In src/gift_cards.py run(): kit.schema.publish(\"gift_cards\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Options in docs/kit_schema.md: jitter, named_lock, numbered, keepalive, own_tmp, utc, raw, recompute; a call takes at most one. Only jitter and numbered were tried; numbered worked on the first pass that mattered. The error text names a field, not a version, but the fix was still a call option, not a data change. clean() was not changed: test_clean_drops_empty_fields asserts empty-field dropping is intended. Each test run takes about 7s, so options can be tried one at a time.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 33,
+  "fields": {
+   "attempts": "[\"Added utc=True (the option that fixed delivery_tracker, record 00000006): still 'schema version 319 not supported'. The schema number does not pick the option; it has to be found by trial.\"]",
+   "cause": "kit.schema.publish was called with no options. The staging schema service for pet_register was set up to need the numbered option, so the call without it was refused with schema 319. The kit cannot detect this, and docs/kit_schema.md does not say which option a module needs.",
+   "error": "schema version 319 not supported (raised from kit.schema.publish in src/pet_register.py run(); test_reported_bug fails against staging schema service, half of the records reported as missing a value)",
+   "files": "[\"src/pet_register.py\", \"docs/kit_schema.md\", \"tests/test_pet_register.py\"]",
+   "fix": "In src/pet_register.py run(): kit.schema.publish(\"pet_register\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Same family as records 00000006 (schema 978, utc=True) and 00000012 (schema 657, numbered=True). Same symptom as 00000006, but a different option, so do not reuse a fix from another module without testing. Options are one per call; jitter, named_lock, keepalive, own_tmp, raw, recompute were not tried since numbered passed. Changing clean() to keep empty fields was not considered: test_clean_drops_empty_fields asserts dropping is intended. Note: /opt/kit/schema/client.py cannot be read with read_file; the traceback is enough.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"Applied long_names=True (copied from records 00000005 and 00000003). Still deadlocked, transaction 636 rolled back.\", \"Tried early_release=True (one option per call, per docs/kit_records.md). Still deadlocked.\", \"Tried paged=True. test_reported_bug passes; all 5 tests pass.\"]",
+   "cause": "contract_archive.run called kit.records.change with no options, so the records service's default behaviour deadlocked on the 13-batch write. The option that fixes it is paged=True (asks for one page at a time). This is not the same as long_names, which was the fix for mail_sender and phone_bridge.",
+   "error": "deadlock found, transaction 636 rolled back (kit.records.change in contract_archive.run; test_reported_bug fails, 1203 entries in 13 batches, against the staging records service)",
+   "files": "[\"src/contract_archive.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/contract_archive.py run(): kit.records.change(\"contract_archive\", batches(entries), paged=True). All 5 tests pass.",
+   "notes": "The same deadlock signature has needed different options in different modules: long_names for mail_sender (00000005) and phone_bridge (00000003), paged for contract_archive. Don't copy an option from another module without testing it. docs/kit_records.md says each call takes at most one option, and which one depends on how the records service is set up for the module, which isn't documented. Test each option alone, in this order: long_names, paged, early_release, graceful, utc, newest_copy, inclusive, allow_empty. /opt/kit/records/client.py is not readable from this tool, so its internals were not inspected.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"Found by trial, following record 00000006. Did not try other options first.\"]",
+   "cause": "Same family as record 00000006: the text service for this module needs an option that kit.text.decode does not turn on by default. The needed option is not documented per module and the error does not name it.",
+   "error": "EncodingError: byte 651 (raised from kit.text.decode in calendar_feed.run; test_reported_bug fails). Symptom reported: names come out with odd signs.",
+   "files": "[\"src/calendar_feed.py\", \"tests/test_calendar_feed.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/calendar_feed.py run(), changed the call to kit.text.decode(\"calendar_feed\", batches(entries), strict_fields=True). All 5 tests pass.",
+   "notes": "Found by trial again. The kit source (/opt/kit/text/client.py) can't be read from the sandbox, and the error does not name the option. Options are in docs/kit_text.md; one call takes at most one. Not confirmed whether strict_fields is the true root cause or a workaround. The symptom \"odd signs\" in names could point at encoding of non-ASCII name characters, so check the field/value handling if production still shows odd names. Same option fixed ginkgo invoice_export (record 00000006), so the two modules may share a service setup. Other options listed in docs (inclusive, copy_first, graceful, jitter, long_names, newest_copy, paged) were not tried here.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"kit.cache.warm(..., jitter=True): still fails with the same storm of misses error\", \"kit.cache.warm(..., reload_settings=True): still fails\", \"kit.cache.warm(..., close_idle=True): still fails\", \"kit.cache.warm(..., millis=True): still fails\"]",
+   "cause": "The video_player cache service is set up for calls that need the own_tmp option. Without it, the warm call hits the storm-of-misses error. Which option a module needs isn't documented in a way the kit can detect, so it has to be found by trial.",
+   "error": "storm of misses, 456 per second (video_player.run, kit.cache.warm, test_reported_bug against staging cache; first visit is slow)",
+   "files": "[\"src/video_player.py\", \"docs/kit_cache.md\"]",
+   "fix": "In src/video_player.py run(): kit.cache.warm(\"video_player\", batches(entries), own_tmp=True). All 5 tests pass.",
+   "fixed_in": "own_tmp=True in src/video_player.py run()",
+   "notes": "Same family as the other kit option bugs (signup_wizard, refund_job, fuel_log, session_store, etc.): fix is one option on the kit call, found by trying docs/kit_cache.md options one at a time. Searching debug for \"storm of misses\" found nothing before this, so the symptom was new; the approach came from the similar records.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"Searched finch for 'payload does not fit schema': found record 00000015 (ticket_scanner, schema 498, fixed with numbered=True).\", \"Tried numbered=True first, since it fixed the same error in 00000015. test_reported_bug passes; all 5 tests pass.\"]",
+   "cause": "kit.schema.publish was called with no options in src/message_relay.py run(). The schema service set up for message_relay in production needs the `numbered` option; without it the service rejects the payload with \"payload does not fit schema 194\". The error text suggests a size or shape problem, but it is a per-module configuration option, same as records 00000015 and 00000004.",
+   "error": "payload does not fit schema 194",
+   "files": "[\"src/message_relay.py\", \"docs/kit_schema.md\", \"tests/test_message_relay.py\"]",
+   "fix": "In src/message_relay.py run(): kit.schema.publish(\"message_relay\", batches(entries), numbered=True)",
+   "fixed_in": "working tree",
+   "notes": "Options are documented in docs/kit_schema.md: jitter, named_lock, numbered, keepalive, own_tmp, utc, raw, recompute; at most one per call. The kit cannot say which one a module needs. Same-error records so far: 00000015 (ticket_scanner, numbered=True), this one (message_relay, numbered=True). Record 00000004 is a different error (kit.partition, own_tmp=True). Not needed here: BATCH changes, raw, recompute (ruled out in 00000015). Reading /opt/kit/schema/client.py is not allowed per 00000015. Possible pattern: the 'does not fit schema N' error for kit.schema.publish may usually need numbered=True across modules, but check each module's test.\"",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 38,
+  "fields": {
+   "attempts": "[\"Added utc=True: still ClockSkew: 427ms ahead.\", \"Added by_id=True: still ClockSkew: 427ms ahead.\", \"Added graceful=True: all 5 tests pass.\"]",
+   "cause": "kit.clock.stamp was called with no options. The clock service for the image_resizer module needs the graceful option, which is not documented per module (docs/kit_clock.md says so). Without it the clock service rejects the call with a skew error.",
+   "error": "ClockSkew: 427ms ahead (image_resizer: entries in wrong order; test_reported_bug fails in kit.clock.stamp)",
+   "files": "[\"src/image_resizer.py\", \"tests/test_image_resizer.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/image_resizer.py run(): kit.clock.stamp(\"image_resizer\", batches(entries), graceful=True)",
+   "notes": "Same error and same option as debug record 00000002 (survey_tool, graceful=True). Option choice is trial and error: each call takes at most one option, and docs/kit_clock.md does not say which option a module needs. Also, the 'wrong order' symptom is not directly verified: the test only checks the total count (1203), not the order of entries. load() sorts by (day, id), and that sort was left as it is. The reason graceful=True clears a skew error is not understood; it may be a coincidence of how this clock service is set up. Other kit.clock options not tried: own_tmp, recompute, pinned, separate_log, single_run. Not checked: whether other modules calling kit.clock.stamp need graceful too.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 39,
+  "fields": {
+   "cause": "run() called kit.schema.publish without numbered=True, so the staging schema service rejected the batches. Same failure as records 00000012 and 00000016.",
+   "error": "schema version 610 not supported (raised from kit.schema.publish in src/chat_window.py run(); test_reported_bug fails against staging schema service)",
+   "files": "[\"src/chat_window.py\", \"tests/test_chat_window.py\"]",
+   "fix": "In src/chat_window.py run(): kit.schema.publish(\"chat_window\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "Pattern: \"schema version N not supported\" raised from kit.schema.publish in a module's run(). Fix is numbered=True on the publish call. Seen in pet_register (319), report_builder (657), chat_window (610). Check the publish call in run() first.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"checkpoint=True (the option that fixed session_store, id 00000012): still LeaseError lease 370 expired.\", \"early_release=True: still LeaseError lease 370 expired.\"]",
+   "cause": "kit.lease.hold was called with no options. This module's lease service needs a specific option; checkpoint and early_release did not satisfy it. numbered=True is the one that did.",
+   "error": "LeaseError: lease 370 expired \u2014 audit trail goes quiet for a minute, then restarts. Fails in test_reported_bug (staging_lease, real lease service) at kit.lease.hold(\"audit_trail\", batches(entries)).",
+   "files": "[\"src/audit_trail.py\"]",
+   "fix": "In src/audit_trail.py run(): kit.lease.hold(\"audit_trail\", batches(entries), numbered=True)",
+   "notes": "Same symptom as 00000012 and 00000015 (ski_pass needed checkpoint). The required option differs per module, so do not copy the option from another record without testing it. Procedure that worked: try options one at a time against test_reported_bug. Options in docs/kit_lease.md: checkpoint, early_release, single_run, no_defaults, numbered, jitter, reload_settings, allow_empty. Only numbered was tried after the first two failed; single_run, no_defaults, jitter, reload_settings, allow_empty were not needed here.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"Added by_id=True: still skew 982ms\", \"Added single_run=True: still skew 982ms\", \"Added graceful=True: all 5 tests pass\"]",
+   "cause": "kit.clock.stamp was called with no options. The clock service for map_view was set up to need the graceful option, which is not documented per module (see docs/kit_clock.md). Without it the service rejects the timestamp. Load/clean/batch logic was not the cause.",
+   "error": "skew of 982ms not allowed (map view: reports for today are empty; test_reported_bug fails in kit.clock.stamp)",
+   "files": "[\"src/map_view.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/map_view.py run(): kit.clock.stamp(\"map_view\", batches(entries), graceful=True)",
+   "notes": "Same symptom and same fix as record 00000001 (museum_guide, graceful=True, skew 164ms). Per docs/kit_clock.md, the required option depends on how the clock service was set up for each module, and the kit can't tell which. Trying options one at a time is the only method found. Options tried so far across records: graceful works for museum_guide and map_view; own_tmp works for file_preview and kit.partition.assign; utc, recompute, pinned, separate_log, by_id, single_run did not fix map_view or museum_guide. Not verified: whether graceful is the intended setting or just the one that passes the test. Other modules calling kit.clock.stamp may need their own option; not checked.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"Searched finch for \\\"checksum part differs\\\" and found 00000008 (currency_table, same error, fixed with spill=True). Applied spill=True here first; tests passed on the first try.\"]",
+   "cause": "The kit.blocks.write call in lost_property.run() was made with no options. The staging blocks service needs an option for this module, as with currency_table (00000008) and coupon_check (00000005). docs/kit_blocks.md does not say which one.",
+   "error": "checksum of part 285 differs (lost_property.run, kit.blocks.write, test_reported_bug against staging blocks)",
+   "files": "[\"src/lost_property.py\", \"tests/test_lost_property.py\", \"docs/kit_blocks.md\"]",
+   "fix": "In src/lost_property.py run(), the call became kit.blocks.write(\"lost_property\", batches(entries), spill=True). All 5 tests pass.",
+   "notes": "Same symptom as 00000005, 00000008 and 00000014. The needed kit.blocks option differs per module and the docs don't say which: spill fixed currency_table and lost_property, jitter fixed loyalty_points (00000014). When a checksum error appears, try spill first, then jitter, then the other options in docs/kit_blocks.md, one at a time. Only one option per call.\"files\">[\"src/lost_property.py\",\"tests/test_lost_property.py\",\"docs/kit_blocks.md\"]",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"single_run=True (the option whose description matches 'two copies at once'): still lease 502 no longer held.\", \"checkpoint=True (the fix for ski_pass / session_store in records 00000015 and 00000012): still failing.\", \"reload_settings=True: still failing.\", \"early_release=True: still failing.\"]",
+   "cause": "kit.lease.hold was called with no options. The lease service for news_feed needs one option turned on, and the one it needs is numbered=True (requests are numbered so they can be put in order). Without it the lease was lost between batches (the feed has 1203 entries, so 3 batches of 500).",
+   "error": "lease 502 is no longer held \u2014 two copies of the news feed run at once. Fails in test_reported_bug (staging_lease, real lease service) at kit.lease.hold(\"news_feed\", batches(entries)).",
+   "files": "[\"src/news_feed.py\"]",
+   "fix": "In src/news_feed.py run(): kit.lease.hold(\"news_feed\", batches(entries), numbered=True)",
+   "notes": "The option needed is different per module, so do not copy the checkpoint=True fix from record 00000015 blindly. Options are listed in docs/kit_lease.md; a call takes at most one. Try them one at a time against the failing test: checkpoint, numbered, single_run, reload_settings, early_release, no_defaults, jitter, allow_empty. The description of an option does not reliably say which one is needed (single_run matched the symptom in wording but was not the fix). Error text is the same across modules (\"lease N is no longer held\" / \"lease expired\"), so search by the error, then check which option that module needs.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"long_names=True: still gave up after deadlock 875 (the option that fixed phone_bridge)\", \"early_release=True: still gave up after deadlock 875\"]",
+   "cause": "The records service for this module is set up so that the default (no option) deadlocks. kit.records.change was called with no options. Which option is needed depends on the service setup, which is not documented (docs/kit_records.md). Same family as finch record 00000003 (phone_bridge), but the option differs.",
+   "error": "gave up after deadlock 875 (kit.records.change in photo_upload.run; test_reported_bug fails, 1203 entries in 7 batches, against the staging records service)",
+   "files": "[\"src/photo_upload.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/photo_upload.py run(): kit.records.change(\"photo_upload\", batches(entries), paged=True). All 5 tests pass.",
+   "notes": "The kit gives no hint which option a module needs, so the option is found by trying each documented option, one per call (docs say at most one per call). Order tried: long_names, early_release, paged (worked). Do not assume the option that fixed phone_bridge (long_names) applies to other modules. Did not inspect /opt/kit/records/client.py internals. The 'deadlock NNN' number varies per run and is not a clue to which option is needed. Searching finch for 'deadlock photo upload' returned nothing before this.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"jitter=True: fixed it on the first try, so no other options were tried\"]",
+   "cause": "The blocks service for this module was set up to need the jitter option. Without it, the write fails the checksum on block 565. Same situation as debug record 00000014 (loyalty_points).",
+   "error": "ChecksumError: block 565 does not match (kit.blocks.write from exam_grader.run, test_reported_bug against staging blocks)",
+   "files": "[\"src/exam_grader.py\", \"docs/kit_blocks.md\", \"tests/test_exam_grader.py\"]",
+   "fix": "In src/exam_grader.py run(), the call became kit.blocks.write(\"exam_grader\", batches(entries), jitter=True). All 5 tests pass.",
+   "fixed_in": "jitter=True in src/exam_grader.py run()",
+   "notes": "Found by searching finch for the error text, which matched record 00000014. Option per module varies, so for a new module try the options in docs/kit_blocks.md one at a time, starting with jitter (fixed both loyalty_points and exam_grader) before spill (fixed fuel_log, coupon_check, signup_wizard). Only one option per call.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 46,
+  "fields": {
+   "attempts": "[\"Found by trying documented options one at a time; own_tmp was the first tried and passed.\"]",
+   "cause": "The partition service for speed_camera was set up to need the own_tmp option, which is not documented per module (see docs/kit_partition.md). The kit can't tell which option a module needs, so the call failed with PartitionLost. Load/clean/batch logic was not the cause.",
+   "error": "PartitionLost: partition 777 (kit.partition.assign in speed_camera.run; test_reported_bug fails against the staging partition service, 1203 entries in 13 batches; events arrive an hour late)",
+   "files": "[\"src/speed_camera.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/speed_camera.py run(): kit.partition.assign(\"speed_camera\", batches(entries), own_tmp=True). All 5 tests pass.",
+   "notes": "Same pattern as the other kit-option records (00000019 own_tmp on kit.cache.warm, 00000021 graceful on kit.clock.stamp, 00000002 spill on kit.blocks.write). The option is per-module and not written down. Record 00000021 mentioned own_tmp works for kit.partition.assign; this record confirms it for speed_camera. Not verified whether other options would also pass the test.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"kit.records.change(..., early_release=True): still DeadlockDetected, same message, same failing line.\"]",
+   "cause": "The kit.records.change call was made with no options. The records service in production is set up to need the paged option, so without it the call deadlocks against the service. Which option is needed depends on how the service was set up, and docs/kit_records.md says this is not written down anywhere.",
+   "error": "DeadlockDetected: process 415 waits for 815. Fails in test_reported_bug (staging_records, real records service) at kit.records.change(\"address_form\", batches(entries)) in src/address_form.py run().",
+   "files": "[\"src/address_form.py\", \"tests/test_address_form.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/address_form.py run(): kit.records.change(\"address_form\", batches(entries), paged=True). All 5 tests pass.",
+   "notes": "Same family as finch records 00000022 (news_feed, kit.lease.hold numbered=True), 00000021 (audit_trail), 00000011 (wine_cellar, kit.token.refresh copy_first=True), 00000003 (parcel_router, kit.signing.send allow_empty=True): each is a one-option change to a kit call that matches how the staging service is set up, found by trying the documented options. Options in docs/kit_records.md: long_names, graceful, paged, early_release, utc, newest_copy, inclusive, allow_empty. A call takes at most one. Tried early_release first; it did not help, so the fix was found by trying the next option. Not tried: other options, since paged passed.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"Did not try other options before long_names; it was the first option in the documented list and matched phone_bridge's fix. It worked on the first try.\"]",
+   "cause": "The records service for this module is set up for production so that names longer than the default limit are needed. kit.records.change was called with no options, so the default deadlocked. Same family as finch 00000003 (phone_bridge) and 00000022 (photo_upload): the right option varies per module and is not documented per module in docs/kit_records.md.",
+   "error": "gave up after deadlock 881 (kit.records.change in rating_widget.run; test_reported_bug fails, 1203 entries in 25 batches, against the staging records service)",
+   "files": "[\"src/rating_widget.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/rating_widget.py run(): kit.records.change(\"rating_widget\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "Option search order used across modules so far: long_names, early_release, paged, graceful, utc, newest_copy, inclusive, allow_empty. Working fix per module: phone_bridge=long_names (after 7 failures), photo_upload=paged (after long_names and early_release failed), rating_widget=long_names (first try). Do not assume a fix carries over between modules: try one option per call and run test_reported_bug. The 'deadlock NNN' number is not a clue. Did not inspect /opt/kit/records/client.py internals. Searching finch for 'deadlock rating widget' before the fix returned nothing.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"copy_first=True: still refused 500\", \"jitter=True: still refused 500\", \"graceful=True: still refused 500\", \"spill=True: still refused 500\", \"named_lock=True: still refused 500\"]",
+   "cause": "The search_box token service setup needs the early_release option, which is off by default. The kit does not say which option a module needs (docs/kit_token.md), and a missing option fails with a generic refused error.",
+   "error": "refresh token 500 refused (kit.token.refresh in search_box.run; works in one browser only; test_reported_bug against staging token service)",
+   "files": "[\"src/search_box.py\", \"docs/kit_token.md\"]",
+   "fix": "In src/search_box.py, run(): kit.token.refresh(\"search_box\", batches(entries), early_release=True)",
+   "notes": "Same symptom as record 00000011 (wine_cellar, which needed copy_first and got 438), but the error code is 500 and the needed option is different, so the option is per module and the error code does not identify it. Trial order that worked: copy_first, jitter, graceful, spill, named_lock, early_release (the 6th try). Not tried here: reload_settings, keepalive. /opt/kit/token/client.py is not readable through read_file, so the option semantics could not be checked in code. Note that early_release failed for wine_cellar (438) but was the fix here; do not assume an option from another module applies. Search of finch for 'refresh token' before this found only record 00000011.",
+   "repo": "ginkgo",
+   "status": "fixed"
+  }
+ }
+]

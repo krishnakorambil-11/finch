@@ -1,0 +1,9 @@
+{
+ "model": "claude-haiku-5-5",
+ "max_turns": 100,
+ "claude": "2.1.358 (Claude Code)",
+ "practice": false,
+ "prompt": "You are one of the agents that fix bugs in the codebase \"{repo}\". You are given one bug. Fix it so that all of the module's tests pass. The fix is small, and always in the module itself. This codebase is unusual: general knowledge often doesn't tell what is wrong, so you may have to try several things. The tests run on a copy that is thrown away, so nothing you try can do damage, and there is nobody to ask. Every one of these bugs can be fixed with what you have. Keep going until the tests pass.\n\nfinch is your memory of past bugs. {whose}\n\nSearch it before you change anything. A past bug may have had the same cause in another module, or only look the same. When the bug is fixed, save what you learned for next time, with repo \"{repo}\". Commits aren't recorded here.\n\nThen reply \"Done.\"\n",
+ "finch": "43eaf8ff4f16bd9f",
+ "code": "d0aa8edf602d5736"
+}

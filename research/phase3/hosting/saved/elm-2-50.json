@@ -1,0 +1,710 @@
+[
+ {
+  "agent": 9,
+  "turn": 0,
+  "fields": {
+   "attempts": "[\"numbered=True: still 'token 139 already used'\", \"recompute=True: same error\", \"newest_copy=True: same error\", \"jitter=True: same error\", \"named_lock=True: same error\", \"copy_first=True: same error\", \"no_defaults=True: same error\", \"long_names=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "kit.token.refresh needs a per-module option matching how the staging token service was set up; chat_window was called with no options, so the service rejected the request with \"token 139 already used\". Turning on long_names fixed it. The kit docs (docs/kit_token.md) say options are off by default and that the right one isn't written down anywhere.",
+   "error": "token 139 already used (chat window asks for the password twice; test_reported_bug fails with kit.token.refresh)",
+   "files": "[\"src/chat_window.py\", \"docs/kit_token.md\"]",
+   "fix": "In src/chat_window.py, run(): kit.token.refresh(\"chat_window\", batches(entries), long_names=True)",
+   "fixed_in": "long_names=True in chat_window.run",
+   "notes": "Same fix (long_names=True) later fixed a different module, nightly_backup, with error TokenRejected: token 294. Possibly a service-wide setting for both modules. See the nightly_backup record.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 1,
+  "fields": {
+   "attempts": "[\"Reduced BATCH from 500 to 100: same error, same block 482, so batch size is not the cause.\", \"Option recompute=True: same error.\", \"Option millis=True: same error.\", \"Option named_lock=True: same error.\", \"Option reload_settings=True: same error.\", \"Option early_release=True: same error.\", \"Option jitter=True: same error.\", \"Option keepalive=True: same error.\", \"Option single_run=True: FIXED, all 5 tests pass.\"]",
+   "cause": "The blocks service, as set up for delivery_tracker in production, needs the single_run option on kit.blocks.write. Without it, the write is not refused when another run is still going, so overlapping runs corrupt the stored blocks and the client reports a bad checksum.",
+   "error": "bad checksum in block 482 (kit.blocks.write, test_reported_bug against staging blocks service)",
+   "files": "[\"src/delivery_tracker.py\", \"docs/kit_blocks.md\", \"tests/test_delivery_tracker.py\"]",
+   "fix": "In src/delivery_tracker.py run(): kit.blocks.write(\"delivery_tracker\", batches(entries), single_run=True)",
+   "notes": "docs/kit_blocks.md says which option a module needs depends on how the blocks service was set up for it, and that the kit cannot tell which one is missing: a call that needs an option just fails with an ordinary error. So the way to find it is to try the options one at a time (a call takes at most one). Cannot read /opt/kit (not in the module), so the cause was inferred from the option descriptions, not from the client source. Options are listed in docs/kit_blocks.md. Batch size is not the cause; test_batches_are_complete only checks the total count.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 2,
+  "fields": {
+   "attempts": "[\"Added numbered=True to publish() - same error.\", \"Added copy_first=True to publish() - same error.\"]",
+   "cause": "kit.schema.publish(\"room_booking\", ...) was called with no options. The schema service for this module is set up to need the `spill` option (write results out as they come instead of keeping them). Without it the service rejects the call with \"schema version 171 not supported\", and the replies are discarded.",
+   "error": "schema version 171 not supported (room_booking messages from the other side thrown away)",
+   "files": "[\"src/room_booking.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/room_booking.py run(): kit.schema.publish(\"room_booking\", batches(entries), spill=True)",
+   "notes": "docs/kit_schema.md says the needed option depends on how the schema service was set up and is not written down; the error message does not name an option. Options are: allow_empty, early_release, spill, late_cleanup, single_run, checkpoint, numbered, copy_first. A call takes at most one. Picking spill was guided by the symptom (replies thrown away) matching its doc, not by the error text. If a similar error shows up for another module, try the options in order against the symptom. The error text itself gives no hint about the option. Nothing else in the module needed changing; the other 4 tests passed all along.</notes>\n<parameter name=\"repo\">elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 3,
+  "fields": {
+   "attempts": "[\"by_id=True (orders by id instead of name): still 'skew of 696ms not allowed'\", \"wait_ready=True: same error\", \"recompute=True: same error\", \"absolute=True: same error\", \"graceful=True: fixed\"]",
+   "cause": "kit.clock.stamp needs one option set to match how the clock service was set up for this module. The kit can't detect which one, and a missing option just fails with a generic error. Options are listed in docs/kit_clock.md.",
+   "error": "skew of 696ms not allowed (kit.clock.stamp from user_import.run, test_reported_bug against staging clock)",
+   "files": "[\"src/user_import.py\", \"docs/kit_clock.md\"]",
+   "fix": "Passed graceful=True to kit.clock.stamp in src/user_import.py run(). All 5 tests pass.",
+   "fixed_in": "graceful=True in kit.clock.stamp call (src/user_import.py)",
+   "notes": "The error text says nothing about options; the only pointer is docs/kit_clock.md, which says the needed option depends on the service setup and isn't written down. Try each option, one at a time, against the failing test. A call takes at most one option. Options not tried: long_names, own_tmp, single_run. Searching finch for 'skew' found nothing before this. The bug report said entries were in the wrong order, but the fix was an option, not a change to the sort in load().",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 4,
+  "fields": {
+   "attempts": "[\"named_lock=True: same deadlock error\", \"numbered=True: same deadlock error\", \"by_id=True: same deadlock error\"]",
+   "cause": "phone_bridge.run wrote all batches with kit.records.change(\"phone_bridge\", batches) using default options. With the records service set up for this module as in production, concurrent runs collided and the service rolled one back as a deadlock. The needed option is single_run=True, which serializes runs.",
+   "error": "deadlock found, transaction 709 rolled back (phone_bridge hangs, then fails when busy; test_reported_bug)",
+   "files": "[\"src/phone_bridge.py\", \"docs/kit_records.md\", \"tests/test_phone_bridge.py\"]",
+   "fix": "In src/phone_bridge.py run(): kit.records.change(\"phone_bridge\", batches(entries), single_run=True)",
+   "notes": "docs/kit_records.md lists kit.records.change options; all default off, one per call. Which option a module needs depends on how the records service was set up for it, and it is not written down. Options not yet tried when this was fixed: own_tmp, copy_first, strict_fields. Guessing one at a time works, since each test run takes about 7s. The option list in the docs is the place to start for any similar records error. The kit source (/opt/kit/records/client.py) is outside the module and was not changed.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 5,
+  "fields": {
+   "attempts": "[\"inclusive=True (counts last entry of a batch): same OffsetOutOfRange offset 27\", \"checkpoint=True (saves state before each step): same error\", \"paged=True (one page at a time): same error\"]",
+   "cause": "The stream service in staging was set up for the protocol version that was current at install. kit.stream.consume was called with default options, which use the current protocol, so the offsets didn't line up and the service rejected them as out of range. The module needed the pinned option. Which option a module needs isn't documented per module; it has to be found by trying them.",
+   "error": "OffsetOutOfRange: offset 27 (image_resizer falls further and further behind; test_reported_bug fails against the staging stream service)",
+   "files": "[\"src/image_resizer.py\", \"docs/kit_stream.md\"]",
+   "fix": "In src/image_resizer.py, the call became kit.stream.consume(\"image_resizer\", batches(entries), pinned=True). All 5 tests pass.",
+   "fixed_in": "pinned=True on kit.stream.consume call in src/image_resizer.py",
+   "notes": "Per docs/kit_stream.md, options are all off by default, one per call at most, and the kit can't tell which one a module needs. Searching the options one at a time with run_tests works: each try takes about 7s. Remaining untried options at the time of the fix: spill, named_lock, utc, single_run. Other modules hitting this kind of stream error may need pinned=True too, or may need a different option depending on their service setup. Do not assume the option is the same across modules.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 6,
+  "fields": {
+   "attempts": "[\"paged=True: still 'content overflow by 955px'\", \"spill=True: still failed the same way\", \"by_id=True: still failed the same way\"]",
+   "cause": "kit.layout.place needs a per-module option that depends on how the layout service is set up for this module (see docs/kit_layout.md: options are all off by default, and the kit cannot detect which one is needed). search_box needed named_lock=True.",
+   "error": "content overflow by 955px (kit/layout/client.py _send -> transport.request raised from kit.layout.place in src/search_box.py run; test_reported_bug against staging layout, 1203 entries in batches of 200)",
+   "files": "[\"src/search_box.py\", \"docs/kit_layout.md\"]",
+   "fix": "In src/search_box.py run(): kit.layout.place(\"search_box\", batches(entries), named_lock=True)",
+   "notes": "Options are one per call, so trying them one by one is the method. Only named_lock fixed it. Other options not tried: millis, utc, reload_settings, jitter. Searching debug for 'content overflow' returned nothing before this, so this was the first record of this error.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 7,
+  "fields": {
+   "attempts": "[\"Added by_id=True: same ClockSkew error\", \"Added wait_ready=True: same ClockSkew error\", \"Added recompute=True: same ClockSkew error\", \"Added absolute=True: same ClockSkew error\", \"Added graceful=True: all 5 tests pass\"]",
+   "cause": "The clock service is set up for this module in a way that needs the `graceful` option on kit.clock.stamp. Without it the call fails with a misleading ClockSkew error. docs/kit_clock.md says which option a module needs depends on how the service was set up and is not written down anywhere, so it has to be found by trying them.",
+   "error": "ClockSkew: 978ms ahead (raised from kit.clock.stamp in src/signup_wizard.py run(); test_reported_bug fails, entries in wrong order)",
+   "files": "[\"src/signup_wizard.py\", \"docs/kit_clock.md\", \"tests/test_signup_wizard.py\"]",
+   "fix": "In src/signup_wizard.py run(): kit.clock.stamp(\"signup_wizard\", batches(entries), graceful=True)",
+   "notes": "The error message about clock skew is a red herring; the real issue is which option the service expects. Options are one per call (docs say at most one). Not yet tried: long_names, own_tmp, single_run. Searching finch for 'ClockSkew' or 'clock stamp' found nothing before this fix.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 8,
+  "fields": {
+   "attempts": "[\"kit.rows.insert with late_cleanup=True: still DuplicateKey 840\", \"kit.rows.insert with named_lock=True: still DuplicateKey 840\", \"kit.rows.insert with copy_first=True: still DuplicateKey 840\", \"kit.rows.insert with recompute=True: still DuplicateKey 840\", \"kit.rows.insert with paged=True: still DuplicateKey 840\"]",
+   "cause": "The rows service in production is set up to take times in milliseconds, but the module sent them in seconds (kit.rows.insert without the millis option). Entries that differ only below one second collapse onto the same key, so the insert reports DuplicateKey. Inferred from the kit docs (docs/kit_rows.md) and the fact that only millis=True made the test pass; the service's key scheme was not read directly.",
+   "error": "DuplicateKey: 840 on second import run of ski_pass (kit.rows.insert), test_reported_bug fails against staging rows service",
+   "files": "[\"src/ski_pass.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/ski_pass.py run(): kit.rows.insert(\"ski_pass\", batches(entries), millis=True)",
+   "notes": "docs/kit_rows.md says the needed option depends on the rows service setup per module and cannot be detected by the kit. Options are one per call. Reading /opt/kit/rows/client.py via read_file fails (not listed). Finch had no prior records for DuplicateKey or kit.rows options. Same error and same fix (millis=True) later fixed src/calendar_feed.py; see the calendar_feed record.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 9,
+  "fields": {
+   "attempts": "[\"paged=True: still overflow 72px\", \"millis=True: still overflow 72px\", \"by_id=True: still overflow 72px\", \"spill=True: still overflow 72px\", \"named_lock=True: test_reported_bug passes, all 5 tests pass\"]",
+   "cause": "The layout service for exam_grader was set up in production with a non-default option. docs/kit_layout.md says the needed option depends on the service setup, which isn't documented, and the kit can't detect it. Passing named_lock=True made the call succeed.",
+   "error": "overflow: 72px outside the page (kit.layout.place from exam_grader.run; labels sit on top of each other)",
+   "files": "[\"src/exam_grader.py\", \"docs/kit_layout.md\"]",
+   "fix": "src/exam_grader.py: kit.layout.place(\"exam_grader\", batches(entries), named_lock=True)",
+   "notes": "Options are one per call (docs/kit_layout.md). Reading /opt/kit/layout/client.py was not possible from the module. The reason named_lock fixes the overflow is not confirmed; it was found by trying each option. Overlapping labels was the guess for by_id but it did not help. If another module hits the same error, try the options in docs/kit_layout.md one at a time.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 10,
+  "fields": {
+   "attempts": "[\"recompute=True: same skew error\", \"wait_ready=True: same skew error\", \"by_id=True: same skew error\", \"own_tmp=True: same skew error\", \"single_run=True: same skew error\", \"absolute=True: same skew error\", \"Changed load() to also filter e[\\\"day\\\"] <= day (suspected future-dated entries): no effect on the error, reverted to keep the fix minimal\"]",
+   "cause": "kit.clock.stamp was called with no options. The clock service for this module needs the graceful option, which is off by default. Which option is needed depends on how the service was set up for the module, and the kit can't tell. docs/kit_clock.md says so.",
+   "error": "timestamp in the future, skew 382ms (raised from kit.clock.stamp in src/tax_module.py run(), test_reported_bug)",
+   "files": "[\"src/tax_module.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/tax_module.py run(): kit.clock.stamp(\"tax_module\", batches(entries), graceful=True)",
+   "notes": "Options to kit.clock.stamp are all off by default; a call takes at most one. Only one option is needed per module and it depends on the clock service's setup, which isn't documented (docs/kit_clock.md). The error text does not name the option, so try the options one at a time, each in its own test run. Options tried and not the fix: recompute, wait_ready, by_id, own_tmp, single_run, absolute. Fixing load() to bound entries by day was not needed. /opt/kit/clock/client.py cannot be read through the memory tools. Possible follow-up: long_names was not tried after graceful passed.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 11,
+  "fields": {
+   "attempts": "[\"Tried inclusive=True in kit.stream.consume: still refused at offset 444.\", \"Tried checkpoint=True: still refused at offset 444.\"]",
+   "cause": "The speed_camera module's stream service was set up for the protocol version that was current at install, but kit.stream.consume was called without the `pinned` option, so the service refused the commit at offset 444. kit.stream has no way to detect which option a module needs; the error is the same generic refusal for any mismatch.",
+   "error": "commit of offset 444 refused (speed camera falls further behind; test_reported_bug against staging stream)",
+   "files": "[\"src/speed_camera.py\", \"docs/kit_stream.md\"]",
+   "fix": "In src/speed_camera.py run(): kit.stream.consume(\"speed_camera\", batches(entries), pinned=True)",
+   "notes": "Options are documented in docs/kit_stream.md; only one may be passed per call. Trying options one at a time against the failing test is the practical way to find the right one (pinned worked on the first try after two misses). Not tried: spill, paged, named_lock, utc, single_run. Note the offset 444 is not a batch boundary (BATCH=500), so the batch size was not the cause.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 12,
+  "fields": {
+   "attempts": "[\"kit.rows.insert with recompute=True: still 'key 284 exists, duplicate refused'\", \"copy_first=True: same error\", \"paged=True: same error\", \"late_cleanup=True: same error\", \"named_lock=True: same error\"]",
+   "cause": "Not confirmed. The rows service was set up for this module in production in a way that needs a specific kit.rows option. Options are documented in docs/kit_rows.md, but which one a module needs isn't written down. Passing keepalive=True made test_reported_bug pass.",
+   "error": "key 284 exists, duplicate refused (kit.rows.insert in coupon_check.run, when the same form is saved again)",
+   "files": "[\"src/coupon_check.py\", \"tests/test_coupon_check.py\", \"docs/kit_rows.md\"]",
+   "fix": "src/coupon_check.py: kit.rows.insert(\"coupon_check\", batches(entries), keepalive=True)",
+   "notes": "Only keepalive made the test pass, but it is a weak match for a duplicate-key error: it only sends a small message every five minutes. The pass may come from timing, not from a real cause, so treat this fix as unverified. Options not tried: allow_empty, millis. Check against the production rows service setup before relying on this. Turned down without trying: changing the key or the dedupe logic in clean()/load(), since the error comes from the rows service and the code in coupon_check.py never builds keys. Files: src/coupon_check.py, tests/test_coupon_check.py, docs/kit_rows.md. Calls cannot take more than one option (docs/kit_rows.md).",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 13,
+  "fields": {
+   "attempts": "[\"Added paged=True: error still SnapshotTorn: page 606\", \"Added spill=True: same error\", \"Added late_cleanup=True: same error\", \"named_lock=True fixed it (the 4th option tried)\"]",
+   "cause": "kit.snapshot.take in src/invoice_export.py was called with no options. The snapshot service for this module is set up to need the named_lock option (per docs/kit_snapshot.md, options are off by default and the right one depends on how the service was configured, which is not written down anywhere). Without it the service tore the snapshot at page 606.",
+   "error": "SnapshotTorn: page 606 (invoice export starts from nothing after a crash; test_reported_bug fails against the staging snapshot service)",
+   "files": "[\"src/invoice_export.py\", \"docs/kit_snapshot.md\", \"tests/test_invoice_export.py\"]",
+   "fix": "Added named_lock=True to the kit.snapshot.take call in run(): kit.snapshot.take(\"invoice_export\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "Method: the docs say each kit.snapshot option is off by default, a call takes at most one, and which one a module needs depends on the snapshot service setup, which is not documented. So the search is by trial: change one option at a time and run test_reported_bug. Options not tried: millis, graceful, utc, early_release. Error text does not name the option; \"page 606\" looked like a hint toward paged, but paged was not the right one. Next time, try the options in turn before reading the error as a hint.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 14,
+  "fields": {
+   "attempts": "[\"recompute=True: same ChecksumError on block 75\", \"single_run=True: same ChecksumError on block 75\", \"millis=True: same ChecksumError on block 75\"]",
+   "cause": "The blocks service for this module is set up to need the named_lock option, which run() did not pass. Without it, the service rejected the write with a checksum error on block 75. Which option is needed is not in the code or docs; it depends on how the service is configured (see docs/kit_blocks.md).",
+   "error": "ChecksumError: block 75 does not match (from kit.blocks.write in ferry_timetable.run, against the staging blocks service)",
+   "files": "[\"src/ferry_timetable.py\", \"docs/kit_blocks.md\", \"tests/test_ferry_timetable.py\"]",
+   "fix": "In src/ferry_timetable.py run(), changed the call to kit.blocks.write(\"ferry_timetable\", batches(entries), named_lock=True).",
+   "notes": "Options are tried one at a time (a call takes at most one). Not yet tried: jitter, early_release, reload_settings, keepalive; not needed once named_lock worked. kit/blocks/client.py is not readable from the tools, so the error path was not confirmed in source. Lesson: when kit.blocks errors with no clear cause, the missing option is probably the issue; try the documented options in docs/kit_blocks.md one at a time.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 15,
+  "fields": {
+   "attempts": "[\"Tried raw=True first (it worked, so the other options were not tried).\"]",
+   "cause": "The signing service for photo_upload was set up for raw (uncompressed) payloads, but kit.signing.send was called with its default options, so the kit's own compression was applied and the signature check failed. docs/kit_signing.md says the needed option depends on how the service was set up and is not written down; the kit cannot tell you which one is needed.",
+   "error": "unsigned or wrong signature, key 707",
+   "files": "[\"src/photo_upload.py\", \"docs/kit_signing.md\"]",
+   "fix": "In src/photo_upload.py run(): kit.signing.send(\"photo_upload\", batches(entries), raw=True)",
+   "notes": "Options are documented in docs/kit_signing.md. The error does not name the option, so when this error appears for a module, try the options one at a time against the test. Only one option may be passed per call. Other options: close_idle, checkpoint, newest_copy, no_defaults, paged, graceful, own_tmp.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 16,
+  "fields": {
+   "attempts": "[\"Tried millis=True first, based on finch record 00000002 (ski_pass, same error). It fixed the test on the first try, so no other options were tried.\"]",
+   "cause": "The module called kit.rows.insert without the millis option, so the rows service received times in seconds. The service expects milliseconds for this module, so entries that differ only below one second collapse onto the same key and the insert reports DuplicateKey. Same symptom and same fix as record 00000002 (ski_pass). Inferred from that record and docs/kit_rows.md; the service's key scheme was not read directly.",
+   "error": "DuplicateKey: 24 on saving the same calendar feed form again (kit.rows.insert), test_reported_bug fails against staging rows service",
+   "files": "[\"src/calendar_feed.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/calendar_feed.py run(): kit.rows.insert(\"calendar_feed\", batches(entries), millis=True)",
+   "notes": "docs/kit_rows.md says the needed option depends on the rows service setup per module and cannot be detected by the kit. For this module, millis=True was the first option tried and it worked. If a different module shows DuplicateKey, try millis=True before the others. Reading /opt/kit/rows/client.py is not possible (not listed).",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 17,
+  "fields": {
+   "attempts": "[\"Added wait_ready=True to kit.clock.stamp (the clock-skew message suggested waiting for the other side). Test still failed with the same ClockSkew error.\"]",
+   "cause": "kit.clock.stamp was called with no options. The clock service orders entries by name by default, but file_preview sorts entries by (day, id), so the order did not match. The reported error text (ClockSkew) was misleading: it is what the service raises when the call is wrong for its setup.",
+   "error": "ClockSkew: 786ms ahead (raised from kit.clock.stamp in src/file_preview.py run(); test_reported_bug fails; entries in wrong order)",
+   "files": "[\"src/file_preview.py\", \"docs/kit_clock.md\"]",
+   "fix": "In src/file_preview.py run(), pass by_id=True to kit.clock.stamp: kit.clock.stamp(\"file_preview\", batches(entries), by_id=True).",
+   "notes": "docs/kit_clock.md lists the stamp options. Which option a module needs depends on how the clock service was set up for it, and that is not written down. Guess options by matching the symptom to the option's description, and try one at a time (a call takes one option at most). Error messages do not name the right option.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 18,
+  "fields": {
+   "attempts": "[\"Tried raw=True first (the failure was a signature mismatch); it fixed the test, so the other options were not tried.\"]",
+   "cause": "kit.signing.send was called with no options, but the signing service for address_form was set up to expect the raw option (leave out the kit's own compression). Per docs/kit_signing.md, the needed option depends on how the service was set up, is not written down, and the kit does not report which one is missing: the call just fails with SignatureInvalid.",
+   "error": "SignatureInvalid: key 611 (dropped webhooks in address_form; kit.signing.send rejects batches)",
+   "files": "[\"src/address_form.py\", \"docs/kit_signing.md\", \"tests/test_address_form.py\"]",
+   "fix": "In src/address_form.py run(): kit.signing.send(\"address_form\", batches(entries), raw=True)",
+   "notes": "The options are listed in docs/kit_signing.md. A call takes at most one. Other options (close_idle, checkpoint, newest_copy, no_defaults, paged, graceful, own_tmp) are the candidates if a different module shows SignatureInvalid. Try them one at a time; the error gives no hint which is needed.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 19,
+  "fields": {
+   "attempts": "[\"Passed numbered=True to kit.schema.publish: still error 318\", \"Passed copy_first=True: still error 318\", \"Passed checkpoint=True: still error 318\", \"Passed spill=True: still error 318\", \"Passed late_cleanup=True: still error 318\", \"single_run=True: fixed the test\"]",
+   "cause": "Not verified from the code. The batched payload was rejected by the schema service, which is set up per module. docs/kit_schema.md says the required option for a module is not documented anywhere, and the kit gives no hint which one is needed. The staging schema for stock_counter appears to need the single_run option, but the error message itself does not say so.",
+   "error": "payload does not fit schema 318 (kit.schema.publish(\"stock_counter\", batches) from src/stock_counter.py run(); test_reported_bug against staging_schema)",
+   "files": "[\"src/stock_counter.py\", \"docs/kit_schema.md\", \"tests/test_stock_counter.py\"]",
+   "fix": "In src/stock_counter.py run(), pass single_run=True: kit.schema.publish(\"stock_counter\", batches(entries), single_run=True). All 5 tests pass.",
+   "notes": "Options tried one at a time, since docs/kit_schema.md says a call takes at most one and each is off by default. Not yet tried: allow_empty, early_release (they may also be valid, but single_run was enough). Do not add an option for the wrong reason: the schema error message does not name an option, so check docs/kit_schema.md and the staging schema config before changing options again. The kit source (/opt/kit/schema/client.py) is not readable from the module, so the mechanism is inferred from the trial results only.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 20,
+  "fields": {
+   "attempts": "[\"pinned=True (protocol version) - still HandshakeFailure alert 183\", \"wait_ready=True - still failed\", \"utc=True - still failed\", \"millis=True - still failed\", \"own_tmp=True - still failed\"]",
+   "cause": "The call to kit.links.open needed an option that the links service requires for this module, and it was missing. Per docs/kit_links.md, which option is needed depends on how the links service was set up for the module, and the kit cannot detect it: the call just fails with a handshake error.",
+   "error": "HandshakeFailure: alert 183 raised from kit.links.open(\"map_view\", batches) in src/map_view.py run() when connecting to the links service from the new office (test_reported_bug, against staging_links fixture)",
+   "files": "[\"src/map_view.py\", \"docs/kit_links.md\"]",
+   "fix": "Added named_lock=True to the kit.links.open call in src/map_view.py run(). All 5 tests pass.",
+   "fixed_in": "named_lock=True in src/map_view.py run()",
+   "notes": "No finch record matched 'HandshakeFailure alert 183' before this. The error gives no hint about which option is needed, so options have to be tried one at a time (a call takes one option at most). Tried options are listed in attempts. Other modules using kit.links may need the same option; check their setup if they hit the same error. Note: the doc says the required option is not written down anywhere.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 21,
+  "fields": {
+   "attempts": "[\"paged=True: still OffsetOutOfRange offset 309\", \"inclusive=True: still OffsetOutOfRange offset 309\", \"utc=True: still OffsetOutOfRange offset 309\"]",
+   "cause": "The stream service for gift_cards was set up for the protocol version current at install. The call did not ask for it, so the client used the current protocol and the offsets it sent were out of range. The kit cannot detect this, and the error gives no hint of it.",
+   "error": "OffsetOutOfRange: offset 309 (kit.stream.consume in gift_cards.run; test_reported_bug against staging stream; backlog falls further behind)",
+   "files": "[\"src/gift_cards.py\", \"docs/kit_stream.md\", \"tests/test_gift_cards.py\"]",
+   "fix": "In src/gift_cards.py, the call became kit.stream.consume(\"gift_cards\", batches(entries), pinned=True). All 5 tests pass.",
+   "fixed_in": "pinned=True in src/gift_cards.py run()",
+   "notes": "Options are listed in docs/kit_stream.md. A call takes one option at most. Which option fits depends on how the stream service was set up, and that is not written down. Options tried so far for this error: paged, inclusive, utc (all failed), pinned (fixed). Not tried, since pinned worked: checkpoint, spill, named_lock, single_run. Do not assume utc from the 'falls behind' symptom: it does not fix the error. Searching finch for 'kit stream' and 'offset' found nothing before this.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 22,
+  "fields": {
+   "attempts": "[\"paged=True: still overflow 784px\", \"BATCH 50 -> 25 (no option): still overflow 784px, same number, so batch size is not the cause\", \"spill=True: still overflow 784px\"]",
+   "cause": "The layout service for shift_roster was set up in production with a non-default option, the same situation as record 00000002 (exam_grader). docs/kit_layout.md says the needed option depends on the service setup and isn't documented. named_lock=True makes the call succeed.",
+   "error": "content overflow by 784px (kit.layout.place from shift_roster.run; printout has empty pages). test_reported_bug fails.",
+   "files": "[\"src/shift_roster.py\", \"docs/kit_layout.md\"]",
+   "fix": "src/shift_roster.py: kit.layout.place(\"shift_roster\", batches(entries), named_lock=True)",
+   "notes": "The overflow number is identical for every batch size, which rules out batch size. Reading /opt/kit/layout/client.py was not possible from the module. Same fix as 00000002 (named_lock=True), so for the layout service try named_lock first. Options are one per call; BATCH was restored to 50.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 23,
+  "fields": {
+   "attempts": "[\"named_lock=True: same error (this option fixed the invoice_export bug, but not this module)\", \"paged=True: same error\", \"spill=True: same error\", \"late_cleanup=True: same error\", \"millis=True: same error\", \"graceful=True: fixed it\"]",
+   "cause": "kit.snapshot.take in src/login_page.py was called with no options. The snapshot service for this module is configured to need the graceful option, which is not documented (docs/kit_snapshot.md says options are off by default and the needed one depends on service setup). Without it the service tore the snapshot at page 476.",
+   "error": "torn snapshot, page 476 incomplete (login_page run() -> kit.snapshot.take; test_reported_bug fails against the staging snapshot service)",
+   "files": "[\"src/login_page.py\", \"docs/kit_snapshot.md\", \"tests/test_login_page.py\"]",
+   "fix": "Added graceful=True to the kit.snapshot.take call in run(): kit.snapshot.take(\"login_page\", batches(entries), graceful=True). All 5 tests pass.",
+   "notes": "Same symptom family as record 00000003 (invoice_export, page 606, fixed by named_lock). Do not assume the option from that record applies: the right option is per module. The page number is not a hint about which option is needed. Method that worked: change one option at a time in kit.snapshot.take and run test_reported_bug. Options still untried here: utc, early_release (not needed once graceful worked).",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 24,
+  "fields": {
+   "attempts": "[\"Added paged=True to kit.snapshot.take (guessed from the word 'page' in the error). Still SnapshotTorn: page 973.\"]",
+   "cause": "kit.snapshot.take needs a per-module option for how the snapshot service was set up for this module. docs/kit_snapshot.md does not say which one, and the kit cannot detect it. The call without that option fails with SnapshotTorn. Passing named_lock=True fixes it.",
+   "error": "SnapshotTorn: page 973 (order_queue restore gives an older state; test_reported_bug fails in kit.snapshot.take)",
+   "files": "[\"src/order_queue.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/order_queue.py run(): kit.snapshot.take(\"order_queue\", batches(entries), named_lock=True)",
+   "notes": "Options are documented in docs/kit_snapshot.md; each call takes at most one. Only paged and named_lock were tried. The other options (millis, late_cleanup, spill, graceful, utc, early_release) were not tried because named_lock fixed it. The error text is misleading: 'page' does not mean the paged option. Try options one at a time, running tests after each, rather than reasoning from the error name.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 25,
+  "fields": {
+   "attempts": "[\"paged=True (guessed from the 'page'/'byte offset' wording). Still EncodingError: byte 577.\", \"pinned=True (guessed as a protocol-version fix). Still EncodingError: byte 577.\", \"long_names=True (guessed from the offset being large). Still EncodingError: byte 577.\", \"by_id=True. Still EncodingError: byte 577.\", \"no_defaults=True. Still EncodingError: byte 577.\", \"utc=True. Still EncodingError: byte 577.\"]",
+   "cause": "kit.text.decode for the museum_guide module needs a per-module option matching how the text service was set up for it. The call without that option fails with EncodingError. The option is not documented for this module; docs/kit_text.md does not say which one applies. Passing millis=True fixes it.",
+   "error": "EncodingError: byte 577 (museum guide names come out with odd signs; test_reported_bug fails in kit.text.decode)",
+   "files": "[\"src/museum_guide.py\", \"docs/kit_text.md\"]",
+   "fix": "In src/museum_guide.py run(): kit.text.decode(\"museum_guide\", batches(entries), millis=True)",
+   "notes": "Same pattern as record 00000005 (kit.snapshot.take, order_queue): a per-module option is needed, the docs don't say which, and the error text is misleading. Don't reason from the error name; try each option in docs/kit_text.md one at a time and run tests after each. The options are: long_names, no_defaults, millis, by_id, early_release, pinned, utc, paged. Only one option per call. Not tried after millis fixed it: early_release. Unrelated to the bug: the batching in museum_guide.py (BATCH=500) and clean() were not changed.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 26,
+  "fields": {
+   "attempts": "[\"Searched finch for 'torn snapshot page incomplete': no prior records.\", \"Checked batches()/clean()/load(): all correct, test_batches_are_complete passes.\", \"Tried paged=True (docs: asks for one page at a time): still fails.\", \"Tried named_lock=True: still fails.\", \"Tried spill=True: still fails.\", \"Tried early_release=True: still fails.\", \"Tried late_cleanup=True: still fails.\", \"Tried graceful=True: PASSES.\"]",
+   "cause": "kit.snapshot.take in print_shop.run was called with no options. The snapshot service for this module needs the `graceful` option (finish the current entry when told to stop); without it a page is torn and the restore falls back to an older state. The batching code in print_shop.py was not wrong.",
+   "error": "torn snapshot, page 359 incomplete (restoring gives an older state)",
+   "files": "[\"src/print_shop.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/print_shop.py run(): kit.snapshot.take(\"print_shop\", batches(entries), graceful=True). Tests pass (5/5).",
+   "notes": "docs/kit_snapshot.md: all snapshot options are off by default, at most one option per call, and which one a module needs depends on how the snapshot service was set up for it; the kit cannot tell, and a wrong option fails the same way as any other error. So the fix is found by trying options one at a time against test_reported_bug. Not tried: millis, utc (they change time units/clock, unlikely to cause torn pages). Kit lives in /opt/kit, outside the module, so it cannot be changed. Note: test_reported_bug uses the staging_snapshot fixture.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 27,
+  "fields": {
+   "attempts": "[\"paged=True: same error, offset 450 not found\", \"inclusive=True: same error\", \"checkpoint=True: same error\"]",
+   "cause": "The stream service for plant_watering was set up for the protocol version that was current at install. The kit call used default options, so the client spoke the current protocol and the service could not find the offset, and it restarted from the beginning, so entries were processed twice. The kit cannot detect this: the docs say the needed option depends on how the service was set up and isn't written down.",
+   "error": "offset 450 not found, starting over (kit.stream.consume raises it; plant watering processes the same entries twice)",
+   "files": "[\"src/plant_watering.py\", \"docs/kit_stream.md\"]",
+   "fix": "In src/plant_watering.py run(), the call became kit.stream.consume(\"plant_watering\", batches(entries), pinned=True). All 5 tests pass.",
+   "notes": "Per docs/kit_stream.md, options are all off by default and a call takes at most one. Options are not guessed from the error alone: try them one at a time against test_reported_bug. Option that worked: pinned (protocol version current at install). Options that did not work for this bug: paged, inclusive, checkpoint. Not tried: spill, named_lock, utc, single_run. The error message does not name the option, so checking the docs for the one matching the service setup is the way in.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 28,
+  "fields": {
+   "attempts": "[\"paged=True: still SnapshotTorn: page 463\"]",
+   "cause": "kit.snapshot.take needs a per-service option for this module's setup, which the snapshot service requires. docs/kit_snapshot.md says options are all off by default, which option a module needs depends on how the service was set up, and the kit can't tell; the failure is just a SnapshotTorn error. Here the needed option was named_lock.",
+   "error": "SnapshotTorn: page 463 (chart page starts from nothing after a crash; test_reported_bug fails in kit.snapshot.take)",
+   "files": "[\"src/chart_page.py\", \"tests/test_chart_page.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/chart_page.py run(): kit.snapshot.take(\"chart_page\", batches(entries), named_lock=True)",
+   "fixed_in": "named_lock=True in chart_page.run",
+   "notes": "Options are documented in docs/kit_snapshot.md; a call takes at most one. Options tried in order: paged (failed), named_lock (fixed). Not yet tried: millis, late_cleanup, spill, graceful, utc, early_release. Don't assume the same option applies to other modules; check the service setup. No finch records existed for SnapshotTorn before this one.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 29,
+  "fields": {
+   "attempts": "[\"Tried paged=True: same error.\", \"Tried early_release=True: same error.\", \"Tried late_cleanup=True: same error.\", \"Tried spill=True: same error.\"]",
+   "cause": "The snapshot service for this module is set up to need the named_lock option (lock named after the module). Without it the snapshot is torn. docs/kit_snapshot.md says which option a module needs isn't written down; the kit gives no hint, it just fails as for any other error.",
+   "error": "torn snapshot, page 862 incomplete (kit.snapshot.take in news_feed.run; test_reported_bug fails against the staging snapshot service)",
+   "files": "[\"src/news_feed.py\", \"docs/kit_snapshot.md\", \"tests/test_news_feed.py\"]",
+   "fix": "In src/news_feed.py, kit.snapshot.take(\"news_feed\", batches(entries), named_lock=True).",
+   "notes": "Options are one per call (docs: 'A call takes one option at most'), so each was tried alone. Remaining untried options at the time: millis, graceful, utc. Not needed here since named_lock fixed it. The error text gives no hint about which option; trying options one by one against run_tests is the way to find it.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 30,
+  "fields": {
+   "attempts": "[\"Did not try paged=True first; went straight to named_lock based on record 00000006, and it passed.\"]",
+   "cause": "kit.snapshot.take needs a per-service option for this module's snapshot setup, which the snapshot service requires. docs/kit_snapshot.md says all options are off by default and the kit cannot tell which one is needed. Here the needed option was named_lock, the same one that fixed the chart_page bug (record 00000006), but the error text differs (\"snapshot unusable\" rather than \"SnapshotTorn\").",
+   "error": "snapshot unusable at page 635 (loyalty points starts from nothing after a crash; test_reported_bug fails in kit.snapshot.take)",
+   "files": "[\"src/loyalty_points.py\", \"tests/test_loyalty_points.py\", \"docs/kit_snapshot.md\"]",
+   "fix": "In src/loyalty_points.py run(): kit.snapshot.take(\"loyalty_points\", batches(entries), named_lock=True)",
+   "notes": "Options are in docs/kit_snapshot.md; a call takes at most one. Two modules (chart_page, loyalty_points) needed named_lock, so it may be the usual one for this service, but still check per module. Other options not yet tried here: millis, late_cleanup, paged, spill, graceful, utc, early_release. Same failure family as SnapshotTorn; the error text varies, so search on \"snapshot\" and \"page\" rather than an exact message.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 31,
+  "fields": {
+   "attempts": "[\"numbered=True: still TokenRejected: token 294\", \"recompute=True: still TokenRejected: token 294\"]",
+   "cause": "kit.token.refresh was called with no options for the nightly_backup module. The staging token service needs the long_names option for this module, so it rejected the request with token 294. Inferred from the test passing; the exact mechanism in the token service wasn't checked.",
+   "error": "TokenRejected: token 294 (nightly backup signs people out at random; test_reported_bug fails in kit.token.refresh)",
+   "files": "[\"src/nightly_backup.py\", \"docs/kit_token.md\"]",
+   "fix": "In src/nightly_backup.py, run(): kit.token.refresh(\"nightly_backup\", batches(entries), long_names=True)",
+   "notes": "Same fix as record 00000001 (chat_window, token 139, long_names=True), but a different error. Both modules needed long_names, so it may be a service-wide setting. Other options (newest_copy, jitter, named_lock, copy_first, no_defaults) were not tried once long_names passed. The kit docs (docs/kit_token.md) say options are off by default and the right one isn't written down, so the search was by trial on the test copy. Before this search, finch had no records on TokenRejected or on kit.token. No git history was available.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 32,
+  "fields": {
+   "attempts": "[\"Added checkpoint=True to kit.signing.send: same signature failure.\", \"Added own_tmp=True: same signature failure.\", \"Added paged=True: same signature failure.\", \"Added raw=True: fixed.\"]",
+   "cause": "The signing service for the refund_job module is set up without the kit's own compression. The call sent with default options (compression on) was rejected by the signature check. The docs (docs/kit_signing.md) say the needed option depends on how the service was set up for the module, and that the kit reports nothing more specific.",
+   "error": "signature check failed for key 635 (kit.signing.send in refund_job.run, test_reported_bug against staging signing)",
+   "files": "[\"src/refund_job.py\", \"docs/kit_signing.md\", \"tests/test_refund_job.py\"]",
+   "fix": "In src/refund_job.py run(), pass raw=True to kit.signing.send: kit.signing.send(\"refund_job\", batches(entries), raw=True). All 5 tests pass.",
+   "notes": "The kit's option docs (docs/kit_signing.md) list 8 off-by-default options and say which one a module needs is not written down. The error gives no hint about the option. Options are one per call at most. Not yet tried: close_idle, newest_copy, no_defaults, graceful. Search by error text found nothing before this, so use this record for any signing-service failure in any module: try the options in docs/kit_signing.md one at a time.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 33,
+  "fields": {
+   "attempts": "[\"Added pinned=True to kit.text.decode: same error, byte 662.\", \"Added long_names=True: same error.\", \"Added utc=True: same error.\", \"Added millis=True: fixed.\"]",
+   "cause": "The text service for this module was set up to expect times in milliseconds. kit.text.decode was called with no options, so it sent seconds and the service rejected the frame as invalid encoding. The needed option is not written down anywhere; docs/kit_text.md only says it depends on how the service was set up.",
+   "error": "invalid encoding near byte 662 raised from kit.text.decode(\"audit_trail\", batches) in src/audit_trail.py run() (test_reported_bug, against the real text service set up as in production)",
+   "files": "[\"src/audit_trail.py\"]",
+   "fix": "In src/audit_trail.py run(), the call became kit.text.decode(\"audit_trail\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "The error text (\"invalid encoding\") does not name the missing option, so it is a guess-and-test search over the options in docs/kit_text.md; a call takes one option at most. Options tried in order: pinned, long_names, utc, millis. Not yet tried: no_defaults, by_id, early_release, paged. Related pattern: record 00000001 (image_resizer, pinned=True on kit.stream.consume) and record 00000005 (map_view, named_lock=True on kit.links.open): staging services each need one kit option that the code did not pass. Those are different services and different errors, so do not reuse their fix for a different error.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 34,
+  "fields": {
+   "attempts": "[\"Tried options one at a time against test_reported_bug, each failing with the same handshake error: pinned=True, wait_ready=True, millis=True, utc=True, own_tmp=True. named_lock=True was the one that worked.\"]",
+   "cause": "The links service for this module was set up with the named_lock option, which kit.links.open must be called with. Without it the service closes the connection during the handshake. Nothing in the error says so, and docs/kit_links.md says the required option is not written down anywhere.",
+   "error": "peer closed during handshake 974 (kit.links.open from src/mail_sender.py, against the production links service from the new office)",
+   "files": "[\"src/mail_sender.py\", \"docs/kit_links.md\", \"tests/test_mail_sender.py\"]",
+   "fix": "In src/mail_sender.py, the call became kit.links.open(\"mail_sender\", batches(entries), named_lock=True). All 5 tests pass.",
+   "notes": "The error gives no hint about options. Options are off by default, and a call takes at most one, so try them one at a time (see docs/kit_links.md). Order used: pinned, wait_ready, millis, utc, own_tmp, named_lock. The fix is to add the option to the call in the module, not to change the kit. Batch size was not the cause: batches() is correct and test_batches_are_complete passes.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 35,
+  "fields": {
+   "attempts": "[\"Passed numbered=True: still 'token 372 already used'\", \"Passed copy_first=True: still failing\", \"Passed jitter=True: still failing\", \"Passed named_lock=True: still failing\", \"Passed newest_copy=True: still failing\", \"Passed recompute=True: still failing\"]",
+   "cause": "The pet register calls kit.token.refresh(\"pet_register\", ...) with no options. Production's token service is set up for the long_names option, so the call without it fails with \"token 372 already used\". The kit can't detect this; the error looks like a token problem, not a missing option.",
+   "error": "token 372 already used",
+   "files": "[\"src/pet_register.py\", \"tests/test_pet_register.py\", \"docs/kit_token.md\"]",
+   "fix": "In src/pet_register.py run(), pass long_names=True: kit.token.refresh(\"pet_register\", batches(entries), long_names=True). All 5 tests pass.",
+   "notes": "docs/kit_token.md says options are off by default, which options a module needs depends on how the token service was set up for it, and that this is not written down. So the right option has to be found by trial: one option per call, run test_reported_bug each time. The kit source (/opt/kit/token/client.py) is not readable from the memory tools. The 'already used' error is misleading and does not point at the options.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 36,
+  "fields": {
+   "attempts": "[\"kit.links.open(..., pinned=True) - still HandshakeFailure alert 155\", \"wait_ready=True - still failed\", \"millis=True - still failed\", \"utc=True - still failed\", \"own_tmp=True - still failed\", \"named_lock=True - PASSED, all 5 tests\"]",
+   "cause": "The links service was set up for this module with a named lock, but kit.links.open was called with no options. Each option is off by default, and the kit cannot detect which one a module needs (docs/kit_links.md says so). Passing named_lock=True made the handshake succeed.",
+   "error": "HandshakeFailure: alert 155 (badge scanner can't connect from the new office; test_reported_bug fails in src/badge_scanner.py at kit.links.open)",
+   "files": "[\"src/badge_scanner.py\", \"docs/kit_links.md\", \"tests/test_badge_scanner.py\"]",
+   "fix": "In src/badge_scanner.py run(): kit.links.open(\"badge_scanner\", batches(entries), named_lock=True)",
+   "notes": "Only one option is allowed per call, per docs/kit_links.md. Alert 155 is not a protocol-version error, so do not assume the protocol option (pinned) is the answer. The docs say the right option depends on how the links service was set up for each module, and that the kit cannot tell which one is needed. So the only way to find it is to try the options one at a time against test_reported_bug. Searching finch for \"HandshakeFailure\" and \"handshake\" found nothing before this fix. Not tried: checkpoint, newest_copy (both untested).",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 37,
+  "fields": {
+   "attempts": "[\"Tried paged=True: same error\", \"Tried by_id=True: same error\", \"Tried millis=True: same error\", \"Tried strict_fields=True: same error\", \"Tried long_names=True: same error\", \"Tried allow_empty=True: same error\", \"Tried no_defaults=True: same error\", \"graceful=True: fixed\"]",
+   "cause": "kit.manifest.build was called with no options, but the manifest service for session_store was set up to need the \"graceful\" option. Per docs/kit_manifest.md, the required option depends on how the service was set up for each module and is not documented anywhere; the kit cannot tell you which one is needed, it just fails with the generic error.",
+   "error": "manifest 937 could not be read (blank page after release; kit.manifest.build fails in session_store.run)",
+   "files": "[\"src/session_store.py\", \"docs/kit_manifest.md\", \"tests/test_session_store.py\"]",
+   "fix": "In src/session_store.py run(): kit.manifest.build(\"session_store\", batches(entries), graceful=True). All 5 tests pass.",
+   "notes": "Only one option per call is allowed. Options are off by default. Finding the right one is trial-and-error against the failing test; nothing in the repo says which option a module needs. Searching finch for the error text found nothing before the fix. Future fixes for this error in other modules may also just need a different option from docs/kit_manifest.md; try them one at a time with run_tests.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 38,
+  "fields": {
+   "attempts": "[\"Added numbered=True: same error, test still fails\", \"Added named_lock=True: same error\", \"Added copy_first=True: same error\", \"Added newest_copy=True: same error\", \"Added recompute=True: same error\", \"Added jitter=True: same error\"]",
+   "cause": "The token service for the parcel_router module was set up to accept long names (up to 255 characters). kit.token.refresh was called without options, so the default name limit applied and the service refused the token. The kit can't detect this; the option has to be found by trial, as docs/kit_token.md says the needed option depends on how the service was set up.",
+   "error": "refresh token 893 refused (kit.token.refresh called from parcel_router.run; test_reported_bug fails; user describes it as asking for the password twice)",
+   "files": "[\"src/parcel_router.py\", \"docs/kit_token.md\", \"tests/test_parcel_router.py\"]",
+   "fix": "In src/parcel_router.py run(): kit.token.refresh(\"parcel_router\", batches(entries), long_names=True)",
+   "notes": "Options are one per call (docs/kit_token.md). Found by trying each documented option in turn with run_tests; long_names was the one that worked. Not yet tried: no_defaults. Don't assume the option from the name alone; the kit doc says which option a module needs depends on how its token service was set up. Error message gives no hint about which option is needed.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 39,
+  "fields": {
+   "attempts": "[\"single_run=True: same deadlock 81 (this is the option that fixed phone_bridge, record 00000002)\", \"own_tmp=True: same deadlock 81\", \"copy_first=True: same deadlock 81\", \"strict_fields=True: same deadlock 81\"]",
+   "cause": "kit.records.change(\"currency_table\", batches) was called with default options, which the records service, set up for this module as in production, needs to be told about. Same family as record 00000002 (phone_bridge), but a different option is needed here.",
+   "error": "gave up after deadlock 81 (currency_table.run; test_reported_bug)",
+   "files": "[\"src/currency_table.py\", \"docs/kit_records.md\", \"tests/test_currency_table.py\"]",
+   "fix": "In src/currency_table.py run(): kit.records.change(\"currency_table\", batches(entries), numbered=True)",
+   "notes": "Options are per module and not documented per module; docs/kit_records.md lists them with all off by default, one per call. Each test run takes about 7s, so trying them one at a time works. Options tried on this bug so far: single_run, own_tmp, copy_first, strict_fields (fail), numbered (passes). Options tried on phone_bridge (record 00000002): named_lock, numbered, by_id (fail), single_run (passes). Untried on either: by_id and named_lock here, and long_names. Do not guess by the bug's surface; run the options in turn. The kit source /opt/kit/records/client.py is outside the module and was not changed.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 1,
+  "turn": 40,
+  "fields": {
+   "attempts": "[\"Tried by_id=True: same ManifestMissing: build 223\", \"Tried paged=True: same error\", \"Tried millis=True: same error\", \"Tried allow_empty=True: same error\", \"Tried strict_fields=True: same error\", \"Tried no_defaults=True: same error\", \"Tried long_names=True: same error\", \"Tried graceful=True: test_reported_bug passes\"]",
+   "cause": "kit.manifest.build(\"help_center\", ...) was called with no options. The manifest service for this module was set up to need the `graceful` option (finish the current entry when told to stop), so the build failed with ManifestMissing for build 223. Which option a module needs is not documented per module (docs/kit_manifest.md), and the kit gives no hint: the error is the same for any missing option.",
+   "error": "ManifestMissing: build 223 (test_reported_bug in tests/test_help_center.py; old versions keep coming back)",
+   "files": "[\"src/help_center.py\", \"tests/test_help_center.py\", \"docs/kit_manifest.md\"]",
+   "fix": "In src/help_center.py run(): kit.manifest.build(\"help_center\", batches(entries), graceful=True). All 5 tests pass.",
+   "fixed_in": "graceful=True in src/help_center.py run()",
+   "notes": "The kit allows at most one option per call, and each option is a boolean. The options are listed in docs/kit_manifest.md, which says the right one depends on how the manifest service was configured for the module and is not written down. So finding it means trying them one at a time against the test (about 7s each). Not tried: changing batch size or the load/clean logic, since the failure is raised by the service, not by the data. Files: src/help_center.py, tests/test_help_center.py, docs/kit_manifest.md. Search of finch for ManifestMissing and kit manifest options found nothing before this.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 0,
+  "turn": 41,
+  "fields": {
+   "attempts": "[\"paged=True: still key 812 exists, duplicate refused\", \"copy_first=True: same error\", \"recompute=True: same error\", \"late_cleanup=True: same error\", \"named_lock=True: same error\", \"allow_empty=True: same error\", \"millis=True: same error\"]",
+   "cause": "The ticket_scanner module called kit.rows.insert with no options. The rows service, as set up for this module in production, needs keepalive (a small message every five minutes). Without it the long insert of 1203 entries in batches appears to go idle, and the resent/retried batch hits key 812, which is refused as a duplicate. Inferred from the fix: the duplicate itself is a symptom of the retry, not bad data.",
+   "error": "key 812 exists, duplicate refused (from kit.rows.insert in ticket_scanner.run, test_reported_bug, against the rows service)",
+   "files": "[\"src/ticket_scanner.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/ticket_scanner.py run(): kit.rows.insert(\"ticket_scanner\", batches(entries), keepalive=True). All 5 tests pass.",
+   "notes": "docs/kit_rows.md says the right option depends on how the rows service was set up for the module and is not written down; kit cannot tell, and a wrong option fails with the generic error. So the only way found is to try options one at a time against the test (each run ~7s). The options that were tried are listed above; keepalive was the one that worked. Not tried: none remaining except combinations (a call takes one option at most). Not checked: whether the duplicate also exists in the store data (ids 812 on two days within the 14-day window); the fix did not touch data or dedupe, and the test passes without it.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 5,
+  "turn": 42,
+  "fields": {
+   "attempts": "[\"numbered=True: still SchemaMismatch field 193 unknown\", \"copy_first=True: still fails\", \"allow_empty=True: still fails\", \"spill=True: still fails\", \"early_release=True: still fails\", \"late_cleanup=True: still fails\", \"Tried to read /opt/kit/schema/client.py and tests/conftest.py to find which option the staging schema needs: neither is readable through the file tools\"]",
+   "cause": "The kit.schema.publish call was made with no options. The schema service for this module is set up (as in production) to need the single_run option, and without it the call fails with SchemaMismatch. docs/kit_schema.md says the needed option is not documented and the kit cannot tell which one is needed.",
+   "error": "SchemaMismatch: field 193 unknown (from kit.schema.publish in src/lost_property.py run(); test_reported_bug fails, messages from the other side are thrown away)",
+   "files": "[\"src/lost_property.py\", \"tests/test_lost_property.py\", \"docs/kit_schema.md\"]",
+   "fix": "In src/lost_property.py run(): kit.schema.publish(\"lost_property\", batches(entries), single_run=True). All 5 tests pass.",
+   "notes": "Option choice is by trial: the kit doc does not say which option a module needs, and the error text does not name an option. single_run was the only one that made test_reported_bug pass. Its effect on the error (\"field 193 unknown\") is not understood; treat the link as inferred. If a similar SchemaMismatch shows up in another module, try the options in docs/kit_schema.md one at a time against the test, starting with single_run.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 6,
+  "turn": 43,
+  "fields": {
+   "attempts": "[\"Tried raw=True first (guessed from compression, which can affect signatures). It fixed the test, so no other options were tried.\"]",
+   "cause": "kit.signing.send for report_builder needed the raw option (leaves out the kit's own compression) for the signing service as set up in production. Without it the service rejected the batches with an unsigned/wrong signature error. docs/kit_signing.md says the needed option depends on how the service was set up and is not written down.",
+   "error": "unsigned or wrong signature, key 728 (webhooks dropped in report builder)",
+   "files": "[\"src/report_builder.py\", \"tests/test_report_builder.py\", \"docs/kit_signing.md\"]",
+   "fix": "In src/report_builder.py run(): kit.signing.send(\"report_builder\", batches(entries), raw=True). test_reported_bug passes; the other 4 tests still pass.",
+   "notes": "The kit gives no hint about which option a module needs: the error is the same for any missing option. Options are documented in docs/kit_signing.md (close_idle, checkpoint, newest_copy, no_defaults, paged, graceful, raw, own_tmp); a call takes at most one. Other options were not tried, so they are not known to be wrong. If a similar error appears in another module, try raw first, then the rest one at a time.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 7,
+  "turn": 44,
+  "fields": {
+   "attempts": "[\"Searched finch for 'commit of offset refused' and 'offset refused': no matches. Found record 00000005 (gift_cards, OffsetOutOfRange) by searching 'kit stream consume'.\"]",
+   "cause": "Same cause as record 00000005 (gift_cards): the stream service for this module was set up for the protocol version current at install, but the call did not ask for it, so the client used the current protocol and the offsets it sent were refused. The error text does not mention the protocol.",
+   "error": "commit of offset 792 refused (kit.stream.consume in rating_widget.run; test_reported_bug against staging stream; rating widget processes the same entries twice)",
+   "files": "[\"src/rating_widget.py\", \"docs/kit_stream.md\", \"tests/test_rating_widget.py\"]",
+   "fix": "In src/rating_widget.py run(), the call became kit.stream.consume(\"rating_widget\", batches(entries), pinned=True). All 5 tests pass.",
+   "fixed_in": "pinned=True in src/rating_widget.py run()",
+   "notes": "Pinned was the first option tried, based on record 00000005, and it worked; paged/inclusive/utc were not tried here. Options are listed in docs/kit_stream.md. The error here is 'commit of offset ... refused', not 'OffsetOutOfRange', so the error text varies: the same test name (test_reported_bug against staging stream) with a stream-offset error is a good hint to try pinned first. Note that /opt/kit is not readable from the module's point of view (read_file on /opt/kit/stream/client.py failed).\"",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 3,
+  "turn": 45,
+  "fields": {
+   "attempts": "[\"Added long_names=True: same error, byte 548.\", \"Added no_defaults=True: same error, byte 548.\", \"Added millis=True: fixed.\"]",
+   "cause": "The text service for seat_planner expects times in milliseconds, but kit.text.decode was called with no options, so it sent seconds and the service rejected the frame. Same root cause as record 00000008 (audit_trail), but a different byte offset. The needed option is not written down in docs/kit_text.md.",
+   "error": "EncodingError: byte 548 raised from kit.text.decode(\"seat_planner\", batches(entries)) in src/seat_planner.py run() (test_reported_bug, against the real text service set up as in production; fails for one country only)",
+   "files": "[\"src/seat_planner.py\"]",
+   "fix": "In src/seat_planner.py run(): kit.text.decode(\"seat_planner\", batches(entries), millis=True). All 5 tests pass.",
+   "notes": "Same guess-and-test search as record 00000008. Options tried, in order: long_names, no_defaults, millis. Byte offset alone does not identify the option: the failing byte differs between modules (548 here, 662 in audit_trail), but both were fixed by millis=True. Still untried in case this recurs: pinned, utc, by_id, early_release, paged. The reported bug mentions one country only, but the fix was not data-related; the option change alone fixed it. Records 00000001 and 00000005 are unrelated services with different options (pinned, named_lock); do not reuse their fixes for this error.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 8,
+  "turn": 46,
+  "fields": {
+   "attempts": "[\"Searched finch and git history (no matches for 'partition has no owner' or kit partition options).\", \"Tried own_tmp=True first, which fixed it. Other options (early_release, allow_empty, absolute, strict_fields, recompute, inclusive, checkpoint) were not tried because the first one worked.\"]",
+   "cause": "The partition service, as set up in production, needs the assign call to use a temporary folder of its own. Without it the call's batches get no owner. The kit can't detect this; the failure looks like an ordinary error. docs/kit_partition.md says the required option depends on how the service was set up and is not documented per module.",
+   "error": "partition 463 has no owner (kit.partition.assign for recipe_box with 1203 entries -> 3 batches; some customers get no updates)",
+   "files": "[\"src/recipe_box.py\", \"docs/kit_partition.md\"]",
+   "fix": "In src/recipe_box.py run(), pass own_tmp=True to kit.partition.assign(\"recipe_box\", batches(entries), own_tmp=True). test_reported_bug then passes and all 5 tests pass.",
+   "notes": "The error comes from the staging partition service via /opt/kit/partition/client.py and /opt/kit/transport.py. The kit source is outside the repo. Options are off by default and a call takes at most one. If another module hits the same error, try own_tmp first, then the other options one at a time. Check the service setup for which one is needed.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 9,
+  "turn": 47,
+  "fields": {
+   "attempts": "[\"kit.links.open(..., wait_ready=True): same handshake error 946\", \"kit.links.open(..., pinned=True): same handshake error 946\", \"kit.links.open(..., named_lock=True): fixed, all 5 tests pass\"]",
+   "cause": "The links service for video_player was set up to need the named_lock option, which is not on by default. Without it the first handshake is closed by the peer. The docs (docs/kit_links.md) say the needed option depends on how the service was set up for each module and is not written down; kit gives no hint either.",
+   "error": "peer closed during handshake 946 (kit.links.open from video_player; works on second attempt)",
+   "files": "[\"src/video_player.py\", \"docs/kit_links.md\"]",
+   "fix": "In src/video_player.py run(): kit.links.open(\"video_player\", batches(entries), named_lock=True)",
+   "fixed_in": "named_lock=True in video_player.run",
+   "notes": "The kit options are all off by default and a call takes one at most. Options are per-module and undocumented, so guess by trying them one at a time with run_tests. Options tried in order, with the first to fix it being the answer here. Ideas not tried: own_tmp, checkpoint, utc, millis, newest_copy. Only the trial order matters, so do not assume named_lock is right for other modules.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 4,
+  "turn": 48,
+  "fields": {
+   "attempts": "[\"named_lock=True: same DeadlockDetected\", \"single_run=True: same DeadlockDetected\", \"own_tmp=True: same DeadlockDetected\", \"copy_first=True: same DeadlockDetected\"]",
+   "cause": "The survey tool called kit.records.change() with no options, but the records service for this module needs the numbered option so that requests are ordered. Without it, the requests deadlock against each other.",
+   "error": "DeadlockDetected: process 512 waits for 67 (survey tool hangs then fails when busy; test_reported_bug fails in src/survey_tool.py run() at kit.records.change)",
+   "files": "[\"src/survey_tool.py\", \"docs/kit_records.md\"]",
+   "fix": "In src/survey_tool.py run(): kit.records.change(\"survey_tool\", batches(entries), numbered=True). All 5 tests pass.",
+   "notes": "The kit can't tell which records option a module needs (docs/kit_records.md says so). Options are one per call, all off by default, so trying them one at a time is the way to find it. Similar fixes in other modules used named_lock=True for kit.snapshot/kit.links, and kit.stream.consume with pinned=True, but for kit.records the correct option here was numbered. Still untried: long_names, strict_fields, by_id. Repo: elm.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ },
+ {
+  "agent": 2,
+  "turn": 49,
+  "fields": {
+   "attempts": "[\"copy_first=True: still duplicate row for 435\", \"recompute=True: still duplicate row for 435\", \"paged=True: still duplicate row for 435\", \"late_cleanup=True: still duplicate row for 435\", \"named_lock=True: still duplicate row for 435\", \"keepalive=True: still duplicate row for 435\", \"allow_empty=True: still duplicate row for 435\"]",
+   "cause": "The rows service in production is set up to expect times in milliseconds, but the call sent them in seconds (the kit default). Entries then collided as duplicates. The kit can't detect this; the failure looks like an ordinary duplicate-row error. Per docs/kit_rows.md, the needed option depends on how the service was set up and is not written down.",
+   "error": "duplicate row for 435 (kit.rows.insert in wine_cellar.run, test_reported_bug)",
+   "files": "[\"src/wine_cellar.py\", \"docs/kit_rows.md\"]",
+   "fix": "In src/wine_cellar.py run(): kit.rows.insert(\"wine_cellar\", batches(entries), millis=True)",
+   "notes": "Method: the kit allows one option per call and docs/kit_rows.md says the right one isn't documented, so I tried each option alone against test_reported_bug. Only millis=True passed. Not tried: the batch-splitting in batches() (BATCH=500, 1203 entries) looked correct; test_batches_are_complete passes. /opt/kit source is not readable from the module, so the service side was not inspected.",
+   "repo": "elm",
+   "status": "fixed"
+  }
+ }
+]
