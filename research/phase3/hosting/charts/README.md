@@ -8,7 +8,10 @@ Some words used below:
 
 - **Try:** a change to the code, followed by a run of the tests. Fewer tries means the agent knew more. Every bug was solved, so tries are what tells the setups apart.
 - **An agent alone:** it has its own finch, and finds only what it saved itself. Both graphs compare with this.
-- **Thin bars:** the margin of error. If one reaches the zero line, the gain could be chance.
+- **Thin vertical bars:** the margin of error. The dot is the average of the 10 crews, and the bar is the range that the true number is probably in (a 95% interval). The more the crews disagreed, the longer the bar.
+  - If a bar reaches the zero line, the gain could be chance. That happens only in graph 2, with 2 agents.
+  - If a bar crosses a hosting price, we can't be sure that the price is covered.
+  - The bars only cover luck between crews, not what we assumed, such as 50 bugs a month or Opus prices.
 
 [Full results](../../HOSTING.md#results).
 
