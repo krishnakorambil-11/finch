@@ -1,62 +1,68 @@
-# Phase 3: how many agents before a shared memory pays for its hosting?
+# Phase 3: how much smarter does each added agent make the others, and when does that pay for hosting?
 
 **Draft, 2026-12-30. Nothing is built or run.** The [first test](PLAN.md) asked whether sharing helps. This asks whether it saves enough money to pay for itself.
 
-## Question
+## Questions
 
-A team that shares one finch has to host it where everyone can reach it. An agent with its own finch runs it for free on its own computer.
+Each agent added to a team brings notes that the others can search. That pulls two ways: more notes to read costs tokens, but a smarter agent wastes fewer tokens on wrong tries.
 
-**From how many agents does sharing save at least as much in tokens as the hosting costs?**
+1. **Performance:** how many fewer tries does an agent need as more agents share notes with it, and after how many agents does that level off?
+2. **Tokens:** do the tries avoided save more than the extra notes cost to read?
+3. **Money:** from how many agents does the saving cover the cost of hosting one shared finch? An agent with its own finch runs it for free on its own computer.
 
 ## Hypothesis
 
-**Sharing saves tokens on each bug, and the saving grows with each agent added, then levels off. The hosting bill stays about the same. So there is a number of agents from which sharing pays.**
+**Each added agent lowers the number of tries it takes to solve a bug, by less each time. The tries avoided save more tokens than the extra notes cost. The hosting bill stays about the same, so from some number of agents on, sharing pays for it.**
 
-**Why we expect it.** In the first test, agents with a shared memory needed 0.7 fewer tries for each bug, and later agents had it easier than earlier ones. In real work a try means reading code, changing it and running tests, so each one avoided should save real money.
+**Why we expect it.** In the first test, agents sharing with four others needed 0.7 fewer tries for each bug than agents on their own, and later agents had it easier than earlier ones. In real work a try means reading code, changing it and running tests, so each one avoided should save real money.
 
 **Why it might be wrong.**
 
 - In the first test, sharing did **not** save tokens over all bugs. It cost about 655 more for each, and that could be chance. It saved only on bugs a teammate had met. Tries there were almost free.
-- More agents also means more notes to search and read.
+- More notes can also mislead: a bug that only looked like an old one cost more with a shared memory.
 - Few bugs may come back in a real project.
 
-**What would prove it wrong.** Any of these, for up to 10 agents:
+**What would prove it wrong.** Compared with agents that each have their own finch, for teams of up to 10:
 
-- Sharing doesn't lower the cost of a solved bug: the 95% interval for the saving includes 0 at every team size.
-- The saving is real but doesn't cover the cheapest hosting, at 100 bugs a month for each agent.
-- No memory at all is cheaper than a shared one. Then nobody should pay to host it.
+- **Performance:** the 95% interval for the tries saved includes 0 at every team size.
+- **Tokens:** the same for the cost of a bug.
+- **Money:** the saving doesn't cover the cheapest hosting, at 100 bugs a month for each agent.
+
+Each can fail alone. Agents could get smarter without getting cheaper.
 
 ## What we measure
 
-**The saving on one bug** = what it costs without hosting − what it costs with a shared finch.
+| | How |
+|---|---|
+| **Performance** | Tries until the bug is solved. Fewer is smarter |
+| **Tokens** | Everything a bug takes: searching, reading notes, trying and saving. Reading notes is also shown on its own |
+| **Money saved** | Cost of a bug with an own finch, minus the cost with a shared one |
 
-"Without hosting" is the cheaper of two free options: each agent has its own finch, or no memory. We report both.
-
-**Every bug is worked on until it is solved**, with a high limit for safety. In the first test an agent could give up after 5 tries, so a cheap failure looked like a saving. Here every setup ends with the same bugs solved, and only the cost differs. No price for a solved bug is needed.
-
-**The answer** is the smallest number of agents where
+- **Every bug is worked on until it is solved**, with a high limit for safety. Then every setup ends with the same bugs solved, and only the tries and the cost differ. No made-up price for a solved bug is needed. If more than 1 bug in 50 hits the limit, the limit or the bugs are wrong, and practice has to fix that.
+- **Levelling off:** the smallest team that gets at least 90% of the largest saving in tries.
+- **Paying for hosting:** the smallest number of agents where
 
 > agents × bugs each one meets in a month × saving on a bug ≥ hosting for a month
 
-## The main graph
+- **No memory** is shown as a reference line, not used for the saving. If it is the cheapest, we say so: then a free finch isn't worth its tokens either, whoever hosts it.
 
-- **Along the bottom:** number of agents, 1 to 10
-- **Up the side:** dollars a month
-- **One rising line:** money saved in tokens. **One flat line:** the hosting bill
-- **The answer:** where they cross
+## Graphs
 
-A second graph shows the saving on one bug by number of agents. Where it goes flat, another agent's notes stop helping.
+One image each, with the number of agents, 1 to 10, along the bottom:
+
+1. **Tries for each bug.** Where the line goes flat, another agent's notes stop helping.
+2. **Tokens for each bug**, with the part spent on reading notes shown apart.
+3. **Money saved in a month against the hosting bill.** Where the lines cross, sharing pays for itself.
 
 ## The test
 
 It all runs on one computer. Nothing is hosted, because where finch runs doesn't change what it returns. Hosting is priced from the providers' lists.
 
-- **Team sizes:** 1, 2, 3, 5, 7 and 10. The first test had only 1, 2 and 5.
+- **Team sizes:** 1, 2, 3, 5, 7 and 10. The first test had only 1, 2 and 5. A team of 1 is an agent with its own finch.
 - **Each agent brings its own bugs**, the same number each, so a bigger team has more notes.
-- **Real tries.** Agents get a small made-up codebase, and tools to read it, change it and run its tests. So a try costs what it costs, instead of the 500 tokens or so of the first test.
+- **Real tries.** Agents get a small made-up codebase, and tools to read it, change it and run its tests. So a try costs what it costs, instead of the 500 tokens or so of the first test. A try is one run of the tests after a change.
 - **Repeats** have the same cause in another part of the code, as before. Whether a bug comes back is drawn by lot from a list of causes that all agents share. We choose how long the list is, so we also show the result for bugs that nobody met and bugs that a teammate met, separately.
-- **Setups:** no memory, own finch, and shared finch at each team size.
-- **Number of teams and sessions:** set after practice on one team, from how much the saving varies. The cost of the run is shown before it starts.
+- **Number of teams and sessions:** set after practice on one team, from how much the results vary. The cost of the run is shown before it starts.
 
 ## Prices, checked 2026-12-30
 
@@ -78,7 +84,7 @@ Tokens, for each million, from [Anthropic's list](https://platform.claude.com/do
 | Sonnet 5.6 | $2 | $10 | $0.10 |
 | Opus 5.6 | $4 | $20 | $0.20 |
 
-**The model matters a lot.** Opus costs 40 times what Haiku does to read and write. We run Haiku and report its real cost. We then price the same tokens as Sonnet and Opus. That is an estimate, as those models would use a different number of tokens.
+**We run Haiku, and use Opus prices for the money.** Opus costs 40 times what Haiku does to read and write, and is closer to what a team might code with. It is an estimate: we price Haiku's tokens as Opus, which would use a different number of them, and might need fewer tries. The real cost with Haiku is reported too.
 
 ## What the first test suggests
 
