@@ -1,6 +1,6 @@
 """Draw what each added agent brings, one image for each graph.
 
-    python research/causal/chart_hosting.py research/phase3/hosting research/phase3/hosting/charts
+    python research/causal/chart_hosting.py research/results/agents research/graphs
 """
 
 from __future__ import annotations
@@ -59,8 +59,8 @@ def main() -> None:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     results, folder = Results(read_results(Path(sys.argv[1]))), Path(sys.argv[2])
-    draw("1-performance", lambda ax: performance(ax, results), folder)
-    draw("2-money", lambda ax: money(ax, results), folder)
+    draw("2-agents", lambda ax: performance(ax, results), folder)
+    draw("3-money", lambda ax: money(ax, results), folder)
 
 
 if __name__ == "__main__":

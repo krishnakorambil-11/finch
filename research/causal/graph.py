@@ -1,7 +1,8 @@
 """Facts and what caused them, and the questions a cause graph can answer.
 
 This decides what the right answers are, so it is kept simple rather than fast.
-research/phase1/GRAPH.md has the rules.
+A fact is orphaned when it is live and had causes, but every one is
+retired, deleted or itself orphaned. One surviving cause is enough.
 """
 
 from __future__ import annotations

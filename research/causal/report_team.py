@@ -1,4 +1,4 @@
-"""Score the test of shared memory, by the rules in phase3/PLAN.md.
+"""Score the test of shared memory, by the rules in research/README.md.
 
     python research/causal/report_team.py research/data/team
 

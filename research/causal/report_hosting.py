@@ -1,4 +1,4 @@
-"""Score the test of team size, by the rules in phase3/HOSTING.md.
+"""Score the test of team size, by the rules in research/README.md.
 
     python research/causal/report_hosting.py research/data/hosting
 

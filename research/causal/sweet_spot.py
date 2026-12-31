@@ -1,9 +1,9 @@
-"""Work out how much overhead is worth it, from phase 1's saved results.
+"""Work out how much overhead is worth it, from the first tests' saved results.
 
     python research/causal/sweet_spot.py research/data/recording-3
 
 Takes the folder of projects used in the recording test, which
-phase1/RECORDING.md says how to make.
+research/README.md says how to make.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from report_recording import analyse
 from run import read_results
 from score import score
 
-RESULTS = Path(__file__).resolve().parents[1] / "phase1" / "results"
+RESULTS = Path(__file__).resolve().parents[1] / "results"
 ENOUGH = 0.9  # The sweet spot is the smallest budget giving this share of the full score.
 
 
@@ -69,7 +69,7 @@ def main() -> None:
         sys.exit(__doc__)
     lines = (RESULTS / "recording" / "recording.jsonl").read_text(encoding="utf-8").splitlines()
     _, answers = analyse(Path(sys.argv[1]), RESULTS / "recording")
-    budgets(read_results(RESULTS / "pilot"))
+    budgets(read_results(RESULTS / "graph"))
     payback([json.loads(line) for line in lines], answers)
 
 

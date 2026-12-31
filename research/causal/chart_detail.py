@@ -1,6 +1,6 @@
 """Draw how much detail is worth saving.
 
-    python research/causal/chart_detail.py research/phase1/results/detail research/phase1/charts
+    python research/causal/chart_detail.py research/results/detail research/graphs
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def main() -> None:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     results = Results(Path(sys.argv[1]))
-    draw("performance-by-level", lambda ax: performance(ax, results), Path(sys.argv[2]), (8.5, 5.5))
+    draw("1-detail", lambda ax: performance(ax, results), Path(sys.argv[2]), (8.5, 5.5))
 
 
 if __name__ == "__main__":
