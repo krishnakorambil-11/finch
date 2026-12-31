@@ -11,6 +11,8 @@ It remembers two things:
 - **Bugs.** The error, what was tried, the cause, the fix, and the commits involved. Every version of a record is kept, so any change or delete can be undone.
 - **Git commits** you import. Their messages, dates and file names, but no code.
 
+**Research:** does a memory like this actually help Claude? I tested how much detail is worth saving about a bug, and what happens when several agents share one finch. The results and graphs are in the [`research` folder on the `causal-memory-plan` branch](https://github.com/krishnakorambil-11/finch/tree/causal-memory-plan/research).
+
 ## Example
 
 Suppose this bug was saved a while ago, and the container has been replaced since. In a new session, without mentioning finch:
