@@ -48,6 +48,7 @@ Claude read the conversation in which a bug was found and fixed, then saved it a
 - 6 projects of 4 bugs, with 12 other bugs already in the memory.
 - 10 tasks for each project, each in a new session: what fixed it, what would show that it's the same cause, what to try when that fix is gone, what would make a rejected idea possible, and a bug that isn't in the memory. Two of each, with four choices or "nothing on record settles this".
 - A "perfect" setup had level 4 records without mistakes, to tell losses in saving from losses in use.
+- The memory was a stand-in with finch's search rules, not finch itself.
 - 516 sessions, $0.34.
 
 **How the sweet spot was decided, before the run:** a right answer is worth 20,000 tokens, and a saved bug is used 2.5 times. A level is a clear winner if it is best in at least 90% of 10,000 resamples of the projects.
@@ -118,7 +119,7 @@ Claude read the conversation in which a bug was found and fixed, then saved it a
 
 ### The test
 
-A team is five agents who take turns on one made-up codebase. Each meets 5 bugs. An agent gets the error, 8 changes it could make, and 5 tries. Which change works is drawn by lot, so it can't be worked out from general knowledge. Then it saves what it learned, with every field. The memory is finch itself.
+A team is five agents who take turns on one made-up codebase. Each meets 5 bugs. An agent gets the error, 8 changes it could make, and 5 tries. Which change works is drawn by lot, so it can't be worked out from general knowledge. Then it saves what it learned, with every field. The memory is finch itself, with the server from [`fix/save-debug-fields`](https://github.com/krishnakorambil-11/finch/tree/fix/save-debug-fields) (`29382df`), which has the changes that the test of detail led to.
 
 | Setup | What an agent can search |
 |---|---|
@@ -218,6 +219,7 @@ Worked out afterwards: Team would equal None if each try cost about 12,700 token
 - **Every bug is worked on until it is solved**, so only the tries and the cost differ.
 - **Repeats** come from a list of 20 causes that all agents share. So with 10 agents, about 6 bugs in 10 had been met before by someone, and with one agent 1 in 10.
 - **Levelling off** means the smallest size with at least 90% of the largest saving in tries.
+- The memory is finch itself, with the same server as in the test above.
 - 3,500 sessions, $13.32. Every bug was solved, and no agent ran out of turns.
 
 It all ran on one computer. Hosting is only priced from lists, because where finch runs doesn't change what it returns. An agent with its own finch runs it for free.
@@ -387,7 +389,7 @@ With perfect records, the same questions scored 1.00.
 
 ## What it means for finch
 
-1. **Keep every field, and have Claude fill them all in.** `save_debug` should ask for rejected ideas and why, and say what doesn't belong in each field.
+1. **Keep every field, and have Claude fill them all in.** `save_debug` never asked for rejected ideas, which took right answers from 87% to 98% in the test of detail. The [`fix/save-debug-fields`](https://github.com/krishnakorambil-11/finch/tree/fix/save-debug-fields) branch asks for them, says what belongs in each field, and accepts lists that Claude writes as text. It isn't in `main` yet.
 2. **Share the memory.** Agents with a shared one need fewer tries and solve more.
 3. **Make it cheaper before making it smarter.** Fewer searches and shorter records would help more than better matching. None of the ways to do that has been tested.
 4. **Use it where a wrong try is expensive.** For bugs fixed in a few cheap guesses, it isn't worth its tokens.
