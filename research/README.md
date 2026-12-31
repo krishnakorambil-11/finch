@@ -389,7 +389,7 @@ With perfect records, the same questions scored 1.00.
 
 ## What it means for finch
 
-1. **Keep every field, and have Claude fill them all in.** `save_debug` never asked for rejected ideas, which took right answers from 87% to 98% in the test of detail. The [`fix/save-debug-fields`](https://github.com/krishnakorambil-11/finch/tree/fix/save-debug-fields) branch asks for them, says what belongs in each field, and accepts lists that Claude writes as text. It isn't in `main` yet.
+1. **Keep every field, and have Claude fill them all in.** `save_debug` never asked for rejected ideas, which took right answers from 87% to 98% in the test of detail. It now asks for them, says what belongs in each field, and accepts lists that Claude writes as text. That came from the [`fix/save-debug-fields`](https://github.com/krishnakorambil-11/finch/tree/fix/save-debug-fields) branch, and is in `main` since 2026-12-30.
 2. **Share the memory.** Agents with a shared one need fewer tries and solve more.
 3. **Make it cheaper before making it smarter.** Fewer searches and shorter records would help more than better matching. None of the ways to do that has been tested.
 4. **Use it where a wrong try is expensive.** For bugs fixed in a few cheap guesses, it isn't worth its tokens.
