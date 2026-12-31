@@ -59,8 +59,8 @@ def main() -> None:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     results, folder = Results(read_results(Path(sys.argv[1]))), Path(sys.argv[2])
-    draw("1-performance", lambda ax: performance(ax, results), folder=folder)
-    draw("2-money", lambda ax: money(ax, results), folder=folder)
+    draw("1-performance", lambda ax: performance(ax, results), folder)
+    draw("2-money", lambda ax: money(ax, results), folder)
 
 
 if __name__ == "__main__":

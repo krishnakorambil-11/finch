@@ -72,13 +72,9 @@ Net value = right answers × what one is worth − overhead. This is the net ben
 
 Run on 2026-12-25: 516 sessions, $0.34 at list prices, every answer readable. **The sweet spot is level 4: the error, fix, cause, failed tries and rejected ideas.** It was best in 99% of resamples, so by the rule above it is clear.
 
-![Right answers against overhead, one point for each level](charts/detail-1-score-and-overhead.png)
+![Right answers by level of detail, with the extra tokens for each](charts/performance-by-level.png)
 
-![Value left after overhead, for each level](charts/detail-2-sweet-spot.png)
-
-![The best level for different assumptions](charts/detail-3-which-level.png)
-
-[How to read each graph](charts/README.md).
+[How to read the graph](charts/README.md).
 
 | Level | Right | Overhead for each task | Net value |
 |---|---|---|---|
@@ -111,14 +107,15 @@ Both conditions for the test to count were met: perfect records got 100%, and le
 - **The curve never flattened within finch's fields.** Level 4 is the most detail that finch has fields for, so more fields might still pay. What didn't pay was everything.
 - **The 99% is only about which projects were drawn**, not about the assumptions. Half the 10 tasks need a detail that was put in the test for them. Shares like "1 in 27" don't depend on that mix.
 - **Few uses change the answer.** Worked out afterwards: at 20,000 tokens a right answer, saving at level 4 pays off over saving nothing once a bug is used about 0.35 times, or one use for every three bugs saved.
-- **Don't read "whole conversation" in the third chart as advice.** It wins there for rarely used bugs because these conversations are only about 6,000 characters. Worked out afterwards: at 5 times that length, it never wins.
+- **The best level depends on two guesses**, what a right answer is worth and how often a saved bug is used. If a bug is used 2.5 times, level 4 is best from 10,000 tokens a right answer, and saving nothing up to 5,000. `report_detail.py` prints the rest.
+- **For bugs used once or less, the whole conversation can come out best. Don't read that as advice.** It does because these conversations are only about 6,000 characters. Worked out afterwards: at 5 times that length, it never wins.
 - The leak check found the reason for a rejected idea in 4 of 24 records at level 3. That makes level 3 look slightly better than it is.
 - The other limits above still hold: made-up conversations, one small model, 6 projects.
 
 ### Changes of plan
 
 - The run stopped after 375 tasks, when Claude Code updated itself, and went on with the other 45. All sessions used version 2.1.358.
-- The chart was designed after saving had started, on practice data.
+- The chart was designed after saving had started, on practice data. On 2026-12-30 it was replaced by a simpler one, of right answers for each level. The value of each level is in the table above.
 
 ### What it means for finch
 

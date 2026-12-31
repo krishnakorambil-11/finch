@@ -10,6 +10,8 @@ How should an agent's memory work, to get the most right answers for the least o
 | [3: shared memory](phase3/HOSTING.md) | How much smarter does each added agent make the others, and from how many does that pay for hosting a shared finch? | [35% fewer tries with 10 agents sharing, and each one adds less after 5](phase3/HOSTING.md#results). At Opus prices and 50 bugs a month each, about 7 agents pay for a $6 server. But no memory at all is still the cheapest |
 | 3, [first test](phase3/PLAN.md) | Do agents that share a memory solve repeat bugs with less work than agents with their own? | [Yes, a little less, and they solve more](phase3/PLAN.md#results): 75% against 63% overall. But when a wrong try is cheap, as in this test, no memory at all is the better deal |
 
+The three main graphs, explained in plain words: [how much detail to save](phase1/charts/README.md), and [what each added agent brings and when it pays for hosting](phase3/hosting/charts/README.md).
+
 Phase 1 is done on made-up conversations. Real ones are still to be tested.
 
 ## Why there is no phase 2
@@ -24,7 +26,7 @@ Dropping it is not a claim that finch is as good or as fast as any of them. That
 
 ## Layout
 
-- `phase1/`: the phase's plan, data, results and [graphs](phase1/charts/README.md). Each phase gets its own folder.
+- `phase1/`, `phase3/`: each phase's plan, data, results and graphs.
 - `causal/`: the code that makes test projects, runs Claude sessions and scores answers. Phases share it.
 - `tests/`: tests of that code. They start no Claude sessions, and need `pip install -r server/requirements.txt`:
 

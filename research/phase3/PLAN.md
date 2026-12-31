@@ -132,7 +132,7 @@ python research/causal/report_team.py research/data/team
 
 ## Results
 
-**Sharing helps, but in this test no memory at all was still the better deal.** Run on 2026-12-28: 12 teams, 1,800 sessions, $3.43. None failed or ran out of turns. [Graphs, each explained](charts/README.md).
+**Sharing helps, but in this test no memory at all was still the better deal.** Run on 2026-12-28: 12 teams, 1,800 sessions, $3.43. None failed or ran out of turns.
 
 | Setup | Bugs solved | Tries | Work for each bug | Value left at 20,000 a solved bug |
 |---|---|---|---|---|
@@ -175,6 +175,8 @@ That depends on how cheap guessing is. With this mix of bugs, Team would equal N
 
 These two numbers were not in the plan, and they stretch the results well past what was tested.
 
+How many bugs are repeats matters too. If 4 in 10 are, a shared memory wins once a try costs somewhere between 10,000 and 20,000 tokens more, or a solved bug is worth between 50,000 and 100,000. If only 1 in 10 are, it doesn't win even at 50,000 more for a try.
+
 **This differs from phase 1**, where saving every field was the sweet spot. There, half the tasks needed a detail that only the memory had, and each saved bug was assumed to be used 2.5 times. Here, an agent can also guess, and most bugs had not been met before.
 
 ### Search is the limit, mostly by what it costs
@@ -199,7 +201,7 @@ None of the ways to make finch cheaper has been tested.
 
 ### Changes to the plan
 
-- **The graphs** were made after the run had started but before anyone looked at a result: `chart_team.py`, drawn from practice data alone. "When sharing pays off" became two images, one for what a try costs and one for what a solved bug is worth. Both leave out bugs that the same agent had met before.
+- **The graphs** were made after the run had started but before anyone looked at a result: `chart_team.py`, drawn from practice data alone. "When sharing pays off" became two images, one for what a try costs and one for what a solved bug is worth. Both leave out bugs that the same agent had met before. On 2026-12-30 they were all removed, to keep only the main graphs, and what they showed is in the text above.
 - **Added after seeing the results:** Team minus Own and Everything minus Team in value, Team minus Own in bugs solved on those a teammate had met, and the two break-even numbers. `report_team.py` prints them apart.
 - **A mistake in the text above:** "Practice uses a team of its own, never the real six" should say twelve.
 
