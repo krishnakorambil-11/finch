@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -26,19 +27,22 @@ from typing import Annotated, Any, Literal
 import anyio.to_thread
 import finch_engine
 import uvicorn
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecurityMiddleware, TransportSecuritySettings
 from pydantic import BaseModel, BeforeValidator, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from access import AccessError, RequireToken, allowed_addresses, read_tokens
+from access import AccessError, RequireToken, allowed_addresses, read_tokens, user_of
+
+log = logging.getLogger("uvicorn.error")  # The one uvicorn shows.
 
 # Fields holding lists. The engine stores strings, so these are kept as JSON
 # arrays; their words are still indexed, since the punctuation is skipped.
 LIST_FIELDS = ("attempts", "files")
-TEXT_FIELDS = ("error", "status", "cause", "fix", "repo", "appeared_in", "fixed_in", "notes")
+TEXT_FIELDS = ("error", "status", "cause", "fix", "repo", "appeared_in", "fixed_in", "notes",
+               "saved_by")
 
 # A bug is open until it is fixed.
 Status = Literal["open", "fixed"]
@@ -116,6 +120,16 @@ def build_server(db: finch_engine.Database,
         except finch_engine.EngineError as error:
             raise ToolError(str(error)) from error
 
+    def user(context: Context) -> str:
+        # From the request itself: one Claude can't claim to be another.
+        return user_of(context.request_context.request)
+
+    def note(context: Context, done: str) -> None:
+        # A delete has no fields to put a name in, and a restored version keeps
+        # the name of who wrote it. So these go in the server's log.
+        if name := user(context):
+            log.info("%s %s", name, done)
+
     def require(id: str) -> dict[str, str]:
         fields = engine_call(db.read, id)
         if fields is None:
@@ -124,6 +138,7 @@ def build_server(db: finch_engine.Database,
 
     @server.tool()
     def save_debug(
+        context: Context,
         error: str,
         status: Status = "open",
         cause: str = "",
@@ -155,11 +170,13 @@ def build_server(db: finch_engine.Database,
             raise ToolError("error must not be empty")
         values = dict(error=error, status=status, cause=cause, fix=fix,
                       attempts=attempts, repo=repo, files=files,
-                      appeared_in=appeared_in, fixed_in=fixed_in, notes=notes)
+                      appeared_in=appeared_in, fixed_in=fixed_in, notes=notes,
+                      saved_by=user(context))
         return {"id": engine_call(db.create, to_fields(values))}
 
     @server.tool()
     def update_debug(
+        context: Context,
         id: str,
         error: str | None = None,
         status: Status | None = None,
@@ -185,14 +202,19 @@ def build_server(db: finch_engine.Database,
                        attempts=attempts, repo=repo, files=files,
                        appeared_in=appeared_in, fixed_in=fixed_in, notes=notes)
         record.update({k: v for k, v in changes.items() if v is not None})
+        record["saved_by"] = user(context)
         if not record.get("error"):
             raise ToolError("error must not be empty")
-        engine_call(db.update, id, to_fields(record))
-        return {"id": id, **record}
+        fields = to_fields(record)
+        engine_call(db.update, id, fields)
+        return {"id": id, **from_fields(fields)}
 
     @server.tool()
     def read_debug(id: str) -> dict[str, Any]:
-        """The current version of a record."""
+        """The current version of a record.
+
+        saved_by, if there, is whose token wrote this version.
+        """
         return {"id": id, **from_fields(require(id))}
 
     @server.tool()
@@ -228,16 +250,18 @@ def build_server(db: finch_engine.Database,
                  "record": from_fields(v.fields)} for v in versions]
 
     @server.tool()
-    def delete_debug(id: str) -> dict[str, Any]:
+    def delete_debug(context: Context, id: str) -> dict[str, Any]:
         """Hide a record from reads and searches. restore_debug undoes it."""
         require(id)
         engine_call(db.delete, id)
+        note(context, f"deleted bug {id}")
         return {"id": id, "deleted": True}
 
     @server.tool()
-    def restore_debug(id: str, sequence: int) -> dict[str, Any]:
+    def restore_debug(context: Context, id: str, sequence: int) -> dict[str, Any]:
         """Make the version current as of sequence current again."""
         engine_call(db.restore, id, sequence)
+        note(context, f"restored bug {id} to version {sequence}")
         return {"id": id, **from_fields(require(id))}
 
     @server.tool()

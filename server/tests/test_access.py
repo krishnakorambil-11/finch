@@ -8,9 +8,12 @@ import sys
 import threading
 import urllib.error
 import urllib.request
+from contextlib import asynccontextmanager
+from functools import cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import httpx2
 import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
@@ -23,6 +26,7 @@ import access
 ACCESS = Path(access.__file__)
 
 
+@cache  # Starting Python for each takes seconds.
 def new_token(name):
     """A token and its line, as the user gets them."""
     output = subprocess.run([sys.executable, str(ACCESS), name], check=True,
@@ -33,12 +37,12 @@ def new_token(name):
 @pytest.fixture
 def hosted(tmp_path):
     alice, alice_line = new_token("alice")
-    _, bob_line = new_token("bob")
+    bob, bob_line = new_token("bob")
     tokens = tmp_path / "tokens.txt"
     tokens.write_text(f"# The team\n{alice_line}\n\n{bob_line}\n")
     server = RunningServer(tmp_path / "db", "0.0.0.0", [
         "--tokens", str(tokens), "--public-host", "finch.example.com"])
-    server.token = alice
+    server.token, server.bob = alice, bob
     server.hash = alice_line.split()[1]
     try:
         yield server
@@ -94,13 +98,38 @@ def test_only_the_public_address_is_added(hosted):
                       Origin="https://evil.example", **good) == 403
 
 
+@asynccontextmanager
+async def connect(server, token):
+    async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http:
+        async with Client(streamable_http_client(server.url, http_client=http)) as claude:
+            yield claude
+
+
+@pytest.mark.anyio
+async def test_records_who_saved_each_version(hosted):
+    async with connect(hosted, hosted.token) as alice, connect(hosted, hosted.bob) as bob:
+        id = (await call(alice, "save_debug", error="shared bug"))["id"]
+        assert (await call(bob, "read_debug", id=id))["saved_by"] == "alice"
+        assert (await call(bob, "update_debug", id=id, fix="done"))["saved_by"] == "bob"
+        versions = await call(alice, "read_debug_versions", id=id)
+        assert [v["record"]["saved_by"] for v in versions] == ["bob", "alice"]
+        # Nobody can sign as someone else.
+        await bob.call_tool("update_debug", {"id": id, "notes": "x", "saved_by": "alice"})
+        assert (await call(bob, "read_debug", id=id))["saved_by"] == "bob"
+        for tool in (await bob.list_tools()).tools:
+            assert not {"context", "saved_by"} & set(tool.input_schema["properties"]), tool.name
+        # Deletes and restores are in the server's log.
+        await call(bob, "delete_debug", id=id)
+        await call(alice, "restore_debug", id=id, sequence=versions[1]["sequence"])
+    log = hosted.log.read_text()
+    assert f"bob deleted bug {id}" in log and f"alice restored bug {id}" in log
+
+
 @pytest.mark.anyio
 async def test_claude_connects_with_a_token(hosted):
-    import httpx2
-    async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {hosted.token}"}) as http:
-        async with Client(streamable_http_client(hosted.url, http_client=http)) as claude:
-            id = (await call(claude, "save_debug", error="shared bug"))["id"]
-            assert (await call(claude, "read_debug", id=id))["error"] == "shared bug"
+    async with connect(hosted, hosted.token) as claude:
+        id = (await call(claude, "save_debug", error="shared bug"))["id"]
+        assert (await call(claude, "read_debug", id=id))["error"] == "shared bug"
     # Nothing secret ends up in the server's log.
     assert hosted.token not in hosted.log.read_text()
 

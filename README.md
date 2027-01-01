@@ -108,7 +108,7 @@ claude mcp add --transport http --scope user finch https://finch.example.com/mcp
 
 To import commits, put the token in the `FINCH_TOKEN` environment variable and add `--url https://finch.example.com`.
 
-To cancel or add a token, change `tokens.txt` and run `docker compose -f compose.hosted.yaml restart finch`. Everyone with a token can read, change and delete every record. Deletes can be undone.
+To cancel or add a token, change `tokens.txt` and run `docker compose -f compose.hosted.yaml restart finch`. Everyone with a token can read, change and delete every record. Deletes can be undone. Each version of a record says whose token saved it, and the server's log says who deleted or restored one.
 
 ## Rules
 

@@ -30,6 +30,10 @@ HASH = re.compile(r"[0-9a-f]{64}")
 HOST = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
 
 
+# Where a request carries the name its token belongs to.
+USER = "finch.user"
+
+
 class AccessError(Exception):
     pass
 
@@ -102,11 +106,17 @@ class RequireToken:
         if scope["type"] == "http" and (scope["method"], scope["path"]) == ("GET", "/health"):
             return await self.app(scope, receive, send)
         scheme, _, token = Headers(scope=scope).get("authorization", "").partition(" ")
-        if scheme.lower() != "bearer" or hash_token(token.strip()) not in self.names:
+        name = self.names.get(hash_token(token.strip()))
+        if scheme.lower() != "bearer" or name is None:
             refusal = JSONResponse({"error": "this finch needs a valid token"}, 401,
                                    {"WWW-Authenticate": "Bearer"})
             return await refusal(scope, receive, send)
-        await self.app(scope, receive, send)
+        await self.app({**scope, USER: name}, receive, send)
+
+
+def user_of(request) -> str:
+    """Whose token a request carried, or nothing if none was needed."""
+    return request.scope.get(USER, "") if request is not None else ""
 
 
 def main() -> None:
