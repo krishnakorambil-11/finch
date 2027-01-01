@@ -1,0 +1,44 @@
+# finch for a team, on a server others can reach. For your own computer, use
+# compose.yaml instead. The README has the steps.
+#
+# Needs, next to this file:
+#   .env        one line: FINCH_PUBLIC_HOST=finch.example.com
+#   tokens.txt  a "name hash" line for each token; see server/access.py
+#
+#   docker compose -f compose.hosted.yaml up -d --build
+#
+# The name must already point at this server, and ports 80 and 443 be open, or
+# Caddy can't get its certificate.
+name: finch-hosted
+
+services:
+  # Takes HTTPS from the internet and passes it on. Gets the certificate by
+  # itself, and renews it.
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${FINCH_PUBLIC_HOST:?put it in .env, like finch.example.com} --to finch:8765
+    ports:
+      - "80:80"  # Only sends browsers on to https.
+      - "443:443"
+    volumes:
+      # Certificates. Asking for new ones too often gets refused.
+      - caddy:/data
+    depends_on:
+      - finch
+
+  finch:
+    build: .
+    image: finch
+    restart: unless-stopped
+    # No ports: only Caddy can reach it.
+    environment:
+      FINCH_PUBLIC_HOST: ${FINCH_PUBLIC_HOST}
+      FINCH_TOKENS: /run/tokens.txt
+    volumes:
+      - data:/data
+      - ./tokens.txt:/run/tokens.txt:ro
+
+volumes:
+  data:
+  caddy:

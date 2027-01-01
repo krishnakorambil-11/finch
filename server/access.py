@@ -59,6 +59,10 @@ def hash_token(token: str) -> str:
 
 def read_tokens(path: str | Path) -> dict[str, str]:
     """The name for each token's hash. A mistake is an error, never skipped."""
+    if Path(path).is_dir():
+        # What Docker makes when the file it should share isn't there.
+        raise AccessError(f"{path} is a folder. If Docker made it because your tokens file was "
+                          "missing, delete the folder, create the file, and start again")
     try:
         lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
     except (OSError, UnicodeDecodeError) as error:

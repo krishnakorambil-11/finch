@@ -71,6 +71,45 @@ The finch MCP server keeps a history of bugs from all my projects.
 python tools/import_git.py path/to/repo
 ```
 
+## Hosting it for a team
+
+Skip this if only you use finch: the setup above needs no login.
+
+You need a server with Docker, and a name such as `finch.example.com` that points to it, with ports 80 and 443 open. [Caddy](https://caddyserver.com) runs in front of finch and gets the HTTPS certificate by itself.
+
+**1. On the server**, get the code and say what its name is:
+
+```sh
+git clone https://github.com/krishnakorambil-11/finch.git
+cd finch
+echo "FINCH_PUBLIC_HOST=finch.example.com" > .env
+docker build -t finch .
+```
+
+**2. Make a token for each person or agent.** This prints the token to give them, and a line to put in a file called `tokens.txt`. The file holds only a hash, which can't be turned back into the token.
+
+```sh
+docker run --rm finch python access.py alice
+```
+
+**3. Start it:**
+
+```sh
+docker compose -f compose.hosted.yaml up -d --build
+```
+
+If it doesn't answer, `docker compose -f compose.hosted.yaml logs` says why.
+
+**4. On each person's computer**, connect with their own token, then follow step 3 of the setup above:
+
+```sh
+claude mcp add --transport http --scope user finch https://finch.example.com/mcp --header "Authorization: Bearer THEIR_TOKEN"
+```
+
+To import commits, put the token in the `FINCH_TOKEN` environment variable and add `--url https://finch.example.com`.
+
+To cancel or add a token, change `tokens.txt` and run `docker compose -f compose.hosted.yaml restart finch`. Everyone with a token can read, change and delete every record. Deletes can be undone.
+
 ## Rules
 
 **What Claude can do**
@@ -98,7 +137,7 @@ python tools/import_git.py path/to/repo
 **Your data**
 
 - It lives in a Docker volume, so it survives restarting, replacing or rebuilding the container. `docker compose down` keeps it. **`docker compose down -v` deletes it.**
-- The port is open only to your own computer, and requests coming from websites are refused. There is no password, so any program on your computer can connect.
+- The port is open only to your own computer, and requests coming from websites are refused. There is no password, so any program on your computer can connect. Hosting it for a team is different: see above.
 - The database isn't encrypted. If a secret ends up in a record, purge the record and replace the secret.
 
 ## Design
@@ -167,6 +206,7 @@ They run on GitHub on every push.
 | Server | Every tool is called the way Claude calls it, including over HTTP with two sessions at once. |
 | Import | A second import of a real git repo adds only the new commits. |
 | Container | A bug is saved, the container is replaced, and the bug is still there. |
+| Hosting | Over real HTTPS, requests without a valid token are refused and ones with a token work. |
 
 To run the C++ tests you need CMake, a C++20 compiler and Python:
 

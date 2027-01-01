@@ -55,3 +55,5 @@ jobs:
         run: pip install -r server/requirements.txt
       - name: Check that data survives replacing the container
         run: python server/check_container.py
+      - name: Check finch hosted over HTTPS
+        run: python server/check_hosted.py

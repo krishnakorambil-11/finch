@@ -150,6 +150,8 @@ def start(tmp_path, *options):
 def test_does_not_start_when_unsafe(tmp_path):
     assert "needs --tokens" in start(tmp_path, "--public-host", "finch.example.com")
     assert "can't read the tokens" in start(tmp_path, "--tokens", str(tmp_path / "missing"))
+    (tmp_path / "folder").mkdir()
+    assert "is a folder" in start(tmp_path, "--tokens", str(tmp_path / "folder"))
     assert not (tmp_path / "db").exists()
 
 

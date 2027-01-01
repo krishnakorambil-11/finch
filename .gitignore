@@ -2,3 +2,5 @@ build*/
 .venv/
 __pycache__/
 finch-data/
+.env
+tokens.txt
