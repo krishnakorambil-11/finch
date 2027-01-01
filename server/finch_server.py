@@ -1,11 +1,12 @@
 """The finch MCP server: Claude's way into the debug history.
 
 One long-running process opens the database and serves every Claude session
-over HTTP, on 127.0.0.1 only:
+over HTTP, by default on 127.0.0.1 only:
 
     python server/finch_server.py --data ./finch-data --port 8765
 
-Claude Code then connects to http://127.0.0.1:8765/mcp.
+Claude Code then connects to http://127.0.0.1:8765/mcp. To host it for others,
+see access.py.
 
 tools/import_git.py sends it git commits, at /commits.
 
@@ -24,12 +25,15 @@ from typing import Annotated, Any, Literal
 
 import anyio.to_thread
 import finch_engine
+import uvicorn
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecurityMiddleware, TransportSecuritySettings
 from pydantic import BaseModel, BeforeValidator, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+
+from access import AccessError, RequireToken, allowed_addresses, read_tokens
 
 # Fields holding lists. The engine stores strings, so these are kept as JSON
 # arrays; their words are still indexed, since the punctuation is skipped.
@@ -66,15 +70,6 @@ def to_list(value: Any) -> Any:
 # Claude is still told to send a list.
 TextList = Annotated[list[str], BeforeValidator(to_list)]
 
-# Only programs on this computer may connect, under these names. This stops a
-# website open in the user's browser from reaching the server (DNS rebinding).
-# The library does this by itself only when listening on 127.0.0.1, and in a
-# container the server has to listen on 0.0.0.0.
-LOCAL_ONLY = TransportSecuritySettings(
-    allowed_hosts=["127.0.0.1:*", "localhost:*", "[::1]:*"],
-    allowed_origins=["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"],
-)
-
 INSTRUCTIONS = """\
 finch keeps a history of bugs you have debugged with the user.
 
@@ -109,7 +104,8 @@ def from_fields(fields: dict[str, str]) -> dict[str, Any]:
     return record
 
 
-def build_server(db: finch_engine.Database) -> MCPServer:
+def build_server(db: finch_engine.Database,
+                 allowed: TransportSecuritySettings = allowed_addresses()) -> MCPServer:
     server = MCPServer("finch", instructions=INSTRUCTIONS, version="0.1.0")
 
     def engine_call(call, *args):
@@ -318,7 +314,7 @@ def build_server(db: finch_engine.Database) -> MCPServer:
             "summary": summarize(steps, found, explanation.tables_unread),
         }
 
-    add_import_routes(server, db)
+    add_import_routes(server, db, allowed)
     return server
 
 
@@ -343,10 +339,11 @@ class HashesIn(BaseModel):
 MAX_IMPORT_BYTES = 32 * 1024 * 1024
 
 
-def add_import_routes(server: MCPServer, db: finch_engine.Database) -> None:
+def add_import_routes(server: MCPServer, db: finch_engine.Database,
+                      allowed: TransportSecuritySettings) -> None:
     """Plain HTTP for import_git.py. Claude has no tool that adds commits."""
     # The library guards only /mcp, so these routes check for themselves.
-    guard = TransportSecurityMiddleware(LOCAL_ONLY)
+    guard = TransportSecurityMiddleware(allowed)
 
     def route(path: str, model: type[BaseModel], work) -> None:
         async def handle(request: Request) -> Response:
@@ -426,11 +423,27 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1",
                         help="the address to listen on (default: 127.0.0.1, this computer only)")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--tokens", default=os.environ.get("FINCH_TOKENS"),
+                        help="a file of tokens, one of which every request must carry "
+                             "(default: $FINCH_TOKENS, or none needed)")
+    parser.add_argument("--public-host", default=os.environ.get("FINCH_PUBLIC_HOST"),
+                        help="the name others reach this server under, such as "
+                             "finch.example.com (default: $FINCH_PUBLIC_HOST)")
     args = parser.parse_args()
 
+    try:
+        allowed = allowed_addresses(args.public_host)
+        names = read_tokens(args.tokens) if args.tokens else None
+        if args.public_host and names is None:
+            raise AccessError("a public host needs --tokens, or anyone could read and change the data")
+    except AccessError as error:
+        parser.error(str(error))
+
     with finch_engine.Database(args.data) as db:
-        build_server(db).run("streamable-http", host=args.host, port=args.port,
-                             transport_security=LOCAL_ONLY)
+        app = build_server(db, allowed).streamable_http_app(transport_security=allowed)
+        if names is not None:
+            app.add_middleware(RequireToken, names=names)
+        uvicorn.run(app, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

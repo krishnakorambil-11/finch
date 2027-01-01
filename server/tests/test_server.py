@@ -200,7 +200,7 @@ def free_port():
 class RunningServer:
     """The server, started as Claude Code would find it: its own process."""
 
-    def __init__(self, folder, host="127.0.0.1"):
+    def __init__(self, folder, host="127.0.0.1", options=()):
         self.folder = folder
         port = free_port()
         self.base = f"http://127.0.0.1:{port}"
@@ -210,7 +210,7 @@ class RunningServer:
         with open(self.log, "wb") as log:
             self.process = subprocess.Popen(
                 [sys.executable, finch_server.__file__, "--data", str(folder),
-                 "--host", host, "--port", str(port)],
+                 "--host", host, "--port", str(port), *options],
                 env=env, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + 30
         while True:

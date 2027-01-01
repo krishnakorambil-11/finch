@@ -4,16 +4,20 @@
 
 Sends each commit's hash, date, message and file names: no code, no authors.
 Run it again to add the commits made since. It needs only Python and git.
+
+If the server needs a token, put yours in the FINCH_TOKEN environment variable.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # Commits per request, and roughly how many bytes. Each request is saved
@@ -85,12 +89,23 @@ def batches(commits: list[dict]):
 
 
 # Goes straight to the server, even if a proxy is set up for the web.
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+# Follows no redirects, which would send the token wherever they point.
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirects())
 
 
 def post(url: str, body: dict) -> dict:
-    request = urllib.request.Request(url, json.dumps(body).encode(),
-                                     {"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if token := os.environ.get("FINCH_TOKEN"):
+        address = urllib.parse.urlsplit(url)
+        if address.scheme != "https" and address.hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ImportFailed("won't send your token without https, where others could read it")
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, json.dumps(body).encode(), headers)
     try:
         with opener.open(request, timeout=120) as response:
             return json.load(response)

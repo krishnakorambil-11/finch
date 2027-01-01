@@ -50,6 +50,8 @@ the ones above it: the engine must never know what `debug/` means.
   user's.
 - The port is published only on 127.0.0.1. The MCP library guards only `/mcp`,
   so any new route has to check for itself, as `/commits` does.
+- With tokens on, no request gets in without one, whatever its path. A public
+  address is refused without tokens.
 
 ## Changes
 

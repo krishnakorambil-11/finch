@@ -20,7 +20,7 @@ COPY server/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=build /finch/build/python/ ./
 COPY --from=build /finch/build/lsm /usr/local/bin/lsm
-COPY server/finch_server.py ./
+COPY server/access.py server/finch_server.py ./
 
 # The server doesn't need root. A new volume starts as a copy of /data, owner
 # included, so this user can write to it.
