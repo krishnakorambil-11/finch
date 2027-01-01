@@ -11,6 +11,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -28,12 +29,13 @@ def free_port():
 
 
 PORT = free_port()
+BACKUPS = tempfile.TemporaryDirectory()
 
 
 def compose(*args, check=True):
     result = subprocess.run(
         ["docker", "compose", "-p", PROJECT, *args], cwd=ROOT,
-        env=dict(os.environ, FINCH_PORT=str(PORT)),
+        env=dict(os.environ, FINCH_PORT=str(PORT), FINCH_BACKUPS=BACKUPS.name),
         capture_output=True, text=True, encoding="utf-8", errors="replace")
     if check and result.returncode != 0:
         sys.exit(f"docker compose {' '.join(args)} failed:\n{result.stdout}{result.stderr}")
@@ -103,6 +105,23 @@ async def check():
     assert record["cause"] == "freed twice", record
     print(f"found it in container {second[:12]}")
 
+    # The backup steps in compose.yaml.
+    assert "Stop finch first" in compose("run", "--rm", "-T", "backup", "save", check=False)
+    await call("update_debug", id=saved["id"], fix="freed it once")
+    versions = await call("read_debug_versions", id=saved["id"])
+    compose("stop")
+    compose("run", "--rm", "-T", "backup", "save")
+    [backup] = os.listdir(BACKUPS.name)
+    refused = compose("run", "--rm", "-T", "backup", "restore", backup, check=False)
+    assert "already a database" in refused, refused
+    compose("down", "-v")
+    compose("run", "--rm", "-T", "backup", "restore", backup)
+    compose("up", "-d")
+    assert await call("read_debug_versions", id=saved["id"]) == versions
+    assert len(versions) == 2
+    await call("save_debug", error="saved after restoring")
+    print(f"restored every version from {backup} after deleting the volume")
+
     # The purge steps in compose.yaml.
     refused = compose("run", "--rm", "-T", "finch", "lsm", "purge", "/data",
                       saved["id"], check=False)
@@ -119,3 +138,4 @@ try:
     print("PASSED")
 finally:
     compose("down", "-v", check=False)
+    BACKUPS.cleanup()

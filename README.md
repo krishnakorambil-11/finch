@@ -132,6 +132,16 @@ To cancel or add a token, change `tokens.txt` and run `docker compose -f compose
 
   In Git Bash on Windows, write `//data`, because it turns `/data` into a Windows path.
 
+- **Back up and restore.** This copies the whole database to one file in a `backups` folder. finch has to be stopped meanwhile, so the copy is always complete:
+
+  ```sh
+  docker compose stop
+  docker compose run --rm backup save
+  docker compose start
+  ```
+
+  `docker compose run --rm backup restore <file>` turns it back into a database. It works only on an empty volume, so it can't overwrite anything. A backup holds every record, including any you purge later, so keep it safe.
+
 - **Import commits.** The container has no access to your repos. The script runs on your computer and sends only what finch needs.
 
 **Your data**
@@ -206,6 +216,7 @@ They run on GitHub on every push.
 | Server | Every tool is called the way Claude calls it, including over HTTP with two sessions at once. |
 | Import | A second import of a real git repo adds only the new commits. |
 | Container | A bug is saved, the container is replaced, and the bug is still there. |
+| Backup | Every version of every record comes back. A backup with even one bit changed is refused. |
 | Hosting | Over real HTTPS, requests without a valid token are refused and ones with a token work. |
 
 To run the C++ tests you need CMake, a C++20 compiler and Python:

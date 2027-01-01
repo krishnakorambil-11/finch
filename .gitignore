@@ -4,3 +4,4 @@ __pycache__/
 finch-data/
 .env
 tokens.txt
+backups/

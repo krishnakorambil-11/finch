@@ -9,6 +9,9 @@
 #
 # The name must already point at this server, and ports 80 and 443 be open, or
 # Caddy can't get its certificate.
+#
+# compose.yaml says how to back up, restore and purge. It is the same here, with
+# -f compose.hosted.yaml added.
 name: finch-hosted
 
 services:
@@ -39,6 +42,18 @@ services:
     volumes:
       - data:/data
       - ./tokens.txt:/run/tokens.txt:ro
+
+  # Only runs when asked to; see above. It is root to be able to write to your
+  # backups folder, and has no network.
+  backup:
+    profiles: [backup]
+    image: finch
+    user: root
+    network_mode: none
+    entrypoint: ["python", "backup.py"]
+    volumes:
+      - data:/data
+      - ${FINCH_BACKUPS:-./backups}:/backups
 
 volumes:
   data:

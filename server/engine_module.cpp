@@ -25,6 +25,7 @@
 
 #include "commits.h"
 #include "engine.h"
+#include "files.h"
 #include "history.h"
 
 namespace py = pybind11;
@@ -40,6 +41,22 @@ class EngineError : public std::runtime_error {
 void Check(const lsm::Status& status) {
   if (!status.ok()) throw EngineError(status.message());
 }
+
+// Keeps any Engine from opening a folder, so that its files can be copied.
+class FolderLock {
+ public:
+  explicit FolderLock(const std::filesystem::path& folder) {
+    const std::error_code error = lsm::AcquireLock(folder / "LOCK", lock_);
+    if (error == std::errc::device_or_resource_busy) {
+      throw EngineError("the database is open. Stop finch first");
+    }
+    if (error) throw EngineError("can't lock the database: " + error.message());
+  }
+  void Release() { lock_.reset(); }
+
+ private:
+  std::unique_ptr<lsm::FileLock> lock_;
+};
 
 class Database {
  public:
@@ -265,6 +282,12 @@ PYBIND11_MODULE(finch_engine, m) {
       .def_readonly("checks", &FilterStats::checks)
       .def_readonly("said_no", &FilterStats::said_no)
       .def_readonly("false_positives", &FilterStats::false_positives);
+
+  py::class_<FolderLock>(m, "FolderLock")
+      .def(py::init<const std::filesystem::path&>(), py::arg("folder"))
+      .def("__enter__", [](FolderLock& lock) -> FolderLock& { return lock; },
+           py::return_value_policy::reference)
+      .def("__exit__", [](FolderLock& lock, const py::args&) { lock.Release(); });
 
   using Release = py::call_guard<py::gil_scoped_release>;
   py::class_<Database>(m, "Database")
