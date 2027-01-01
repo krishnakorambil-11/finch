@@ -134,10 +134,24 @@ Each stage ends when its check passes and you can answer its question without lo
 | 7 | Docker | Data survives replacing the container | What does the volume hold? |
 | 8 | Git import | A second import adds only new commits | Why not give the container your repos? |
 | 9 | README and demo | Someone else can run it from the README | The whole write and read path |
+| 10 | Safe to host | Without a valid token, no request gets through; with one, Claude connects over HTTPS | Why does a hosted finch need logins when a local one doesn't? |
+| 11 | Easy to deploy | One file and no source code starts finch; a restored backup has every bug | What does a backup have to copy, and why not while finch is writing? |
+| 12 | Kubernetes | In a real cluster, deleting the pod loses nothing | Why only one copy of finch? |
 
 Rough pace: stages 1-2 in week 1, 3-4 in week 2, 5-7 in week 3, 8-9 and catching up in week 4.
 
 Tests run with address and undefined-behaviour sanitizers from stage 1, and the thread sanitizer once background work arrives in stage 2.
+
+### Hosting (stages 10 to 12)
+
+Added after v1, so that a team can share one finch.
+
+- **Local use stays as it is:** no login, and only this computer can connect.
+- **Tokens, not accounts.** Each person or agent has a token that can be cancelled by itself. The server stores only hashes. It refuses to start with a public address and no tokens.
+- **HTTPS comes from a proxy** in front of finch, not from finch.
+- **Stage 11** adds an image published from GitHub, a health check, backups, and who saved each record.
+- **Stage 12** is a Helm chart, tested in a throwaway cluster on GitHub. It is for the portfolio: finch needs only one machine, and a small server costs less.
+- **Always one copy.** One process has the database open. More would need copies to agree on the order of writes, which is a different project. So finch is briefly down while it updates.
 
 **If time runs short**, cut git import first, then reading past versions. Stages 1-3, debug history, MCP, and Docker have to ship.
 
