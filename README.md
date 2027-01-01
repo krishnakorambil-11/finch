@@ -27,13 +27,15 @@ Claude calls `search_debug("database already open")`, then `read_debug("00000002
 
 You need [Docker](https://docs.docker.com/get-started/get-docker/), git and [Claude Code](https://code.claude.com/docs).
 
-**1. Start finch.** The first build takes a minute or two.
+**1. Start finch.**
 
 ```sh
 git clone https://github.com/krishnakorambil-11/finch.git
 cd finch
-docker compose up -d --build
+docker compose up -d
 ```
+
+This downloads a ready-made image. To build it from the source code instead, add `--build`.
 
 **2. Connect Claude Code**, for all your projects:
 
@@ -77,25 +79,23 @@ Skip this if only you use finch: the setup above needs no login.
 
 You need a server with Docker, and a name such as `finch.example.com` that points to it, with ports 80 and 443 open. [Caddy](https://caddyserver.com) runs in front of finch and gets the HTTPS certificate by itself.
 
-**1. On the server**, get the code and say what its name is:
+**1. On the server**, get one file, and say what the server's name is:
 
 ```sh
-git clone https://github.com/krishnakorambil-11/finch.git
-cd finch
+curl -LO https://raw.githubusercontent.com/krishnakorambil-11/finch/main/compose.hosted.yaml
 echo "FINCH_PUBLIC_HOST=finch.example.com" > .env
-docker build -t finch .
 ```
 
 **2. Make a token for each person or agent.** This prints the token to give them, and a line to put in a file called `tokens.txt`. The file holds only a hash, which can't be turned back into the token.
 
 ```sh
-docker run --rm finch python access.py alice
+docker run --rm ghcr.io/krishnakorambil-11/finch:1 python access.py alice
 ```
 
 **3. Start it:**
 
 ```sh
-docker compose -f compose.hosted.yaml up -d --build
+docker compose -f compose.hosted.yaml up -d
 ```
 
 If it doesn't answer, `docker compose -f compose.hosted.yaml logs` says why.
@@ -109,6 +109,28 @@ claude mcp add --transport http --scope user finch https://finch.example.com/mcp
 To import commits, put the token in the `FINCH_TOKEN` environment variable and add `--url https://finch.example.com`.
 
 To cancel or add a token, change `tokens.txt` and run `docker compose -f compose.hosted.yaml restart finch`. Everyone with a token can read, change and delete every record. Deletes can be undone. Each version of a record says whose token saved it, and the server's log says who deleted or restored one.
+
+### On Kubernetes
+
+A small server is cheaper and does the same job, since finch always runs as one copy. But if you already have a cluster, there is a Helm chart. Make `tokens.txt` as in step 2 above, then:
+
+```sh
+helm install finch oci://ghcr.io/krishnakorambil-11/charts/finch --set-file tokens=tokens.txt
+```
+
+That can only be reached from inside the cluster, or with `kubectl port-forward service/finch 8765`. To open it to others, you need an ingress controller and a TLS secret:
+
+```sh
+helm upgrade finch oci://ghcr.io/krishnakorambil-11/charts/finch --set-file tokens=tokens.txt \
+  --set publicHost=finch.example.com \
+  --set ingress.enabled=true,ingress.className=nginx,ingress.tlsSecret=finch-tls
+```
+
+- finch is down for a few seconds while it updates, because two copies can't share the database.
+- `helm uninstall` keeps the database.
+- For backups, use your cluster's volume snapshots while finch is scaled to 0.
+
+The other settings are in [`values.yaml`](chart/values.yaml).
 
 ## Rules
 
@@ -217,6 +239,7 @@ They run on GitHub on every push.
 | Import | A second import of a real git repo adds only the new commits. |
 | Container | A bug is saved, the container is replaced, and the bug is still there. |
 | Backup | Every version of every record comes back. A backup with even one bit changed is refused. |
+| Kubernetes | In a real cluster, a bug survives deleting the pod and uninstalling the chart. A frozen finch is restarted. |
 | Hosting | Over real HTTPS, requests without a valid token are refused and ones with a token work. |
 
 To run the C++ tests you need CMake, a C++20 compiler and Python:
@@ -248,4 +271,5 @@ python server/check_container.py
 | [`server/`](server) | The MCP server (Python), and the module that connects it to the engine |
 | [`tools/`](tools) | `lsm`, for purging, and `import_git.py` |
 | [`tests/`](tests) | Tests for the engine |
+| [`chart/`](chart) | The Helm chart |
 | [`PLAN.md`](PLAN.md) | The decisions made before building, and the stages |

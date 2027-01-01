@@ -1,4 +1,6 @@
-# docker compose up -d --build    start finch, or replace it with a new build
+# docker compose up -d            start finch
+# docker compose pull             get the newest version; then "up -d" again
+# docker compose up -d --build    start it from the source code here instead
 # docker compose down             remove the container; the data stays
 #
 # "docker compose down -v" also deletes the volume, and every record with it.
@@ -18,7 +20,7 @@ name: finch
 services:
   finch:
     build: .
-    image: finch
+    image: ghcr.io/krishnakorambil-11/finch:1
     restart: unless-stopped
     ports:
       # Without 127.0.0.1, Docker would open the port to the whole network.
@@ -30,7 +32,7 @@ services:
   # backups folder, and has no network.
   backup:
     profiles: [backup]
-    image: finch
+    image: ghcr.io/krishnakorambil-11/finch:1
     user: root
     network_mode: none
     entrypoint: ["python", "backup.py"]

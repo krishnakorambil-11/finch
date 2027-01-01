@@ -5,7 +5,7 @@
 #   .env        one line: FINCH_PUBLIC_HOST=finch.example.com
 #   tokens.txt  a "name hash" line for each token; see server/access.py
 #
-#   docker compose -f compose.hosted.yaml up -d --build
+#   docker compose -f compose.hosted.yaml up -d
 #
 # The name must already point at this server, and ports 80 and 443 be open, or
 # Caddy can't get its certificate.
@@ -32,8 +32,7 @@ services:
         condition: service_healthy
 
   finch:
-    build: .
-    image: finch
+    image: ghcr.io/krishnakorambil-11/finch:1
     restart: unless-stopped
     # No ports: only Caddy can reach it.
     environment:
@@ -47,7 +46,7 @@ services:
   # backups folder, and has no network.
   backup:
     profiles: [backup]
-    image: finch
+    image: ghcr.io/krishnakorambil-11/finch:1
     user: root
     network_mode: none
     entrypoint: ["python", "backup.py"]

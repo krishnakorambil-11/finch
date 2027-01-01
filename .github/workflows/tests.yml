@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -57,3 +58,18 @@ jobs:
         run: python server/check_container.py
       - name: Check finch hosted over HTTPS
         run: python server/check_hosted.py
+
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install packages
+        run: pip install -r server/requirements.txt
+      - name: Check the chart's format
+        run: helm lint --strict chart --set tokens=x
+      - name: Check the chart in a real cluster
+        run: python -u server/check_kubernetes.py

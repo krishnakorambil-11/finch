@@ -21,6 +21,10 @@ FINCH_ENGINE_PATH=build/python python -m pytest -q server/tests
 
 # The container: replaces it and checks that the data survives
 python server/check_container.py
+
+# Hosted over HTTPS; and the Helm chart, in a throwaway cluster (needs kind)
+python server/check_hosted.py
+python server/check_kubernetes.py
 ```
 
 GitHub also runs the C++ tests with `-DLSM_SANITIZE=address,undefined` and
@@ -61,6 +65,9 @@ the ones above it: the engine must never know what `debug/` means.
   thinking about databases that already exist.
 - Don't touch the real database (the `finch_data` volume) in tests. Use a
   temporary folder, or another project name with `docker compose -p`.
+- To release, set the version in `chart/Chart.yaml` (twice) and
+  `server/finch_server.py`, then push a tag like `v1.2.3`.
+- finch always runs as one copy. Never make the number of copies a setting.
 - Make no speed claims: nothing has been benchmarked.
 - Small commits go straight to `main`. Mention an issue as "Part of #N", not
   "Closes #N".

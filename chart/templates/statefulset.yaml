@@ -1,0 +1,88 @@
+# A StatefulSet, because it never runs two copies at once, not even while it
+# updates. Only one process can have the database open. So the number of copies
+# isn't a setting.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "finch.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: {{ .Release.Name }}
+  selector:
+    matchLabels: {{- include "finch.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "finch.labels" . | nindent 8 }}
+      annotations:
+        # Tokens are read at the start, so changing them has to restart finch.
+        checksum/tokens: {{ .Values.tokens | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: finch
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: FINCH_TOKENS
+              value: /run/finch/tokens.txt
+            {{- with .Values.publicHost }}
+            - name: FINCH_PUBLIC_HOST
+              value: {{ . | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8765
+          # After a crash finch replays its log before it answers.
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 2
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tokens
+              mountPath: /run/finch
+              readOnly: true
+      volumes:
+        - name: tokens
+          secret:
+            secretName: {{ .Values.existingSecret | default (printf "%s-tokens" .Release.Name) }}
+            defaultMode: 0440
+  # Kubernetes keeps this disk when finch is uninstalled, so the bugs aren't lost
+  # by accident.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.storage.className }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.storage.size }}

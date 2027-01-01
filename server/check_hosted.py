@@ -61,6 +61,7 @@ services:
     command: caddy reverse-proxy --from {NAME} --to finch:8765 --internal-certs
     ports: !override ["127.0.0.1:{HTTP}:80", "127.0.0.1:{HTTPS}:443"]
   finch:
+    build: {ROOT.as_posix()}
     volumes:
       - {(folder / "tokens.txt").as_posix()}:/run/tokens.txt:ro
 """)

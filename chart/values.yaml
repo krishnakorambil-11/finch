@@ -1,0 +1,36 @@
+# The name others reach finch under, such as finch.example.com. Without one,
+# only "kubectl port-forward" works.
+publicHost: ""
+
+# Who may connect: a "name hash" line for each token, as made by access.py.
+# Give them with --set-file tokens=tokens.txt, or name a secret of your own that
+# has them under the key tokens.txt. One of the two is needed. After changing your
+# own secret, restart finch: kubectl rollout restart statefulset/<name>
+tokens: ""
+existingSecret: ""
+
+storage:
+  size: 1Gi
+  # Empty means the cluster's default. It has to be a disk, not a shared network
+  # folder: locks and syncing can't be relied on there.
+  className: ""
+
+# Sends https://<publicHost> to finch. Needs publicHost, an ingress controller,
+# and a TLS secret: without https, tokens could be read on the way.
+ingress:
+  enabled: false
+  className: ""
+  tlsSecret: ""
+  annotations: {}
+
+image:
+  repository: ghcr.io/krishnakorambil-11/finch
+  tag: ""  # Empty means the chart's own version.
+  pullPolicy: IfNotPresent
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

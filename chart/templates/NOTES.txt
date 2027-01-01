@@ -1,0 +1,17 @@
+finch is starting. To see when it is ready:
+
+  kubectl -n {{ .Release.Namespace }} rollout status statefulset/{{ .Release.Name }}
+{{ if .Values.ingress.enabled }}
+Then connect Claude Code with a token:
+
+  claude mcp add --transport http --scope user finch https://{{ .Values.publicHost }}/mcp --header "Authorization: Bearer YOUR_TOKEN"
+{{ else }}
+It can't be reached from outside the cluster yet. To try it from this computer:
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ .Release.Name }} 8765
+
+Then connect Claude Code to http://127.0.0.1:8765/mcp with a token.
+{{ end }}
+"helm uninstall" keeps the database. To delete it too:
+
+  kubectl -n {{ .Release.Namespace }} delete pvc data-{{ .Release.Name }}-0

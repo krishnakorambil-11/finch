@@ -38,6 +38,8 @@ from access import AccessError, RequireToken, allowed_addresses, read_tokens, us
 
 log = logging.getLogger("uvicorn.error")  # The one uvicorn shows.
 
+VERSION = "1.0.0"
+
 # Fields holding lists. The engine stores strings, so these are kept as JSON
 # arrays; their words are still indexed, since the punctuation is skipped.
 LIST_FIELDS = ("attempts", "files")
@@ -110,7 +112,7 @@ def from_fields(fields: dict[str, str]) -> dict[str, Any]:
 
 def build_server(db: finch_engine.Database,
                  allowed: TransportSecuritySettings = allowed_addresses()) -> MCPServer:
-    server = MCPServer("finch", instructions=INSTRUCTIONS, version="0.1.0")
+    server = MCPServer("finch", instructions=INSTRUCTIONS, version=VERSION)
 
     def engine_call(call, *args):
         # Errors the engine expects (no such record, nothing to search for)

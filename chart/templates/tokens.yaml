@@ -1,0 +1,9 @@
+{{- if not .Values.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Release.Name }}-tokens
+  labels: {{- include "finch.labels" . | nindent 4 }}
+stringData:
+  tokens.txt: {{ required "finch needs tokens, or anyone in the cluster could read and change it: use --set-file tokens=tokens.txt, or existingSecret" .Values.tokens | quote }}
+{{- end }}

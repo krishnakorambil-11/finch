@@ -1,0 +1,9 @@
+apiVersion: v2
+name: finch
+description: A history of bugs and git commits for Claude, on a storage engine written from scratch
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/krishnakorambil-11/finch
+sources:
+  - https://github.com/krishnakorambil-11/finch
