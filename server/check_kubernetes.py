@@ -6,6 +6,7 @@ Needs Docker, kind, kubectl and helm. It makes its own cluster, never uses one
 you already have, and deletes it at the end.
 """
 
+import json
 import os
 import re
 import socket
@@ -127,7 +128,18 @@ def check():
     assert call(alice, "read_debug", id=bug)["saved_by"] == "alice"
     print("found it after deleting the pod")
 
+    deploy(bob_line)
+    assert status(alice) == 401
+    assert call(bob, "read_debug", id=bug)["id"] == bug
+    print("changing the tokens let bob in and shut alice out")
+
     # Freeze finch: the health check should notice, and Kubernetes restart it.
+    # Checking more often than the chart does only saves minutes of waiting.
+    run("kubectl", "patch", "statefulset", "finch", "--type=json", "-p", json.dumps([
+        {"op": "replace", "path": "/spec/template/spec/containers/0/livenessProbe/periodSeconds",
+         "value": 3},
+        {"op": "add", "path": "/spec/template/spec/terminationGracePeriodSeconds", "value": 3}]))
+    ready()
     node = f"{CLUSTER}-control-plane"
     run("docker", "exec", node, "pkill", "-STOP", "-f", "finch_server.py")
     deadline = time.monotonic() + 240
@@ -137,13 +149,8 @@ def check():
         time.sleep(3)
     ready()
     run("kubectl", "wait", "pod/finch-0", "--for=condition=Ready", "--timeout=120s")
-    assert call(alice, "read_debug", id=bug)["id"] == bug
-    print("Kubernetes restarted finch when it froze")
-
-    deploy(bob_line)
-    assert status(alice) == 401
     assert call(bob, "read_debug", id=bug)["id"] == bug
-    print("changing the tokens let bob in and shut alice out")
+    print("Kubernetes restarted finch when it froze")
 
     run("helm", "uninstall", "finch", "--wait")
     deploy(bob_line)

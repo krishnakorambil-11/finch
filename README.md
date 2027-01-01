@@ -118,7 +118,7 @@ A small server is cheaper and does the same job, since finch always runs as one 
 helm install finch oci://ghcr.io/krishnakorambil-11/charts/finch --set-file tokens=tokens.txt
 ```
 
-That can only be reached from inside the cluster, or with `kubectl port-forward service/finch 8765`. To open it to others, you need an ingress controller and a TLS secret:
+That can only be reached with `kubectl port-forward service/finch 8765`. For agents inside the cluster, add `--set publicHost=finch`, or whatever name they use for it. To open it to others, you need an ingress controller and a TLS secret:
 
 ```sh
 helm upgrade finch oci://ghcr.io/krishnakorambil-11/charts/finch --set-file tokens=tokens.txt \
