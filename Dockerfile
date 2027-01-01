@@ -28,6 +28,10 @@ RUN useradd --system --no-create-home finch && install -d -o finch -g finch /dat
 USER finch
 
 ENV FINCH_DATA=/data PYTHONUNBUFFERED=1
+# Asks the server itself. Shown by "docker ps" as healthy or unhealthy.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s \
+    CMD ["python", "-c", "import http.client as h; c = h.HTTPConnection('127.0.0.1', 8765, timeout=4); c.request('GET', '/health'); exit(c.getresponse().status != 200)"]
+
 # 127.0.0.1 in here would mean the container itself, which nothing outside can
 # reach. compose.yaml keeps the port private to this computer.
 CMD ["python", "finch_server.py", "--host", "0.0.0.0", "--port", "8765"]

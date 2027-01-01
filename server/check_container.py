@@ -85,6 +85,9 @@ async def check():
     else:
         print("no network address, so didn't check that the port is private")
 
+    compose("up", "-d", "--wait", "--wait-timeout", "30")  # Fails unless it turns healthy.
+    print("Docker says it is healthy")
+
     user = compose("exec", "-T", "finch", "id", "-u").strip()
     assert user != "0", "the server runs as root"
 

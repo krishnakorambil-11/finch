@@ -13,6 +13,7 @@ from pathlib import Path
 import anyio
 import pytest
 from mcp import Client
+from starlette.testclient import TestClient
 
 import finch_engine
 
@@ -304,6 +305,15 @@ def post(server, path, body):
     except urllib.error.HTTPError as error:
         with error:
             return error.code, json.load(error)
+
+
+def test_health_says_when_the_engine_fails(tmp_path):
+    db = finch_engine.Database(tmp_path / "db")
+    with TestClient(finch_server.build_server(db).streamable_http_app()) as client:
+        assert client.get("/health").status_code == 200
+        db.close()
+        answer = client.get("/health")
+        assert (answer.status_code, answer.json()) == (503, {"status": "failing"})
 
 
 async def test_receives_commits(http_server):

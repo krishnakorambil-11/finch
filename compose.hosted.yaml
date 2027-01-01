@@ -25,7 +25,8 @@ services:
       # Certificates. Asking for new ones too often gets refused.
       - caddy:/data
     depends_on:
-      - finch
+      finch:
+        condition: service_healthy
 
   finch:
     build: .

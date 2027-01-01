@@ -87,7 +87,8 @@ def read_tokens(path: str | Path) -> dict[str, str]:
 class RequireToken:
     """Refuses every request without a listed token, whatever its path.
 
-    It goes around the whole app, so a route added later is covered too.
+    The one exception is GET /health, which tells nothing but whether finch
+    works. It goes around the whole app, so a route added later is covered too.
     """
 
     def __init__(self, app, names: dict[str, str]):
@@ -97,6 +98,8 @@ class RequireToken:
     async def __call__(self, scope, receive, send):
         # Starting and stopping the server; not a request.
         if scope["type"] == "lifespan":
+            return await self.app(scope, receive, send)
+        if scope["type"] == "http" and (scope["method"], scope["path"]) == ("GET", "/health"):
             return await self.app(scope, receive, send)
         scheme, _, token = Headers(scope=scope).get("authorization", "").partition(" ")
         if scheme.lower() != "bearer" or hash_token(token.strip()) not in self.names:

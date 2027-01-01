@@ -315,6 +315,7 @@ def build_server(db: finch_engine.Database,
         }
 
     add_import_routes(server, db, allowed)
+    add_health_route(server, db)
     return server
 
 
@@ -371,6 +372,23 @@ def add_import_routes(server: MCPServer, db: finch_engine.Database,
 
     route("/commits/missing", HashesIn, missing)
     route("/commits", CommitsIn, add)
+
+
+def add_health_route(server: MCPServer, db: finch_engine.Database) -> None:
+    """For Docker and the like, to ask whether finch still works.
+
+    Anyone may ask, under any name: a health check often uses an address made
+    up on the spot. So the answer must never say more than this.
+    """
+    @server.custom_route("/health", methods=["GET"])
+    async def health(request: Request) -> Response:
+        try:
+            # Waits for the engine's locks, so it also notices an engine that
+            # is stuck, not only a server that is.
+            await anyio.to_thread.run_sync(db.stats)
+        except finch_engine.EngineError:
+            return JSONResponse({"status": "failing"}, 503)
+        return JSONResponse({"status": "ok"})
 
 
 # A commit can touch thousands of files; Claude gets the first few.

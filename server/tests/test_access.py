@@ -72,6 +72,16 @@ def test_refuses_everything_without_a_token(hosted):
     assert status(hosted, "/added/later", Authorization=good) == 404
 
 
+def test_only_the_health_check_is_open(hosted):
+    # Under whatever name the checker uses.
+    assert status(hosted, "/health", "GET", Host="10.1.2.3:8765") == 200
+    with urllib.request.urlopen(hosted.base + "/health", timeout=10) as response:
+        assert json.load(response) == {"status": "ok"}
+    for method, path in [("POST", "/health"), ("GET", "/health/"), ("GET", "/health/../mcp"),
+                         ("GET", "//health"), ("GET", "/Health")]:
+        assert status(hosted, path, method) == 401, (method, path)
+
+
 def test_only_the_public_address_is_added(hosted):
     good = {"Authorization": f"Bearer {hosted.token}"}
     for path in ["/mcp", "/commits"]:
